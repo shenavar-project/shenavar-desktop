@@ -1,0 +1,11 @@
+# Run by `cargo tauri dev` / `cargo tauri build` in app/ (see app/tauri.conf.json): `trunk serve`
+# feeds the app window in dev, `trunk build --release` writes ui/dist for the bundle, each with its own Cargo
+# profile (`ui-dev`, `ui-release` in the root Cargo.toml) to keep the WASM small. Opened in a
+# browser the UI has no data: it only talks to Tauri commands.
+[build]
+target = "index.html"
+dist = "dist"
+
+[serve]
+addresses = ["127.0.0.1"]
+port = 8080

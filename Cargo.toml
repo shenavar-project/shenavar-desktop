@@ -1,0 +1,41 @@
+# Shenavar (شناور) for the desktop: the Tauri app, its Leptos UI and the two pieces only a desktop
+# needs (window capture, sounds). The core (rules, adapters, mock, cache, AppCore) is the `core/`
+# submodule, its own workspace; its crates come in as path dependencies, so `exclude` keeps Cargo
+# from taking them for members of this one.
+[workspace]
+resolver = "3"
+members = ["app", "crates/sound", "crates/webshot", "ui"]
+exclude = ["core"]
+
+[workspace.package]
+version = "0.6.0"
+edition = "2024"
+
+[workspace.dependencies]
+domain = { path = "core/crates/domain" }
+dto = { path = "core/crates/dto" }
+provider = { path = "core/crates/provider" }
+app-core = { path = "core/crates/app-core" }
+store = { path = "core/crates/store" }
+anyhow = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "time", "sync", "net"] }
+tracing = "0.1"
+
+# The UI's WASM, built by trunk (ui/Trunk.toml, app/tauri.conf.json). A plain debug build is ~67 MB
+# and the window stays blank while the webview compiles it.
+[profile.ui-dev]
+inherits = "dev"
+opt-level = 1
+debug = false
+strip = true
+
+[profile.ui-release]
+inherits = "release"
+opt-level = "s"
+lto = true
+codegen-units = 1
+# Function names alone are most of the file; panics still print their message.
+strip = true

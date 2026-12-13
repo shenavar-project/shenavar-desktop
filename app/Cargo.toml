@@ -1,0 +1,34 @@
+[package]
+name = "shenavar"
+version.workspace = true
+edition.workspace = true
+publish = false
+
+# The desktop app: a native Tauri window around the Leptos UI (`ui/`), with `AppCore` behind
+# Tauri commands. Needs the WebKitGTK dev packages on Linux (see README).
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+app-core.workspace = true
+webshot = { path = "../crates/webshot" }
+sound = { path = "../crates/sound" }
+base64 = "0.22"
+domain.workspace = true
+dto.workspace = true
+provider.workspace = true
+store.workspace = true
+tauri = { version = "2", features = ["tray-icon"] }
+tauri-plugin-notification = "2"
+tauri-plugin-dialog = "2"
+# The right-click menu's copy and paste (`commands::read_clipboard`), text only: no image
+# decoders. The same crate and Wayland feature as tauri-plugin-clipboard-manager.
+arboard = { version = "3.6", default-features = false, features = ["wayland-data-control"] }
+tokio.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+anyhow.workspace = true
+tauri-plugin-autostart = "2"
+tauri-plugin-single-instance = "2"
+# The updater (`update.rs`): latest.json from the private releases repo, with the read token built in.
+tauri-plugin-updater = "2"

@@ -1,0 +1,11 @@
+شناور قابل حمل
+
+تا این فایل کنار shenavar.exe است، تنظیمات، داده‌ها و لاگ‌ها در پوشه data همین‌جا نگه داشته می‌شوند،
+پس می‌توانی کل پوشه را جابه‌جا کنی یا روی فلش ببری.
+رمز در این پوشه نیست: فقط در Credential Manager همین ویندوز است. در رایانه دیگر دوباره وارد شو.
+اگر این فایل را پاک کنی، شناور داده‌هایش را در جای همیشگی (%APPDATA%) نگه می‌دارد.
+برای اجرا WebView2 لازم است که ویندوز ۱۱ و ویندوز ۱۰ به‌روز دارند.
+
+Portable Shenavar: while this file sits beside shenavar.exe, settings, data and logs stay in the "data"
+folder here. The password is never kept here, only in this PC's Credential Manager.
+Delete this file to use the usual location (%APPDATA%) instead. Needs WebView2 (built into Windows 11).

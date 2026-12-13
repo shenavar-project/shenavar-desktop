@@ -1,0 +1,8 @@
+/target
+/ui/dist
+/app/gen
+*.pfx
+# The code-signing certificate stays beside its key, out of the repo (its subject names the issuer).
+shenavar-signing.crt
+*.key
+__pycache__/

@@ -1,0 +1,80 @@
+# The core (the `core/` submodule, shenavar-project/shenavar-core) at the commit this repo records, with Rust
+# and its cache. Same file in the desktop and the phone repo.
+#
+# While the core repo is private, the job passes the private half of a read-only deploy key on it
+# (CORE_REPO_SSH_KEY; docs/release.md); once it is public, no key is needed and it comes over HTTPS.
+# Plain git, not actions/checkout's `submodules`: checkout asks the API for a repo's hash algorithm with
+# the job's token, which can't see a private core, and the relative submodule URL would follow this
+# repo's HTTPS remote, where a deploy key doesn't apply.
+name: Core
+description: Fill core/ with the commit this repo records, with Rust
+inputs:
+  ssh-key:
+    description: The private half of a read-only deploy key on the core repo (only while it is private)
+    required: false
+    default: ""
+  repository:
+    description: The core repo (owner/name)
+    required: false
+    default: ${{ github.repository_owner }}/shenavar-core
+  path:
+    description: Where this repo is checked out
+    required: false
+    default: "."
+  rust:
+    description: Also set up Rust (stable, the targets below) and its cache, for the core's workspace
+    required: false
+    default: "true"
+  targets:
+    description: Extra Rust targets, comma-separated
+    required: false
+    default: ""
+runs:
+  using: composite
+  steps:
+    - name: The core at the recorded commit
+      shell: bash
+      working-directory: ${{ inputs.path }}
+      env:
+        KEY: ${{ inputs.ssh-key }}
+        REPO: ${{ inputs.repository }}
+      run: |
+        commit="$(git ls-tree HEAD core | awk '$2 == "commit" {print $3}')"
+        if [ -z "$commit" ]; then
+          echo "::error::this commit records no core/ submodule"
+          exit 1
+        fi
+        if [ -n "$KEY" ]; then
+          # The key only for this step, and GitHub's host keys pinned (api.github.com/meta, ssh_keys).
+          ssh_dir="$(mktemp -d)"
+          trap 'rm -rf "$ssh_dir"' EXIT
+          printf '%s\n' "$KEY" > "$ssh_dir/key"
+          chmod 600 "$ssh_dir/key"
+          cat > "$ssh_dir/known_hosts" <<'HOSTS'
+        github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl
+        github.com ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBEmKSENjQEezOmxkZMy7opKgwFB9nkt5YRrYMjNuG5N87uRgg6CLrbo5wAdT/y6v0mKV0U2w0WZ2YB/++Tpockg=
+        HOSTS
+          export GIT_SSH_COMMAND="ssh -i $ssh_dir/key -o IdentitiesOnly=yes -o IdentityAgent=none -o UserKnownHostsFile=$ssh_dir/known_hosts -o StrictHostKeyChecking=yes"
+          url="git@github.com:$REPO.git"
+        else
+          url="https://github.com/$REPO.git"
+        fi
+        # SHA-256, like this repo (a SHA-256 superproject records only SHA-256 submodules).
+        rm -rf core
+        git init -q --object-format=sha256 core
+        git -C core remote add origin "$url"
+        # Only that commit, no history.
+        if ! git -C core fetch -q --depth=1 --no-tags origin "$commit"; then
+          echo "::error::couldn't fetch the core at $commit from $REPO: is it pushed, and (while the core repo is private) is CORE_REPO_SSH_KEY set?"
+          exit 1
+        fi
+        git -C core -c advice.detachedHead=false checkout -q --detach FETCH_HEAD
+        echo "The core at $(git -C core rev-parse HEAD)"
+    - if: inputs.rust == 'true'
+      uses: dtolnay/rust-toolchain@stable
+      with:
+        targets: ${{ inputs.targets }}
+    - if: inputs.rust == 'true'
+      uses: Swatinem/rust-cache@v2
+      with:
+        workspaces: ${{ inputs.path }}/core

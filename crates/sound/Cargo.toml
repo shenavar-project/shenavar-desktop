@@ -1,0 +1,22 @@
+[package]
+name = "sound"
+version.workspace = true
+edition.workspace = true
+publish = false
+
+# The notification sounds (an old punch clock, `punch.wav`, made by scripts/make-punch-sound.py,
+# and the secret room's others, made by scripts/make-retro-sounds.py), played with what each OS
+# already has: no audio library at play time, so no extra system packages to build.
+# A user's own file is decoded once, when picked, by symphonia (pure Rust) into the same 16-bit
+# WAV, so every OS plays it the same way.
+# Checked for every OS from one machine: `make lint` runs clippy for Windows and macOS too.
+[dependencies]
+tracing.workspace = true
+thiserror.workspace = true
+symphonia = { version = "0.5", default-features = false, features = ["mp3", "ogg", "vorbis", "flac", "wav", "pcm", "adpcm", "isomp4", "aac", "aiff"] }
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = ["Win32_Media_Audio"] }
+
+[dev-dependencies]
+tempfile = "3"
