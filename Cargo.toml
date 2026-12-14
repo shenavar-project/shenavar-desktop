@@ -8,7 +8,7 @@ members = ["app", "crates/sound", "crates/webshot", "ui"]
 exclude = ["core"]
 
 [workspace.package]
-version = "0.6.0"
+version = "1.0.0"
 edition = "2024"
 
 [workspace.dependencies]

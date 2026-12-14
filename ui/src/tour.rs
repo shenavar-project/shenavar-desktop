@@ -12,9 +12,7 @@ use leptos::task::spawn_local;
 use wasm_bindgen::JsCast;
 
 use crate::api;
-use crate::app::{
-    ICON_BAL, ICON_CAL, ICON_INFO, ICON_LEAVE, ICON_MENU, ICON_SET, ICON_TODAY, Icon, ctx,
-};
+use crate::app::{ICON_BAL, ICON_CAL, ICON_INFO, ICON_LEAVE, ICON_SET, ICON_TODAY, Icon, ctx};
 use crate::fields::{Choice, Select};
 use crate::format::{clock, num};
 
@@ -67,8 +65,9 @@ const ICON_CHECK: &str = "M5 12.5l4.5 4.5L19 7.5";
 const ICON_SPARK: &str = "M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z";
 const ICON_QUICK: &str = crate::quick::ICON_QUICK;
 const ICON_FLAG: &str = crate::report::ICON_REPORT;
-const ICON_QR: &str = "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 14h2v2h-2zM14 18h2v2h-2zM18 18h2v2h-2zM6.5 6.5h1v1h-1zM16.5 6.5h1v1h-1zM6.5 16.5h1v1h-1z";
 const ICON_DOWN: &str = "M12 4v11M7 10l5 5 5-5M5 20h14";
+/// A window with its title bar.
+const ICON_WINDOW: &str = "M3 5h18v14H3zM3 9h18M6 7h.01M8.5 7h.01";
 
 /// What Shenavar does, after the first login.
 pub const WELCOME: &[Slide] = &[
@@ -107,49 +106,41 @@ pub const WELCOME: &[Slide] = &[
 ];
 
 /// The version `NEWS` is for.
-pub const NEWS_FOR: &str = "0.6.0";
+pub const NEWS_FOR: &str = "1.0.0";
 
 /// This version's highlights.
 pub const NEWS: &[Slide] = &[
     Slide {
+        icon: ICON_WINDOW,
+        chips: [ICON_SET, ICON_PALETTE, ICON_CHECK],
+        title: "نوار عنوان دلخواه",
+        body: "در تنظیمات ← «ظاهر» ← «نوار عنوان» انتخاب کن: «سیستم» نوار خود سیستم‌عامل است و «شناور» نوار هم‌رنگ برنامه.",
+        try_it: Try::None,
+        open: Some(("انتخاب در تنظیمات", "/settings")),
+    },
+    Slide {
+        icon: ICON_BAL,
+        chips: [ICON_CAL, ICON_CHECK, ICON_SPARK],
+        title: "تراز تازه",
+        body: "تراز دوره بزرگ و رنگی است، با نواری که کارکرد و مرخصی را کنار لازم نشان می‌دهد. اگر به صفر نمی‌رسی، همین را می‌گوید.",
+        try_it: Try::None,
+        open: Some(("دیدن تراز", "/balance")),
+    },
+    Slide {
         icon: crate::titlebar::ICON_WIDGET,
-        chips: [ICON_TODAY, ICON_BAL, ICON_OUT],
-        title: "ویجت روی میزکار",
-        body: "پنجره‌ای کوچک و همیشه‌رو: ساعت رفتن امروز، کارکرد تا این لحظه و تراز دوره. از دکمه‌ی بالای «امروز» یا منوی نوار سیستم بازش کن.",
+        chips: [ICON_TODAY, ICON_CAL, ICON_CHECK],
+        title: "هفته در ویجت",
+        body: "ویجت روی میزکار این هفته را با نماد نشان می‌دهد: کامل، کسری، مرخصی، تعطیل، دورکاری، ناقص، و امروز با حلقه.",
         try_it: Try::None,
         open: Some(("رفتن به امروز", "/")),
     },
     Slide {
-        icon: crate::pages::month::ICON_ROWS,
-        chips: [ICON_CAL, ICON_CHECK, ICON_SPARK],
-        title: "تقویم جدولی",
-        body: "روزها را مثل اکسل زیر هم ببین، با ورود، خروج، کارکرد و نتیجه. جستجو کن یا با «کسری، ناقص، مرخصی…» صافی بزن.",
+        icon: ICON_LINK,
+        chips: [ICON_DOWN, ICON_FLAG, ICON_INFO],
+        title: "شناور در گیت‌هاب",
+        body: "کد شناور حالا در گیت‌هاب عمومی است. نسخه‌های تازه از همان‌جا می‌رسند و «درباره» صفحه‌ی سازنده را نشان می‌دهد.",
         try_it: Try::None,
-        open: Some(("دیدن تقویم", "/month")),
-    },
-    Slide {
-        icon: ICON_QR,
-        chips: [ICON_LINK, ICON_CHECK, ICON_SET],
-        title: "ورود گوشی با کد QR",
-        body: "در تنظیمات کد را بساز و با شناور گوشی اسکنش کن تا با همین حساب وارد شود. گوشی و رایانه باید روی یک شبکه باشند.",
-        try_it: Try::None,
-        open: Some(("ساختن کد در تنظیمات", "/settings")),
-    },
-    Slide {
-        icon: ICON_DOWN,
-        chips: [ICON_CHECK, ICON_SPARK, ICON_SET],
-        title: "به‌روزرسانی در برنامه",
-        body: "نسخه‌ی تازه که بیاید، پایین پنجره خبر می‌دهد. در تنظیمات هم «بررسی به‌روزرسانی» و «دانلود و نصب» هست.",
-        try_it: Try::None,
-        open: Some(("به‌روزرسانی در تنظیمات", "/settings")),
-    },
-    Slide {
-        icon: ICON_SPARK,
-        chips: [ICON_CAL, ICON_MENU, ICON_SET],
-        title: "چیزهای آزمایشی",
-        body: "در تنظیمات ← «آزمایشی» درخواست‌ها و مشکلات را به تقویم ببر یا اکسل را از نوار کنار بردار. همه پیش‌فرض خاموش‌اند.",
-        try_it: Try::None,
-        open: Some(("دیدن آزمایشی‌ها", "/settings")),
+        open: Some(("رفتن به درباره", "/about")),
     },
 ];
 

@@ -89,6 +89,7 @@ Every release secret of both repos, how to make and set it: `docs/release-secret
   push: run it before committing. The release workflow runs the same checks before it builds
 - `make mock` (the core's mock in sim mode on 127.0.0.1:8787; `make -C core help` for the rest: replay, es-replay, contract)
 - `cd app && cargo tauri dev` (native window, never a browser; debug data in `target/dev-data`)
-- Releases: bump the workspace version, set `ui::tour::NEWS_FOR` to it with that version's slides (or empty `NEWS`; a test
+- Releases: bump the workspace version and the core's to the same (`core/Cargo.toml`, committed and pushed in the core
+  first: the window reads its version from the core's `StatusDto`; a test checks), set `ui::tour::NEWS_FOR` to it with that version's slides (or empty `NEWS`; a test
   fails once the version passes it), `make tag`, push the tag; `.github/workflows/release.yml` checks, then builds
   Windows/macOS/Linux installers into a draft GitHub release (the tag must match the version)

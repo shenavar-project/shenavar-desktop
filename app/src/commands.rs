@@ -1219,3 +1219,23 @@ mod sound_tests {
         assert_eq!(ids, app_core::service::SOUNDS);
     }
 }
+
+#[cfg(test)]
+mod version_tests {
+    /// The window reads its version from the core's `StatusDto::app_version` (the news slides, Settings, a
+    /// problem report), which is the core's own: at release, bump `core/`'s version with this one, or the news
+    /// never show and a report names the wrong version.
+    #[test]
+    fn the_core_has_the_apps_version() {
+        let core = include_str!("../../core/Cargo.toml")
+            .lines()
+            .find_map(|l| l.strip_prefix("version = \""))
+            .and_then(|v| v.strip_suffix('"'))
+            .expect("core/Cargo.toml has a [workspace.package] version");
+        assert_eq!(
+            core,
+            env!("CARGO_PKG_VERSION"),
+            "release: set core/Cargo.toml's version to the app's"
+        );
+    }
+}

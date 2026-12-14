@@ -7,7 +7,7 @@ Add every user-visible change under "## نسخه بعد" as you go; on release r
 Write it like the app (the ux-writing skill): short sentences, the point first, the same words as the screens.
 -->
 
-## نسخه بعد
+## 1.0.0 — 1405/09/23
 
 ### تازه‌ها
 - نوار عنوان، در تنظیمات: «سیستم» نوار خود ویندوز، لینوکس یا مک است و «شناور» نوار هم‌رنگ برنامه. دیگر در «آزمایشی» نیست؛ اگر آنجا روشنش کرده بودی، همان می‌ماند.
