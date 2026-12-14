@@ -1,4 +1,5 @@
-# Checks and builds the desktop app for Windows, macOS and Linux. There is no CI on every push: run
+# Checks and builds the desktop app for Windows, macOS and Linux, each for x64 and ARM64 (macOS as one
+# universal build). There is no CI on every push: run
 # `make ci` locally. Here the checks run first (Linux: everything `make ci` does; Windows and macOS:
 # tests) and nothing is built unless they pass. Never talks to the real Elm-o-Sanat server: the
 # contract suite runs against the mock.
@@ -8,7 +9,7 @@
 #   The tag must match [workspace.package] version in Cargo.toml.
 # - Run it by hand (Actions → Release → Run workflow): same builds, as workflow artifacts only.
 #
-# Windows also gets a portable zip (shenavar.exe + portable.txt, data kept beside the exe).
+# Windows also gets a portable zip per architecture (shenavar.exe + portable.txt, data kept beside the exe).
 # Windows builds are signed with the company certificate when the WINDOWS_CERTIFICATE (base64 .pfx)
 # and WINDOWS_CERTIFICATE_PASSWORD secrets are set (docs/signing.md); without them, unsigned with a
 # warning. macOS stays ad-hoc signed: notarizing needs an Apple Developer ID.
@@ -116,28 +117,49 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # `arch` names the artifact and the portable zip; `release` is where cargo puts the build.
         include:
           # 22.04's older glibc (2.35) lets the .deb and AppImage run on more distros.
-          - name: Linux
+          - name: Linux (x64)
             os: ubuntu-22.04
+            arch: x64
             rust-targets: wasm32-unknown-unknown
             args: ""
-            bundles: target/release/bundle
-          - name: Windows
+            release: target/release
+          # GitHub's Arm runner (free for public repos), native: an AppImage can't be cross-built.
+          - name: Linux (ARM64)
+            os: ubuntu-22.04-arm
+            arch: arm64
+            rust-targets: wasm32-unknown-unknown
+            args: ""
+            release: target/release
+          - name: Windows (x64)
             os: windows-latest
+            arch: x64
             rust-targets: wasm32-unknown-unknown
             args: ""
-            bundles: target/release/bundle
+            release: target/release
+          # Cross-built on the x64 runner: its Visual Studio has the ARM64 tools, and LLVM's clang
+          # (on the PATH) compiles ring's and aws-lc's C for that target.
+          - name: Windows (ARM64)
+            os: windows-latest
+            arch: arm64
+            rust-targets: wasm32-unknown-unknown,aarch64-pc-windows-msvc
+            args: --target aarch64-pc-windows-msvc
+            release: target/aarch64-pc-windows-msvc/release
           - name: macOS (Apple Silicon + Intel)
             os: macos-latest
+            arch: universal
             rust-targets: wasm32-unknown-unknown,aarch64-apple-darwin,x86_64-apple-darwin
             args: --target universal-apple-darwin
-            bundles: target/universal-apple-darwin/release/bundle
+            release: target/universal-apple-darwin/release
     runs-on: ${{ matrix.os }}
     env:
       # Built in (option_env!), never printed: secrets are masked in the logs.
       SHENAVAR_DEFAULT_SERVER: ${{ secrets.SHENAVAR_DEFAULT_SERVER }}
       SHENAVAR_REPORT_EMAIL: ${{ secrets.SHENAVAR_REPORT_EMAIL }}
+      # The AppImage tools are AppImages themselves: run them unpacked, where a runner has no FUSE.
+      APPIMAGE_EXTRACT_AND_RUN: "1"
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/core
@@ -148,8 +170,15 @@ jobs:
         with:
           targets: ${{ matrix.rust-targets }}
       - uses: Swatinem/rust-cache@v2
+        with:
+          # The two Windows builds share a host: one cache each.
+          key: ${{ matrix.arch }}
       - if: runner.os == 'Linux'
         run: sudo apt-get update && make deps-linux
+      # The Arm runners' images are leaner: don't count on their Node.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-binstall
@@ -216,6 +245,7 @@ jobs:
           releaseName: Shenavar ${{ github.ref_name }}
           releaseBody: |
             Installers for Windows (.msi / -setup.exe), macOS (.dmg) and Linux (.deb / .rpm / .AppImage).
+            Windows and Linux: `x64` / `amd64` / `x86_64` in the name for Intel and AMD, `arm64` / `aarch64` for ARM. The macOS .dmg runs on both Apple Silicon and Intel.
             Windows without installing: `_portable.zip`; unzip it anywhere (data stays in its `data` folder; needs WebView2, built into Windows 11).
             The app talks to the Elm-o-Sanat server, which answers only on its organization's network.
             Windows: signed with the company certificate; on a PC that doesn't trust it, choose "More info → Run anyway".
@@ -227,7 +257,7 @@ jobs:
         env:
           THUMBPRINT: ${{ steps.cert.outputs.thumbprint }}
         run: |
-          $exe = 'target/release/shenavar.exe'
+          $exe = '${{ matrix.release }}/shenavar.exe'
           if ($env:THUMBPRINT) {
             # tauri build signs the exe inside each installer, then puts back the unsigned one.
             $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" |
@@ -239,25 +269,25 @@ jobs:
           $dir = Join-Path $env:RUNNER_TEMP portable
           New-Item -ItemType Directory $dir | Out-Null
           Copy-Item -Path $exe, 'app/portable.txt' -Destination $dir
-          New-Item -ItemType Directory -Force target/release/bundle/portable | Out-Null
-          Compress-Archive -Path "$dir/*" -DestinationPath "target/release/bundle/portable/Shenavar_${version}_x64_portable.zip"
+          New-Item -ItemType Directory -Force ${{ matrix.release }}/bundle/portable | Out-Null
+          Compress-Archive -Path "$dir/*" -DestinationPath "${{ matrix.release }}/bundle/portable/Shenavar_${version}_${{ matrix.arch }}_portable.zip"
       - name: Attach the portable zip to the release
         if: runner.os == 'Windows' && startsWith(github.ref, 'refs/tags/')
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release upload "$GITHUB_REF_NAME" target/release/bundle/portable/*.zip --clobber
+        run: gh release upload "$GITHUB_REF_NAME" ${{ matrix.release }}/bundle/portable/*.zip --clobber
       - uses: actions/upload-artifact@v4
         with:
-          name: shenavar-${{ runner.os }}
+          name: shenavar-${{ runner.os }}-${{ matrix.arch }}
           path: |
-            ${{ matrix.bundles }}/**/*.deb
-            ${{ matrix.bundles }}/**/*.rpm
-            ${{ matrix.bundles }}/**/*.AppImage
-            ${{ matrix.bundles }}/**/*.msi
-            ${{ matrix.bundles }}/**/*.exe
-            ${{ matrix.bundles }}/**/*.dmg
-            ${{ matrix.bundles }}/**/*_portable.zip
+            ${{ matrix.release }}/bundle/**/*.deb
+            ${{ matrix.release }}/bundle/**/*.rpm
+            ${{ matrix.release }}/bundle/**/*.AppImage
+            ${{ matrix.release }}/bundle/**/*.msi
+            ${{ matrix.release }}/bundle/**/*.exe
+            ${{ matrix.release }}/bundle/**/*.dmg
+            ${{ matrix.release }}/bundle/**/*_portable.zip
           if-no-files-found: error
 
   manifest:

@@ -73,7 +73,7 @@ gh secret set WINDOWS_CERTIFICATE_PASSWORD     # paste the .pfx password when as
 ```
 
 The password must not be empty. Then test without releasing: Actions → Release → Run workflow. The
-Windows artifact (`shenavar-Windows`) holds the installers and the portable zip; check their signatures
+Windows artifacts (`shenavar-Windows-x64`, `shenavar-Windows-arm64`) hold the installers and the portable zip; check their signatures
 on a Windows PC as above, or with PowerShell: `Get-AuthenticodeSignature .\shenavar.exe`.
 
 When the certificate nears expiry, make or request a new one, repeat steps 2 and 3. Releases signed

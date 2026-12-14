@@ -50,9 +50,9 @@ From [Releases](https://github.com/shenavar-project/shenavar-desktop/releases/la
 
 | | File | Notes |
 |---|---|---|
-| Windows | `_x64-setup.exe` or `.msi`; `_portable.zip` without installing | needs WebView2 (built into Windows 11) |
+| Windows | `_x64-setup.exe` or `.msi`; `_portable.zip` without installing. ARM: the `_arm64` files | needs WebView2 (built into Windows 11) |
 | macOS | `.dmg` (Apple Silicon and Intel) | not notarized: open it once, then System Settings → Privacy & Security → «Open Anyway» |
-| Linux | `.deb`, `.rpm` or `.AppImage` | |
+| Linux | `.deb`, `.rpm` or `.AppImage` (`amd64` / `x86_64`; ARM: `arm64` / `aarch64`) | |
 
 The first run asks for the system's address, then your personnel number and password. The password stays
 in the OS keyring; nothing leaves your computer except to that address. Installed copies update
@@ -106,7 +106,7 @@ here with `git add core`.
 
 There is no CI on every push: run `make ci` locally. `.github/workflows/release.yml` runs the same checks
 first, then builds Windows (.msi, .exe, a portable .zip), macOS (universal .dmg) and Linux (.deb, .rpm,
-.AppImage) into a draft GitHub release:
+.AppImage), Windows and Linux each for x64 and ARM64, into a draft GitHub release:
 
 ```sh
 # bump [workspace.package] version in Cargo.toml and the CHANGELOG heading, commit, then
