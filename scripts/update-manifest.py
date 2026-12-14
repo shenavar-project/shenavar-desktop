@@ -52,8 +52,10 @@ def desktop(path: str, version: str) -> None:
             platforms[key] = dict(universal)
     # What each installed kind looks up first; a missing one falls back to {os}-{arch}, which is the
     # AppImage on Linux (a .deb install then can't update itself) or the MSI on Windows.
-    for key in ("windows-x86_64-nsis", "windows-x86_64-msi", "linux-x86_64-appimage",
-                "linux-x86_64-deb", "linux-x86_64-rpm", "darwin-aarch64", "darwin-x86_64"):
+    for key in ("windows-x86_64-nsis", "windows-x86_64-msi", "windows-aarch64-nsis",
+                "windows-aarch64-msi", "linux-x86_64-appimage", "linux-x86_64-deb", "linux-x86_64-rpm",
+                "linux-aarch64-appimage", "linux-aarch64-deb", "linux-aarch64-rpm", "darwin-aarch64",
+                "darwin-x86_64"):
         if key not in platforms:
             print(f"::warning::latest.json has no {key}: copies installed that way won't update themselves")
     latest["version"] = version
