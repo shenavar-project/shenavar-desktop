@@ -3,6 +3,7 @@
 
 pub mod api;
 pub mod app;
+pub mod art;
 pub mod changelog;
 pub mod ctxmenu;
 pub mod exp;

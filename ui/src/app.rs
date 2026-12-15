@@ -739,7 +739,7 @@ pub fn Toolbar(
                 {children.map(|ch| view! { {ch()} <span class="tb-div" aria-hidden="true"></span> })}
                 <report::ReportButton/>
                 <button class="tbb" type="button" aria-label="همگام‌سازی" title="همگام‌سازی"
-                    disabled=move || c.syncing.get()
+                    disabled=move || c.syncing.get() class:turning=move || c.syncing.get()
                     on:click=move |_| sync_now()>
                     <Icon d=ICON_SYNC/>
                     {move || if c.syncing.get() { "در حال همگام‌سازی…" } else { "" }}

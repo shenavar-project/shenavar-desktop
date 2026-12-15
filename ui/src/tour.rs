@@ -12,7 +12,7 @@ use leptos::task::spawn_local;
 use wasm_bindgen::JsCast;
 
 use crate::api;
-use crate::app::{ICON_BAL, ICON_CAL, ICON_INFO, ICON_LEAVE, ICON_SET, ICON_TODAY, Icon, ctx};
+use crate::app::{ICON_BAL, ICON_CAL, ICON_INFO, ICON_LEAVE, ICON_TODAY, Icon, ctx};
 use crate::fields::{Choice, Select};
 use crate::format::{clock, num};
 
@@ -60,12 +60,10 @@ const ICON_OUT: &str = "M10 4H5v16h5M9 12h12M17 8l4 4-4 4";
 const ICON_PALETTE: &str = "M12 3a9 9 0 1 0 0 18c1.1 0 1.6-.8 1.6-1.6 0-1.1-.9-1.5-.9-2.4 0-1 .8-1.7 1.7-1.7H17a4 4 0 0 0 4-4C21 6.6 17 3 12 3zM7.5 12h.01M9.5 7.8h.01M14.5 7.8h.01";
 const ICON_SNOW: &str =
     "M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9M9.5 4.5L12 7l2.5-2.5M9.5 19.5L12 17l2.5 2.5";
-const ICON_LINK: &str = "M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1";
 const ICON_CHECK: &str = "M5 12.5l4.5 4.5L19 7.5";
 const ICON_SPARK: &str = "M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z";
 const ICON_QUICK: &str = crate::quick::ICON_QUICK;
 const ICON_FLAG: &str = crate::report::ICON_REPORT;
-const ICON_DOWN: &str = "M12 4v11M7 10l5 5 5-5M5 20h14";
 /// A window with its title bar.
 const ICON_WINDOW: &str = "M3 5h18v14H3zM3 9h18M6 7h.01M8.5 7h.01";
 
@@ -106,41 +104,25 @@ pub const WELCOME: &[Slide] = &[
 ];
 
 /// The version `NEWS` is for.
-pub const NEWS_FOR: &str = "1.0.0";
+pub const NEWS_FOR: &str = "1.0.1";
 
 /// This version's highlights.
 pub const NEWS: &[Slide] = &[
     Slide {
-        icon: ICON_WINDOW,
-        chips: [ICON_SET, ICON_PALETTE, ICON_CHECK],
-        title: "نوار عنوان دلخواه",
-        body: "در تنظیمات ← «ظاهر» ← «نوار عنوان» انتخاب کن: «سیستم» نوار خود سیستم‌عامل است و «شناور» نوار هم‌رنگ برنامه.",
+        icon: ICON_QUICK,
+        chips: [ICON_CAL, ICON_WINDOW, ICON_CHECK],
+        title: "ثبت سریع مرتب شد",
+        body: "پنجره‌ی ارسال در هر اندازه‌ای مرتب است: توضیح هر روز کنار ساعت‌هایش می‌آید، نه حرف‌به‌حرف زیر هم.",
         try_it: Try::None,
-        open: Some(("انتخاب در تنظیمات", "/settings")),
+        open: None,
     },
     Slide {
-        icon: ICON_BAL,
-        chips: [ICON_CAL, ICON_CHECK, ICON_SPARK],
-        title: "تراز تازه",
-        body: "تراز دوره بزرگ و رنگی است، با نواری که کارکرد و مرخصی را کنار لازم نشان می‌دهد. اگر به صفر نمی‌رسی، همین را می‌گوید.",
+        icon: ICON_SPARK,
+        chips: [ICON_CHECK, ICON_CAL, ICON_SPARK],
+        title: "تصویرهای تازه",
+        body: "«مشکلات» وقتی همه‌چیز مرتب است تقویمی با تیک نشان می‌دهد، و دکمه‌ی همگام‌سازی تا کارش تمام نشده می‌چرخد.",
         try_it: Try::None,
-        open: Some(("دیدن تراز", "/balance")),
-    },
-    Slide {
-        icon: crate::titlebar::ICON_WIDGET,
-        chips: [ICON_TODAY, ICON_CAL, ICON_CHECK],
-        title: "هفته در ویجت",
-        body: "ویجت روی میزکار این هفته را با نماد نشان می‌دهد: کامل، کسری، مرخصی، تعطیل، دورکاری، ناقص، و امروز با حلقه.",
-        try_it: Try::None,
-        open: Some(("رفتن به امروز", "/")),
-    },
-    Slide {
-        icon: ICON_LINK,
-        chips: [ICON_DOWN, ICON_FLAG, ICON_INFO],
-        title: "شناور در گیت‌هاب",
-        body: "کد شناور حالا در گیت‌هاب عمومی است. نسخه‌های تازه از همان‌جا می‌رسند و «درباره» صفحه‌ی سازنده را نشان می‌دهد.",
-        try_it: Try::None,
-        open: Some(("رفتن به درباره", "/about")),
+        open: Some(("دیدن مشکلات", "/issues")),
     },
 ];
 

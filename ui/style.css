@@ -1543,13 +1543,48 @@ input[type="checkbox"]:disabled { opacity: .45; cursor: default; }
 .pact { display: flex; gap: 8px; }
 .pmain:hover .pt { color: var(--accent); }
 @container (max-width: 560px) { .pitem { grid-template-columns: 34px minmax(0, 1fr); } .pact { grid-column: 2; } }
-.pdone { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 36px 16px; border-radius: 16px; background: var(--group); text-align: center; }
-.pdone-ico {
-  width: 54px; height: 54px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
-  background: color-mix(in srgb, var(--approved) 18%, transparent); color: var(--approved); margin-bottom: 4px;
-  animation: pop .6s .1s var(--ease-spring) backwards;
+.pdone { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 28px 16px 36px; border-radius: 16px; background: var(--group); text-align: center; }
+
+/* Drawings (`art`, the phone's `lib/ui/art.dart`), drawn in once. Each animation is an entrance whose
+   end is the element's own style (fill `backwards`), so reduced motion shows them finished. */
+.art { display: block; margin: 0 auto; overflow: visible; }
+.art-clear { width: 112px; height: 112px; color: var(--approved); margin-bottom: 2px; }
+.art-tray { width: 78px; height: 78px; color: var(--accent); margin-bottom: 6px; }
+.art .art-line { fill: none; stroke: currentColor; stroke-width: 3.5; stroke-linecap: round; stroke-linejoin: round; }
+.art .art-rings { stroke-width: 5; }
+.art .art-fill { fill: color-mix(in srgb, currentColor 14%, transparent); }
+.art .art-band { fill: color-mix(in srgb, currentColor 35%, transparent); }
+.art-page { transform-origin: 60px 64px; animation: art-pop .6s var(--ease-spring) backwards; }
+.art-check {
+  fill: none; stroke: currentColor; stroke-width: 7.5; stroke-linecap: round; stroke-linejoin: round;
+  stroke-dasharray: 1; animation: art-draw .5s .45s ease-in-out backwards;
 }
-.pdone-ico .ico { width: 28px; height: 28px; stroke-width: 2.2; }
+.art-spark { fill: currentColor; transform-box: fill-box; transform-origin: center; scale: .8; animation: art-twinkle .5s .9s var(--ease-spring) backwards; }
+.art-spark.s2 { opacity: .6; animation-delay: 1.05s; }
+.art-spark.s3 { animation-delay: 1.2s; }
+.art-paper { fill: var(--group); stroke: color-mix(in srgb, currentColor 60%, transparent); stroke-width: 3.5; }
+.art-ink { fill: none; stroke: var(--label3); stroke-width: 3.5; stroke-linecap: round; }
+.art-sheet { animation: art-drop .65s .2s var(--ease-spring) backwards; }
+.art-box { animation: art-rise .4s var(--ease-out) backwards; }
+@keyframes art-pop { from { opacity: 0; transform: scale(.6); } }
+@keyframes art-draw { from { stroke-dashoffset: 1; } }
+@keyframes art-twinkle { from { scale: 0; } 60% { scale: 1.05; } }
+@keyframes art-drop { from { opacity: 0; transform: translateY(-30px); } }
+@keyframes art-rise { from { opacity: 0; transform: translateY(8px); } }
+/* A ring of dots out of a badge when every request arrived; at rest they are gone. */
+.badge-ok { position: relative; }
+.burst { position: absolute; inset: 0; pointer-events: none; }
+.burst i {
+  position: absolute; left: 50%; top: 50%; width: 5px; height: 5px; margin: -2.5px; border-radius: 50%;
+  background: var(--approved); opacity: 0; animation: burst-dot .7s .12s var(--ease-out) backwards;
+}
+.burst i:nth-child(even) { width: 4px; height: 4px; margin: -2px; }
+@keyframes burst-dot {
+  from { opacity: 1; transform: rotate(var(--a)) translateX(12px) scale(1); }
+  to { opacity: 0; transform: rotate(var(--a)) translateX(28px) scale(.4); }
+}
+/* The sync button's arrows turn while it syncs. */
+.tbb.turning .ico { animation: spin 1s linear infinite; }
 
 /* Calendar cells, as the artboard draws them, and softer to the touch: they ease into hover,
    the day picked is ringed in (not pressed in), and a period's cells come in one after another. */
@@ -2714,7 +2749,7 @@ html:root[data-skin="win7"] .setup-bg { opacity: .7; }
 .calsheet-tools .psearch { flex: 1 1 240px; }
 .calsheet-count { margin-inline-start: auto; margin-inline-end: 12px; }
 .calsheet-box { border-radius: 12px; overflow: hidden; box-shadow: 0 0 0 1px var(--sep); background: var(--win); container: sheet / inline-size; }
-.srow {
+.csrow {
   display: grid;
   grid-template-columns: minmax(112px, 1.05fr) minmax(96px, .9fr) minmax(104px, 1fr) 58px 58px minmax(64px, .8fr) minmax(96px, 1fr) minmax(0, 1.3fr);
   gap: 10px; align-items: center; min-height: 38px; padding: 6px 12px;
@@ -2722,32 +2757,32 @@ html:root[data-skin="win7"] .setup-bg { opacity: .7; }
   animation: cell-in .3s var(--ease-out) backwards; animation-delay: calc(var(--i, 0) * 12ms);
   transition: background-color .2s ease;
 }
-.srow:first-child { border-top: 0; }
-.srow.h { min-height: 32px; font-size: 12px; font-weight: 700; color: var(--label2); background: var(--group); animation: none; }
-.srow.odd { background: var(--zebra); }
-.srow:hover { background: color-mix(in srgb, var(--accent) 7%, var(--win)); }
-.srow.off { background: var(--off); color: var(--label3); }
-.srow.off:hover { background: color-mix(in srgb, var(--off) 90%, var(--label)); }
-.srow.sel { box-shadow: inset 0 0 0 2px var(--accent); }
+.csrow:first-child { border-top: 0; }
+.csrow.h { min-height: 32px; font-size: 12px; font-weight: 700; color: var(--label2); background: var(--group); animation: none; }
+.csrow.odd { background: var(--zebra); }
+.csrow:hover { background: color-mix(in srgb, var(--accent) 7%, var(--win)); }
+.csrow.off { background: var(--off); color: var(--label3); }
+.csrow.off:hover { background: color-mix(in srgb, var(--off) 90%, var(--label)); }
+.csrow.sel { box-shadow: inset 0 0 0 2px var(--accent); }
 /* The sheet has no day circles: a future day's date is dimmer, and today's date wears the accent
    pill the grid's circle has. */
-.srow.future .c-date { color: var(--label3); }
-.srow.is-today .c-date { justify-self: start; padding: 1px 8px; border-radius: 999px; background: var(--today); color: #ffffff; font-weight: 600; }
-.srow .c-day { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
-.srow .c-date { font-size: 12.5px; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--label2); }
-.srow .c-day .wd { font-size: 12px; color: var(--label2); white-space: nowrap; }
-.srow .c-day .mon { font-size: 11px; font-weight: 600; color: var(--label2); }
-.srow .c-st { display: flex; align-items: center; gap: 6px; font-size: 12.5px; min-width: 0; }
-.srow .c-t { font-size: 12.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.csrow.future .c-date { color: var(--label3); }
+.csrow.is-today .c-date { justify-self: start; padding: 1px 8px; border-radius: 999px; background: var(--today); color: #ffffff; font-weight: 600; }
+.csrow .c-day { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+.csrow .c-date { font-size: 12.5px; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--label2); }
+.csrow .c-day .wd { font-size: 12px; color: var(--label2); white-space: nowrap; }
+.csrow .c-day .mon { font-size: 11px; font-weight: 600; color: var(--label2); }
+.csrow .c-st { display: flex; align-items: center; gap: 6px; font-size: 12.5px; min-width: 0; }
+.csrow .c-t { font-size: 12.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 /* A punch the day lacks: missing is dashed gray everywhere (red would read as rejected). */
-.srow .c-t.miss { color: var(--missing); font-weight: 600; text-decoration: underline dashed; text-underline-offset: 3px; }
-.srow .c-t.strong { font-weight: 600; }
-.srow .c-res { font-size: 12px; color: var(--label2); white-space: nowrap; }
-.srow .c-note { font-size: 12px; color: var(--label2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.csrow .c-t.miss { color: var(--missing); font-weight: 600; text-decoration: underline dashed; text-underline-offset: 3px; }
+.csrow .c-t.strong { font-weight: 600; }
+.csrow .c-res { font-size: 12px; color: var(--label2); white-space: nowrap; }
+.csrow .c-note { font-size: 12px; color: var(--label2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .calsheet-none { display: flex; flex-direction: column; align-items: center; gap: 10px; border-top: 1px solid var(--sep); }
 @container sheet (max-width: 640px) {
-  .srow { grid-template-columns: minmax(0, 1fr) minmax(84px, auto) minmax(84px, auto) 52px 52px; }
-  .srow > .c-work, .srow > .c-res, .srow > .c-note { display: none; }
+  .csrow { grid-template-columns: minmax(0, 1fr) minmax(84px, auto) minmax(84px, auto) 52px 52px; }
+  .csrow > .c-work, .csrow > .c-res, .csrow > .c-note { display: none; }
 }
 
 /* Help: the app's own icon heads the page, and its marks and status colors are drawn with the

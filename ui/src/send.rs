@@ -948,7 +948,7 @@ pub fn SendDialog() -> impl IntoView {
                                 {move || done().then(|| {
                                     let (n, _, ok, ..) = counts();
                                     let all = n > 0 && ok == n;
-                                    view! { <span class=if all { "badge-ok" } else { "badge-part" } aria-hidden="true"><Icon d=if all { ICON_CHECK } else { ICON_WARN }/></span> }
+                                    view! { <span class=if all { "badge-ok" } else { "badge-part" } aria-hidden="true"><Icon d=if all { ICON_CHECK } else { ICON_WARN }/>{all.then(crate::art::burst)}</span> }
                                 })}
                                 {title}
                             </h2>
@@ -1079,7 +1079,7 @@ pub fn SendDialog() -> impl IntoView {
                         {move || if busy.get() {
                             view! { <span class="spin" aria-hidden="true"></span> }.into_any()
                         } else {
-                            view! { <span class=if all_ok() { "badge-ok" } else { "badge-part" } aria-hidden="true"><Icon d=if all_ok() { ICON_CHECK } else { ICON_WARN }/></span> }.into_any()
+                            view! { <span class=if all_ok() { "badge-ok" } else { "badge-part" } aria-hidden="true"><Icon d=if all_ok() { ICON_CHECK } else { ICON_WARN }/>{all_ok().then(crate::art::burst)}</span> }.into_any()
                         }}
                         <span class="send-pill-t">
                             <span>{label}</span>

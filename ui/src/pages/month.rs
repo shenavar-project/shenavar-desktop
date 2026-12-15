@@ -752,7 +752,7 @@ fn sheet(
                 }}</span>
             </div>
             <div class="calsheet-box">
-                                    <div class="srow h" aria-hidden="true">
+                                    <div class="csrow h" aria-hidden="true">
                     <span class="c-day">"روز"</span>
                     <span class="c-date">"تاریخ"</span>
                     <span class="c-st">"وضعیت"</span>
@@ -779,7 +779,7 @@ fn sheet(
                         let note_title = row.note.clone();
                         let note_tip = row.note.clone();
                         let note_text = row.note.clone();
-                        let mut base = String::from("srow");
+                        let mut base = String::from("csrow");
                         if matches!(row.day.state, DayState::Off) { base.push_str(" off"); }
                         if matches!(row.day.state, DayState::Future) { base.push_str(" future"); }
                         if row.day.is_today { base.push_str(" is-today"); }

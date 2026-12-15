@@ -21,7 +21,6 @@ const ICON_LEAVE: &str = "M12 7v5l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z";
 const ICON_X: &str = "M6 6l12 12M18 6L6 18";
 const ICON_WAIT: &str = "M7 3h10M7 21h10M8 3c0 5 8 5 8 9s-8 4-8 9M16 3c0 5-8 5-8 9";
 const ICON_OFF: &str = "M4 8h16v12H4zM9 8V5h6v3M4 13h16";
-const ICON_DONE: &str = "M5 12l5 5 9-10";
 
 /// The toolbar's filter.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -364,7 +363,7 @@ fn view(
         </header>
         {(open == 0 && !has_requests).then(|| view! {
             <div class="pdone">
-                <span class="pdone-ico" aria-hidden="true"><Icon d=ICON_DONE/></span>
+                <crate::art::AllClear/>
                 <span class="v">"همه‌چیز مرتب است"</span>
                 <span class="sub">"این دوره تردد ناقص، مرخصی نامعتبر یا درخواست ردشده ندارد."</span>
             </div>

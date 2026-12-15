@@ -1352,7 +1352,7 @@ fn view(l: LeavesDto) -> impl IntoView {
             <div class="cap">"مرخصی‌ها"</div>
             <div class="grp">
                 <div class="lrow h"><span>"نوع"</span><span>"تاریخ"</span><span>"مدت"</span><span>"وضعیت"</span></div>
-                {leaves_empty.then(|| view! { <div class="empty-state">"این دوره مرخصی نداری."</div> })}
+                {leaves_empty.then(|| view! { <div class="empty-state"><crate::art::Tray/>"این دوره مرخصی نداری."</div> })}
                 {groups.into_iter().map(|g| {
                     let first = g[0].clone();
                     let last = g.last().cloned().unwrap_or_else(|| first.clone());
@@ -1445,7 +1445,7 @@ fn view(l: LeavesDto) -> impl IntoView {
         <section>
             <div class="cap">"مجوزهای اضافه‌کار"</div>
             <div class="grp">
-                {overtime_empty.then(|| view! { <div class="empty-state">"این دوره مجوز اضافه‌کار نداری."</div> })}
+                {overtime_empty.then(|| view! { <div class="empty-state"><crate::art::Tray/>"این دوره مجوز اضافه‌کار نداری."</div> })}
                 {l.overtime.into_iter().map(|o| view! {
                     <div class="lrow">
                         <span>"اضافه‌کار"</span>
@@ -1609,7 +1609,7 @@ fn PunchList(items: Vec<dto::PunchRequestDto>) -> impl IntoView {
                 })}
             </div>
             <div class="grp plist-box">
-                {(total == 0).then(|| view! { <div class="empty-state">"این دوره ورود یا خروج دستی نفرستاده‌ای."</div> })}
+                {(total == 0).then(|| view! { <div class="empty-state"><crate::art::Tray/>"این دوره ورود یا خروج دستی نفرستاده‌ای."</div> })}
                 {(total > 0).then(|| view! {
                     <div class="plist-tools">
                         <label class="psearch">
