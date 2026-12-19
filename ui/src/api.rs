@@ -217,6 +217,17 @@ pub async fn note_now(arrival: bool) -> Result<NotedNowDto, ErrorDto> {
     invoke("note_now", &json!({ "arrival": arrival })).await
 }
 
+/// The disclaimer of `revision` was read and accepted: the window opens up (config
+/// `disclaimer_accepted`).
+pub async fn accept_disclaimer(revision: u32) -> Result<StatusDto, ErrorDto> {
+    invoke("accept_disclaimer", &json!({ "revision": revision })).await
+}
+
+/// Closes Shenavar (the disclaimer declined).
+pub async fn quit() -> Result<(), ErrorDto> {
+    invoke("quit", &json!({})).await
+}
+
 /// The welcome or news slides of app version `version` were closed.
 pub async fn set_tour_seen(version: &str) -> Result<StatusDto, ErrorDto> {
     invoke("set_tour_seen", &json!({ "version": version })).await
@@ -252,6 +263,11 @@ pub async fn set_remote(
 }
 
 /// Today imagined with these times (minutes since midnight). Never stored or sent.
+/// A whole imagined day today: stays, hourly leaves or a whole-day leave.
+pub async fn simulate_day(day: &dto::SimDayDto) -> Result<SimulationDto, ErrorDto> {
+    invoke("simulate_day", &json!({ "day": day })).await
+}
+
 pub async fn simulate(arrival: i32, departure: i32) -> Result<SimulationDto, ErrorDto> {
     invoke(
         "simulate",
@@ -288,6 +304,22 @@ pub async fn leaves() -> Result<LeavesDto, ErrorDto> {
 /// Turns the "time to leave" notification on or off.
 pub async fn set_notifications(on: bool) -> Result<StatusDto, ErrorDto> {
     invoke("set_notifications", &json!({ "on": on })).await
+}
+
+/// «مزاحم نشو»: no notification of Shenavar's own while on (config `do_not_disturb`).
+pub async fn set_do_not_disturb(on: bool) -> Result<StatusDto, ErrorDto> {
+    invoke("set_do_not_disturb", &json!({ "on": on })).await
+}
+
+/// Whether the system answers now, without signing in: the status, with `reachable` (the
+/// profile's dot, between syncs).
+pub async fn ping() -> Result<StatusDto, ErrorDto> {
+    invoke("ping", &json!({})).await
+}
+
+/// The computer's own Do Not Disturb, where it can be read (the app's `quiet::device`).
+pub async fn device_quiet() -> Result<bool, ErrorDto> {
+    invoke("device_quiet", &json!({})).await
 }
 
 /// Whether notifications sound like a punch clock.

@@ -17,7 +17,7 @@ use crate::format::{
 };
 use crate::motion::count_up;
 use crate::pages::day_href;
-use crate::status::{day_class, reason_text};
+use crate::status::{day_class, day_reason};
 
 const PLOT: f64 = 180.0;
 
@@ -169,6 +169,7 @@ fn view(m: MonthDto, first: bool) -> impl IntoView {
     let (avg_in, avg_out) = (avg_time(&ins), avg_time(&outs));
     let (in_days, out_days) = (ins.len(), outs.len());
 
+    let late_absent = m.days.iter().filter(|d| d.late_absent).count();
     let required = day;
     let worked: Vec<(dto::DaySummary, Minutes)> = m
         .days
@@ -176,7 +177,11 @@ fn view(m: MonthDto, first: bool) -> impl IntoView {
         .filter(|d| !matches!(d.state, DayState::Off | DayState::Future))
         .map(|d| {
             let h = match d.state {
-                DayState::Complete { breakdown } => breakdown.worked,
+                DayState::Complete { breakdown, .. } => breakdown.worked,
+                // A past problem day: what the balance counted for it (asked 1405/09/25).
+                DayState::Incomplete {
+                    counted: Some(c), ..
+                } => c.worked,
                 _ => required,
             };
             (d.clone(), h)
@@ -191,7 +196,7 @@ fn view(m: MonthDto, first: bool) -> impl IntoView {
     let pct = move |v: Minutes| format!("{:.1}%", f64::from(v.0.max(0)) / f64::from(max) * 100.0);
     // The plot is PLOT px tall, above an 18 px row of day numbers.
     let goal_px = 18.0 + f64::from(required.0) / f64::from(max) * PLOT;
-    // Unapproved days count like approved ones; incomplete days are left out.
+    // Unapproved days count like approved ones; incomplete days are listed apart.
     let unapproved: Vec<dto::DaySummary> = m
         .days
         .iter()
@@ -209,7 +214,7 @@ fn view(m: MonthDto, first: bool) -> impl IntoView {
     let has = |cls: &str| worked.iter().any(|(d, _)| day_class(d) == cls);
     let hourly = worked
         .iter()
-        .any(|(d, _)| matches!(d.state, DayState::Complete { breakdown } if breakdown.leave > Minutes::ZERO));
+        .any(|(d, _)| matches!(d.state, DayState::Complete { breakdown, .. } if breakdown.leave > Minutes::ZERO));
     let legend = [
         ("approved", "کامل"),
         ("deficit", "کسری"),
@@ -251,9 +256,29 @@ fn view(m: MonthDto, first: bool) -> impl IntoView {
             <div title=if double { "تأخیر و زودرفتن در ساعت ثابت، دو برابر" } else { "دو برابر شدنش خاموش است" }><span class="st"><span class="ic core-deficit"><Icon d=ICON_PROB/></span>"ساعت ثابت"</span><span class="v">{count_up(t.core_penalty, span, first)}</span><span class="s">{if double { "× ۲" } else { "× ۱" }}</span></div>
             <div title=format!("{} روز", num(t.overtime_days))><span class="st"><span class="ic approved"><Icon d=ICON_UP/></span>"اضافه‌کار"</span><span class="v">{count_up(t.gross_overtime, span, first)}</span><span class="s">{format!("{} روز", num(t.overtime_days))}</span></div>
             <div title="مرخصی استفاده‌شده از سهمیه سالانه"><span class="st"><span class="ic leave"><Icon d=ICON_LEAVE/></span>"مرخصی"</span><span class="v">{count_up(t.leave_used, span, first)}</span><span class="s">"از سهمیه"</span></div>
-            <div title="روزهای ناقص در تراز نیامده‌اند"><span class="st"><span class="ic missing"><Icon d=ICON_PROB/></span>"ناقص"</span><span class="v">{num(t.incomplete_days)}</span><span class="s">"روز، بیرون از تراز"</span></div>
+            <div title="روز ناقص گذشته تا درست شود فقط با جفت‌های کاملش در تراز است"><span class="st"><span class="ic missing"><Icon d=ICON_PROB/></span>"ناقص"</span><span class="v">{num(t.incomplete_days)}</span><span class="s">"روز، تا درست شود"</span></div>
             <div title=format!("میانگین ورود و خروج، از {} و {} روز کامل", num(in_days), num(out_days))><span class="st"><span class="ic"><Icon d=ICON_TODAY/></span>"میانگین"</span><span class="v ltr-name">{format!("{} – {}", avg_in.map_or("—".to_string(), clock), avg_out.map_or("—".to_string(), clock))}</span><span class="s">"ورود – خروج"</span></div>
         </div>
+        // Asked 1405/09/25: say plainly that an incomplete day isn't fully calculated, so the
+        // balance isn't final until it is fixed.
+        {(t.incomplete_days > 0 || late_absent > 0).then(|| view! {
+            <div class="banner warn bal-note" role="note">
+                // The phone's triangle (1405/09/25).
+                <span class="note-ic deficit" aria-hidden="true"><Icon d=crate::app::ICON_WARN/></span>
+                <span class="banner-text">{
+                    let mut parts = Vec::new();
+                    if t.incomplete_days > 0 {
+                        parts.push(format!("این دوره {} روز ناقص دارد. شناور روز ناقص را کامل حساب نمی‌کند: فقط جفت‌های کاملش در تراز است، بی‌تأخیر و تعجیل.", num(t.incomplete_days)));
+                    }
+                    if late_absent > 0 {
+                        parts.push(format!("{} روز بعد از ساعت ثابت آمدی و مرخصی نداری؛ تا بگیری، کل آن روز کسری است.", num(late_absent)));
+                    }
+                    parts.push("تا درستشان کنی، این تراز قطعی نیست.".into());
+                    parts.join(" ")
+                }</span>
+                <A href="/issues" attr:class="btn sm">"دیدن مشکلات"</A>
+            </div>
+        })}
 
         <section>
             <div class="cap">
@@ -267,15 +292,18 @@ fn view(m: MonthDto, first: bool) -> impl IntoView {
                         let cls = day_class(&d);
                         // Hourly leave counted in the day: the top of its bar, in the leave color.
                         let leave = match d.state {
-                            DayState::Complete { breakdown } if breakdown.leave > Minutes::ZERO && h > Minutes::ZERO => {
+                            DayState::Complete { breakdown, .. } if breakdown.leave > Minutes::ZERO && h > Minutes::ZERO => {
                                 Some(f64::from(breakdown.leave.0) / f64::from(h.0) * 100.0)
                             }
                             _ => None,
                         };
                         let tip = match d.state {
-                            DayState::Complete { breakdown } if breakdown.leave > Minutes::ZERO => format!("{} · {} · {} · مرخصی ساعتی {}", day_month(d.jalali), span(breakdown.worked), result_text(breakdown.result), span(breakdown.leave)),
-                            DayState::Complete { breakdown } => format!("{} · {} · {}", day_month(d.jalali), span(breakdown.worked), result_text(breakdown.result)),
-                            DayState::Incomplete { reason } => format!("{} · {}", day_month(d.jalali), reason_text(reason)),
+                            // Late with no leave: its hours, and the whole day in the balance.
+                            DayState::Complete { breakdown, counted: Some(c) } => format!("{} · {} · {} · ورود بعد از ساعت ثابت بدون مرخصی، در تراز {}", day_month(d.jalali), span(breakdown.worked), result_text(breakdown.result), result_text(c.result)),
+                            DayState::Complete { breakdown, .. } if breakdown.leave > Minutes::ZERO => format!("{} · {} · {} · مرخصی ساعتی {}", day_month(d.jalali), span(breakdown.worked), result_text(breakdown.result), span(breakdown.leave)),
+                            DayState::Complete { breakdown, .. } => format!("{} · {} · {}", day_month(d.jalali), span(breakdown.worked), result_text(breakdown.result)),
+                            DayState::Incomplete { reason, counted: Some(c) } => format!("{} · {} · در تراز {}", day_month(d.jalali), day_reason(&d, reason), result_text(c.result)),
+                            DayState::Incomplete { reason, .. } => format!("{} · {}", day_month(d.jalali), day_reason(&d, reason)),
                             DayState::DailyLeave => format!("{} · مرخصی {}", day_month(d.jalali), crate::status::whole_day_name(d.leave)),
                             _ => day_month(d.jalali),
                         };

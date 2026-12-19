@@ -1,53 +1,176 @@
 //! «امتحان کن», in Help (it was the simulator screen, `/simulator` now leads there): what if I
-//! arrive at X and leave at Y today? The hours and the timeline, with what the day and the
-//! period's balance come to. Every figure comes from the rules (the `simulate` command); nothing
-//! is stored or sent.
+//! arrive at X and leave at Y today, step out for a while, take an hourly leave, or the whole day
+//! off? Asked 1405/09/25 ("update simulator base on this configuration too … make it fully, add
+//! day-off, and other things too"). The day goes through the rules in effect (the
+//! `simulate_day` command) as a work day that is over, so it shows what Problems would say (an
+//! entry after the core start, a long break, a leave that doesn't fit) and what the balance would
+//! take. Nothing is stored or sent.
 
 use domain::Minutes;
-use dto::{DayState, SimulationDto};
+use dto::{DayState, IssueKind, LeaveKind, SimDayDto, SimStayDto, SimulationDto, SpanDto};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 
 use crate::api;
-use crate::format::{balance, clock, result_text, span};
+use crate::app::{Icon, ctx};
+use crate::fields::ClockInput;
+use crate::format::{balance, clock, latin, num, result_text, span};
+use crate::noted::parse_clock;
 use crate::status::reason_text;
+
+/// A minus in a circle: take this row away (the phone's `minus_circle_fill`).
+const ICON_REMOVE: &str = "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM8 12h8";
+/// Three sliders: try a day (the phone's `slider_horizontal_3`, Settings → «امتحان کن»).
+pub const ICON_SLIDERS: &str = "M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1M15 4v4M9 10v4M17 16v4";
 
 /// The sliders' ends and step, minutes since midnight.
 const ARRIVE: (i32, i32) = (6 * 60, 12 * 60);
 const LEAVE: (i32, i32) = (13 * 60, 21 * 60);
 const STEP: i32 = 5;
 
+/// What the day is: worked (with its breaks and hourly leaves), or a whole-day leave.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Mode {
+    Work,
+    Whole(LeaveKind),
+}
+
+/// A typed stretch (a break, or an hourly leave): its own key, from and to as typed.
+#[derive(Clone, Copy)]
+struct Row {
+    key: u32,
+    from: RwSignal<String>,
+    to: RwSignal<String>,
+}
+
+impl Row {
+    fn new(key: u32, from: Minutes, to: Minutes) -> Row {
+        Row {
+            key,
+            from: RwSignal::new(latin(&clock(from))),
+            to: RwSignal::new(latin(&clock(to))),
+        }
+    }
+
+    /// Its times, once both read and in order.
+    fn span(self) -> Option<(Minutes, Minutes)> {
+        let (a, b) = (parse_clock(&self.from.get())?, parse_clock(&self.to.get())?);
+        (b > a).then_some((Minutes(a), Minutes(b)))
+    }
+}
+
+/// The day the inputs describe: the stays between the breaks that fall inside entry–exit.
+fn day_of(mode: Mode, arrival: i32, departure: i32, breaks: &[Row], leaves: &[Row]) -> SimDayDto {
+    if let Mode::Whole(k) = mode {
+        return SimDayDto {
+            whole_day: Some(k),
+            ..SimDayDto::default()
+        };
+    }
+    let (arrival, departure) = (Minutes(arrival), Minutes(departure.max(arrival + 1)));
+    let mut outs: Vec<(Minutes, Minutes)> = breaks
+        .iter()
+        .filter_map(|r| r.span())
+        .filter(|&(a, b)| a > arrival && b < departure)
+        .collect();
+    outs.sort();
+    let mut stays = Vec::new();
+    let mut start = arrival;
+    for (out, back) in outs {
+        if out > start {
+            stays.push(SimStayDto {
+                start,
+                end: Some(out),
+            });
+            start = back;
+        }
+    }
+    stays.push(SimStayDto {
+        start,
+        end: Some(departure),
+    });
+    SimDayDto {
+        stays,
+        leaves: leaves
+            .iter()
+            .filter_map(|r| r.span())
+            .map(|(start, end)| SpanDto { start, end })
+            .collect(),
+        whole_day: None,
+    }
+}
+
 #[component]
 pub fn Playground() -> impl IntoView {
+    let c = ctx();
+    let mode = RwSignal::new(Mode::Work);
     let arrival = RwSignal::new(8 * 60);
     let departure = RwSignal::new(17 * 60);
-    let result = RwSignal::new(None::<Result<SimulationDto, dto::ErrorDto>>);
-    // Each change asks the rules; an answer to an older pair is dropped.
-    let ask = move || {
-        let (a, d) = (arrival.get_untracked(), departure.get_untracked());
+    let breaks = RwSignal::new(Vec::<Row>::new());
+    let leaves = RwSignal::new(Vec::<Row>::new());
+    let next_key = StoredValue::new(0u32);
+    let key = move || {
+        next_key.update_value(|k| *k += 1);
+        next_key.get_value()
+    };
+    let result = RwSignal::new(None::<(SimDayDto, Result<SimulationDto, dto::ErrorDto>)>);
+    // Each change asks the rules; an answer to an older day is dropped.
+    let asked = StoredValue::new(0u32);
+    Effect::new(move |_| {
+        let day = day_of(
+            mode.get(),
+            arrival.get(),
+            departure.get(),
+            &breaks.get(),
+            &leaves.get(),
+        );
+        asked.update_value(|n| *n += 1);
+        let n = asked.get_value();
         spawn_local(async move {
-            let r = api::simulate(a, d).await;
-            if (arrival.get_untracked(), departure.get_untracked()) == (a, d) {
-                result.set(Some(r));
+            let r = api::simulate_day(&day).await;
+            if asked.get_value() == n {
+                result.try_set(Some((day, r)));
             }
         });
-    };
+    });
     // Start from today: its arrival (or the one typed) and its zero-deficit exit.
     spawn_local(async move {
         if let Ok(t) = api::today().await {
             if let Some(f) = t.assumed_in.or(t.first_in) {
-                arrival.set(f.0.clamp(ARRIVE.0, ARRIVE.1));
+                arrival.try_set(f.0.clamp(ARRIVE.0, ARRIVE.1));
             }
             if let dto::ExitState::LeaveAt { at, .. } = t.exit {
-                departure.set(at.0.clamp(LEAVE.0, LEAVE.1));
+                departure.try_set(at.0.clamp(LEAVE.0, LEAVE.1));
             }
         }
-        ask();
     });
-    let set = move |a: i32, d: i32| {
-        arrival.set(a);
-        departure.set(d);
-        ask();
+    let policy = move || {
+        result.with(|r| {
+            r.as_ref()
+                .and_then(|(_, r)| r.as_ref().ok().map(|s| s.policy))
+        })
+    };
+    let float_start = move || policy().map_or(Minutes::hm(8, 0), |p| p.float_start);
+    let float_end = move || policy().map_or(Minutes::hm(17, 0), |p| p.float_end);
+
+    // A preset: entry, exit, breaks and leaves at once.
+    let preset = move |a: (i32, i32),
+                       d: (i32, i32),
+                       out: Option<((i32, i32), (i32, i32))>,
+                       leave: Option<((i32, i32), (i32, i32))>| {
+        let hm = |(h, m): (i32, i32)| Minutes::hm(h, m);
+        mode.set(Mode::Work);
+        arrival.set(hm(a).0);
+        departure.set(hm(d).0);
+        breaks.set(
+            out.map(|(x, y)| vec![Row::new(key(), hm(x), hm(y))])
+                .unwrap_or_default(),
+        );
+        leaves.set(
+            leave
+                .map(|(x, y)| vec![Row::new(key(), hm(x), hm(y))])
+                .unwrap_or_default(),
+        );
     };
     let slider = move |id: &'static str,
                        label: &'static str,
@@ -63,7 +186,6 @@ pub fn Playground() -> impl IntoView {
                         on:input=move |e| {
                             if let Ok(v) = event_target_value(&e).parse::<i32>() {
                                 value.set(v);
-                                ask();
                             }
                         }/>
                     <span class="sub">{clock(Minutes(hi))}</span>
@@ -72,58 +194,173 @@ pub fn Playground() -> impl IntoView {
             </div>
         }
     };
-    let presets = [
-        ((8, 20), (17, 20), "۸:۲۰ تا ۱۷:۲۰"),
-        ((10, 20), (17, 0), "۱۰:۲۰ تا ۱۷:۰۰"),
-        ((8, 0), (16, 0), "۸:۰۰ تا ۱۶:۰۰"),
-        ((7, 0), (16, 0), "۷:۰۰ تا ۱۶:۰۰"),
-    ];
+    // A list of typed stretches: each row's two times and a remove button.
+    let rows = move |list: RwSignal<Vec<Row>>,
+                     what: &'static str,
+                     from: &'static str,
+                     to: &'static str| {
+        view! {
+            <For each=move || list.get() key=|r| r.key let:r>
+                <div class="row sim-row">
+                    <span class="sim-what">{what}</span>
+                    <span class="acts" style="align-items: center">
+                        <span class="sub">{from}</span>
+                        <ClockInput id=format!("sim-{}-a-{}", what, r.key) value=r.from placeholder="۱۲:۰۰" label=format!("{what}، {from}")/>
+                        <span class="sub">{to}</span>
+                        <ClockInput id=format!("sim-{}-b-{}", what, r.key) value=r.to placeholder="۱۳:۰۰" label=format!("{what}، {to}")/>
+                        <button class="sim-del" type="button" title="حذف" aria-label=format!("حذف {what}")
+                            on:click=move |_| list.update(|v| v.retain(|x| x.key != r.key))><Icon d=ICON_REMOVE/></button>
+                    </span>
+                </div>
+            </For>
+        }
+    };
+    let women = move || matches!(c.status.get(), Some(Ok(s)) if s.women_day);
+    let kinds = move || {
+        let mut k = vec![
+            (Mode::Work, "روز کاری"),
+            (Mode::Whole(LeaveKind::Daily), "مرخصی روزانه"),
+            (Mode::Whole(LeaveKind::Sick), "استعلاجی"),
+        ];
+        if women() {
+            k.push((Mode::Whole(LeaveKind::Women), "استعلاجی خانم‌ها"));
+        }
+        k.push((Mode::Whole(LeaveKind::Unpaid), "بدون حقوق"));
+        k
+    };
     view! {
         <section id="try" class="play">
-            <h2 class="h2">"امتحان کن"</h2>
+            <h2 class="h2 sim-h"><span class="sim-h-ic" aria-hidden="true"><Icon d=ICON_SLIDERS/></span>"امتحان کن"</h2>
             <div class="grp play-head">
-                <span class="sub">"امروز را با ساعت‌های فرضی امتحان کن؛ چیزی ذخیره یا فرستاده نمی‌شود."</span>
-                <span class="play-t">{move || headline(result.get())}</span>
-                <span class="sub">{move || subline(result.get())}</span>
+                <span class="sub">"یک روز فرضی بساز: ورود و خروج، بیرون رفتن وسط روز، مرخصی ساعتی یا کل روز. با قانون‌های تنظیمات حساب می‌شود، انگار روز تمام شده؛ چیزی ذخیره یا فرستاده نمی‌شود."</span>
+                {move || {
+                    let r = result.get().map(|(_, r)| r);
+                    view! {
+                        <span class="play-t">{headline(r.clone())}</span>
+                        <span class="sub">{subline(r)}</span>
+                    }
+                }}
             </div>
             <div class="cols even" style="margin-top: 14px">
                 <div class="stack">
                     <section>
-                        <div class="cap">"ساعت‌ها"</div>
+                        <div class="cap">"روز"</div>
                         <div class="grp">
-                            {slider("sim-in", "ورود", arrival, ARRIVE)}
-                            {slider("sim-out", "خروج", departure, LEAVE)}
-                            <div class="row" style="justify-content: flex-start; gap: 8px">
+                            <div class="row" style="justify-content: flex-start; flex-wrap: wrap; gap: 8px">
+                                <span class="seg wrap sim-kinds" role="group" aria-label="نوع روز">
+                                    {move || kinds().into_iter().map(|(m, label)| view! {
+                                        <button type="button" aria-pressed=move || (mode.get() == m).to_string()
+                                            on:click=move |_| mode.set(m)>{label}</button>
+                                    }).collect_view()}
+                                </span>
+                            </div>
+                            <div class="row" style="justify-content: flex-start; gap: 8px; flex-wrap: wrap">
                                 <span class="sub">"نمونه‌ها:"</span>
-                                {presets.into_iter().map(|((ah, am), (dh, dm), label)| view! {
-                                    <button class="btn sm" type="button" on:click=move |_| set(ah * 60 + am, dh * 60 + dm)>{label}</button>
-                                }).collect_view()}
+                                <button class="btn sm" type="button" on:click=move |_| preset((8, 20), (17, 20), None, None)>"۸:۲۰ تا ۱۷:۲۰"</button>
+                                <button class="btn sm" type="button" on:click=move |_| preset((10, 20), (17, 0), None, None)>"ورود ۱۰:۲۰"</button>
+                                <button class="btn sm" type="button" on:click=move |_| preset((10, 30), (17, 0), None, Some(((8, 0), (10, 30))))>"مرخصی صبح"</button>
+                                <button class="btn sm" type="button" on:click=move |_| preset((8, 0), (18, 0), Some(((12, 0), (13, 0))), None)>"یک ساعت بیرون"</button>
+                                <button class="btn sm" type="button" on:click=move |_| preset((8, 0), (15, 0), None, Some(((15, 0), (17, 0))))>"مرخصی عصر"</button>
+                                <button class="btn sm" type="button" on:click=move |_| preset((7, 0), (16, 0), None, None)>"۷:۰۰ تا ۱۶:۰۰"</button>
                             </div>
                         </div>
                     </section>
+                    {move || (mode.get() == Mode::Work).then(|| view! {
+                        <section class="sim-fold">
+                            <div class="cap">"ساعت‌ها"</div>
+                            <div class="grp">
+                                {slider("sim-in", "ورود", arrival, ARRIVE)}
+                                {slider("sim-out", "خروج", departure, LEAVE)}
+                                {rows(breaks, "بیرون", "از", "تا")}
+                                <div class="row" style="justify-content: flex-start; gap: 8px; flex-wrap: wrap">
+                                    <button class="btn sm" type="button" disabled=move || breaks.with(|b| b.len() >= 3)
+                                        on:click=move |_| {
+                                            // A half hour at noon, or in the middle of the day.
+                                            let (a, d) = (arrival.get_untracked(), departure.get_untracked());
+                                            let at = if a < 12 * 60 && d > 13 * 60 { 12 * 60 } else { (a + d) / 2 };
+                                            breaks.update(|b| b.push(Row::new(key(), Minutes(at), Minutes(at + 30))));
+                                        }>"+ بیرون رفتن وسط روز"</button>
+                                </div>
+                            </div>
+                        </section>
+                        <section class="sim-fold">
+                            <div class="cap">"مرخصی ساعتی"</div>
+                            <div class="grp">
+                                {rows(leaves, "مرخصی", "از", "تا")}
+                                <div class="row" style="justify-content: flex-start; gap: 8px; flex-wrap: wrap">
+                                    <button class="btn sm" type="button" disabled=move || leaves.with(|l| l.len() >= 3)
+                                        on:click=move |_| {
+                                            let a = Minutes(arrival.get_untracked());
+                                            leaves.update(|l| l.push(Row::new(key(), float_start(), a.max(float_start() + Minutes(5)))));
+                                        }>"+ صبح، تا ورود"</button>
+                                    <button class="btn sm" type="button" disabled=move || leaves.with(|l| l.len() >= 3)
+                                        on:click=move |_| {
+                                            let d = Minutes(departure.get_untracked());
+                                            leaves.update(|l| l.push(Row::new(key(), d.min(float_end() - Minutes(5)), float_end())));
+                                        }>"+ عصر، از خروج"</button>
+                                    {move || breaks.with(|b| b.first().and_then(|r| r.span())).map(|(a, b)| view! {
+                                        <button class="btn sm" type="button" disabled=move || leaves.with(|l| l.len() >= 3)
+                                            on:click=move |_| leaves.update(|l| l.push(Row::new(key(), a, b)))>"+ روی بیرون رفتن"</button>
+                                    })}
+                                </div>
+                            </div>
+                        </section>
+                    })}
                     {move || timeline(result.get())}
                 </div>
                 <div class="stack">
-                    {move || details(result.get())}
+                    {move || issues(result.get().and_then(|(_, r)| r.ok()))}
+                    {move || details(result.get().and_then(|(_, r)| r.ok()))}
                 </div>
             </div>
         </section>
     }
 }
 
+/// The figure the balance takes for the day: what it counted (a late day without a leave, an
+/// incomplete one), else its own; 0 for a whole-day leave.
+fn taken(s: &SimulationDto) -> Option<Minutes> {
+    match s.state {
+        DayState::Complete {
+            counted: Some(c), ..
+        }
+        | DayState::Incomplete {
+            counted: Some(c), ..
+        } => Some(c.result),
+        DayState::Complete { breakdown, .. } => Some(breakdown.result),
+        DayState::DailyLeave => Some(Minutes::ZERO),
+        _ => None,
+    }
+}
+
 fn headline(r: Option<Result<SimulationDto, dto::ErrorDto>>) -> String {
     match r {
-        Some(Ok(s)) => match s.state {
-            DayState::Complete { breakdown } if breakdown.result > Minutes::ZERO => {
-                format!("این روز {} کسری می‌آورد", span(breakdown.result))
+        Some(Ok(s)) => {
+            if matches!(s.state, DayState::DailyLeave) {
+                return "این روز مرخصی است: نه کسری، نه اضافه‌کار".into();
             }
-            DayState::Complete { breakdown } if breakdown.result < Minutes::ZERO => {
-                format!("این روز {} اضافه‌کار می‌آورد", span(-breakdown.result))
+            let late_absent = matches!(
+                s.state,
+                DayState::Complete {
+                    counted: Some(_),
+                    ..
+                }
+            );
+            match (taken(&s), s.state) {
+                (Some(r), _) if late_absent => {
+                    format!("در تراز: کل روز کسری ({}) تا مرخصی بگیری", span(r))
+                }
+                (Some(r), _) if r > Minutes::ZERO => format!("این روز {} کسری می‌آورد", span(r)),
+                (Some(r), _) if r < Minutes::ZERO => {
+                    format!("این روز {} اضافه‌کار می‌آورد", span(-r))
+                }
+                (Some(_), _) => "این روز بدون کسری تمام می‌شود".into(),
+                (None, DayState::Incomplete { reason, .. }) => {
+                    format!("حساب نمی‌شود: {}", reason_text(reason))
+                }
+                _ => String::new(),
             }
-            DayState::Complete { .. } => "این روز بدون کسری تمام می‌شود".into(),
-            DayState::Incomplete { reason } => format!("حساب نمی‌شود: {}", reason_text(reason)),
-            _ => String::new(),
-        },
+        }
         Some(Err(e)) => api::error_text(&e),
         None => "در حال محاسبه…".into(),
     }
@@ -134,7 +371,12 @@ fn subline(r: Option<Result<SimulationDto, dto::ErrorDto>>) -> String {
         return String::new();
     };
     let core = match s.state {
-        DayState::Complete { breakdown: b } if b.late + b.early > Minutes::ZERO => format!(
+        DayState::Complete { breakdown: b, .. } if b.doubled > Minutes::ZERO => format!(
+            "از ساعت ثابت ({} تا {}) گذشتی، پس کسری روز دو برابر شد",
+            clock(s.policy.core_start),
+            clock(s.policy.core_end)
+        ),
+        DayState::Complete { breakdown: b, .. } if b.late + b.early > Minutes::ZERO => format!(
             "{} از آن غیبت در ساعت ثابت ({} تا {}) است و دو برابر کم می‌شود",
             span(b.late + b.early),
             clock(s.policy.core_start),
@@ -153,37 +395,123 @@ fn subline(r: Option<Result<SimulationDto, dto::ErrorDto>>) -> String {
         .join(" · ")
 }
 
-/// The day on a bar: presence over the floating and core windows.
-fn timeline(r: Option<Result<SimulationDto, dto::ErrorDto>>) -> impl IntoView {
-    let Some(Ok(s)) = r else {
+/// What Problems would say about the day, and the hourly cap.
+fn issues(s: Option<SimulationDto>) -> impl IntoView {
+    let Some(s) = s else {
         return ().into_any();
     };
     let p = s.policy;
-    let lo = (s.arrival.min(p.float_start).0 / 60) * 60;
-    let hi = (s.departure.max(p.float_end).0 + 59) / 60 * 60;
+    // Its color, the phone's icon for the two that need a leave (else a dot), and its words.
+    let mut lines: Vec<(&'static str, Option<&'static str>, String)> = Vec::new();
+    for k in &s.issues {
+        match k {
+            IssueKind::LateEntry => lines.push((
+                "core-deficit",
+                Some(crate::app::ICON_TIMER),
+                if p.late_entry_absent {
+                    format!("ورود بعد از {}: این روز مرخصی می‌خواهد، و تا بگیری کل روز کسری است. مرخصی ساعتی از {} تا ورود مشکل را برمی‌دارد.", clock(p.core_start), clock(p.float_start))
+                } else {
+                    format!("ورود بعد از {}: این روز مرخصی می‌خواهد. مرخصی ساعتی از {} تا ورود مشکل را برمی‌دارد.", clock(p.core_start), clock(p.float_start))
+                },
+            )),
+            IssueKind::LongGap => {
+                let spans = s
+                    .gaps
+                    .iter()
+                    .map(|g| format!("{} تا {}", clock(g.start), clock(g.end)))
+                    .collect::<Vec<_>>()
+                    .join(" و ");
+                lines.push((
+                    "deficit",
+                    Some(crate::app::ICON_WAIT),
+                    format!("بیرون بودن {spans} بیش از {} دقیقه است: مرخصی ساعتی می‌خواهد. حساب روز عوض نمی‌شود.", num(p.gap_free.0)),
+                ));
+            }
+            IssueKind::InvalidLeave => lines.push((
+                "deficit",
+                None,
+                format!("مرخصی ساعتی با ترددها جور نیست: صبح فقط از {} تا ورود، عصر از خروج تا {}، یا وسط روز روی بیرون رفتن. بدون آن حساب شد.", clock(p.float_start), clock(p.float_end)),
+            )),
+            IssueKind::UnpairedPunch => lines.push(("missing", None, "ورود یا خروجی جفت ندارد.".into())),
+            _ => {}
+        }
+    }
+    if s.leave_over_cap {
+        lines.push((
+            "pending",
+            None,
+            format!(
+                "مرخصی ساعتی بیشتر از {} است؛ پیش از ارسال هشدار می‌گیری و سامانه شاید نپذیرد.",
+                span(p.hourly_leave_max)
+            ),
+        ));
+    }
+    view! {
+        <section>
+            <div class="cap">"در «مشکلات»"</div>
+            <div class="grp">
+                {if lines.is_empty() {
+                    view! { <div class="row sim-ok"><span class="st"><span class="dot approved"></span>"این روز مشکلی ندارد."</span></div> }.into_any()
+                } else {
+                    lines.into_iter().enumerate().map(|(n, (cls, icon, text))| view! {
+                        <div class="row sim-issue" style=format!("--i: {n}")>
+                            <span class="st" style="color: var(--label)">{match icon {
+                                Some(icon) => view! { <span class=format!("note-ic {cls}") aria-hidden="true"><Icon d=icon/></span> }.into_any(),
+                                None => view! { <span class=format!("dot {cls}")></span> }.into_any(),
+                            }}{text}</span>
+                        </div>
+                    }).collect_view().into_any()
+                }}
+            </div>
+        </section>
+    }
+    .into_any()
+}
+
+/// The day on a bar: each stay, the hourly leaves, the core hours and their penalty.
+fn timeline(r: Option<(SimDayDto, Result<SimulationDto, dto::ErrorDto>)>) -> impl IntoView {
+    let Some((day, Ok(s))) = r else {
+        return ().into_any();
+    };
+    if day.whole_day.is_some() {
+        return ().into_any();
+    }
+    let p = s.policy;
+    let first = day.stays.first().map_or(p.float_start, |x| x.start);
+    let last = day.stays.last().and_then(|x| x.end).unwrap_or(p.float_end);
+    let lo = (first.min(p.float_start).0 / 60) * 60;
+    let hi = (last.max(p.float_end).0 + 59) / 60 * 60;
     let width = f64::from((hi - lo).max(60));
     let pos = move |m: Minutes| format!("{:.2}%", f64::from(m.0 - lo) / width * 100.0);
     let len = move |a: Minutes, b: Minutes| {
         format!("{:.2}%", f64::from((b - a).0.max(0)) / width * 100.0)
     };
     let ticks: Vec<i32> = (lo / 60..=hi / 60).step_by(2).collect();
+    // The penalty shows only where the rules charged one.
+    let charged = matches!(s.state, DayState::Complete { breakdown: b, .. } if b.late + b.early + b.doubled > Minutes::ZERO);
     view! {
         <section>
             <div class="cap">"تایم‌لاین"</div>
             <div class="grp" style="padding-bottom: 10px">
-                <div class="tl" role="img" aria-label="حضور در روز فرضی">
+                <div class="tl" role="img" aria-label="حضور و مرخصی در روز فرضی">
                     <div class="core" style=format!("inset-inline-start: {}; width: {}", pos(p.core_start), len(p.core_start, p.core_end))></div>
-                    <div class="bar presence" style=format!("inset-inline-start: {}; width: {}", pos(s.arrival), len(s.arrival, s.departure))></div>
-                    {(s.arrival > p.core_start).then(|| view! {
-                        <div class="bar penalty" style=format!("inset-inline-start: {}; width: {}", pos(p.core_start), len(p.core_start, s.arrival.min(p.core_end)))></div>
+                    {day.stays.iter().filter_map(|x| x.end.map(|e| (x.start, e))).map(|(a, b)| view! {
+                        <div class="bar presence" style=format!("inset-inline-start: {}; width: {}", pos(a), len(a, b))></div>
+                    }).collect_view()}
+                    {day.leaves.iter().map(|l| view! {
+                        <div class="bar leave" style=format!("inset-inline-start: {}; width: {}", pos(l.start), len(l.start, l.end))></div>
+                    }).collect_view()}
+                    {(charged && first > p.core_start).then(|| view! {
+                        <div class="bar penalty" style=format!("inset-inline-start: {}; width: {}", pos(p.core_start), len(p.core_start, first.min(p.core_end)))></div>
                     })}
-                    {(s.departure < p.core_end).then(|| view! {
-                        <div class="bar penalty" style=format!("inset-inline-start: {}; width: {}", pos(s.departure.max(p.core_start)), len(s.departure.max(p.core_start), p.core_end))></div>
+                    {(charged && last < p.core_end).then(|| view! {
+                        <div class="bar penalty" style=format!("inset-inline-start: {}; width: {}", pos(last.max(p.core_start)), len(last.max(p.core_start), p.core_end))></div>
                     })}
-                    <div class="ticks">{ticks.into_iter().map(|h| view! { <span style=format!("inset-inline-start: {}", pos(Minutes::hm(h, 0)))>{crate::format::num(h)}</span> }).collect_view()}</div>
+                    <div class="ticks">{ticks.into_iter().map(|h| view! { <span style=format!("inset-inline-start: {}", pos(Minutes::hm(h, 0)))>{num(h)}</span> }).collect_view()}</div>
                 </div>
                 <div style="display: flex; gap: 16px; padding: 4px 14px 0; flex-wrap: wrap">
                     <span class="st"><span class="dot presence"></span>"حضور"</span>
+                    <span class="st"><span class="dot leave"></span>"مرخصی ساعتی"</span>
                     <span class="st"><span class="dot core-deficit"></span>{format!("ساعت ثابت {} تا {}", clock(p.core_start), clock(p.core_end))}</span>
                 </div>
             </div>
@@ -192,13 +520,20 @@ fn timeline(r: Option<Result<SimulationDto, dto::ErrorDto>>) -> impl IntoView {
     .into_any()
 }
 
-fn details(r: Option<Result<SimulationDto, dto::ErrorDto>>) -> impl IntoView {
-    let Some(Ok(s)) = r else {
+fn details(s: Option<SimulationDto>) -> impl IntoView {
+    let Some(s) = s else {
         return ().into_any();
     };
     let p = s.policy;
+    let counted = match s.state {
+        DayState::Complete { counted, .. } | DayState::Incomplete { counted, .. } => counted,
+        _ => None,
+    };
     let day = match s.state {
-        DayState::Complete { breakdown: b } => view! {
+        DayState::Complete { breakdown: b, .. }
+        | DayState::Incomplete {
+            counted: Some(b), ..
+        } => view! {
             <section>
                 <div class="cap">"این روز"</div>
                 <div class="grp">
@@ -209,10 +544,28 @@ fn details(r: Option<Result<SimulationDto, dto::ErrorDto>>) -> impl IntoView {
                     {(b.bridged > Minutes::ZERO).then(|| view! {
                         <div class="row"><span class="sub">{format!("شامل فاصله‌های کوتاه (تا {}، حضور حساب شد)", span(p.gap_free))}</span><span class="v sub">{span(b.bridged)}</span></div>
                     })}
+                    {(b.leave > Minutes::ZERO).then(|| view! {
+                        <div class="row"><span class="st" style="color: var(--label)"><span class="dot leave"></span>"+ مرخصی ساعتی (حضور حساب می‌شود)"</span><span class="v">{span(b.leave)}</span></div>
+                    })}
                     <div class="row"><span class="st" style="color: var(--label)"><span class="dot core-deficit"></span>{format!("− تأخیر بعد از {} (L)", clock(p.core_start))}</span><span class="v">{span(b.late)}</span></div>
                     <div class="row"><span class="st" style="color: var(--label)"><span class="dot core-deficit"></span>{format!("− خروج پیش از {} (E)", clock(p.core_end))}</span><span class="v">{span(b.early)}</span></div>
                     <div class="row"><span>"= کارکرد"</span><span class="v">{span(b.worked)}</span></div>
+                    {(b.doubled > Minutes::ZERO).then(|| view! {
+                        <div class="row"><span class="st" style="color: var(--label)"><span class="dot core-deficit"></span>"+ کسری ساعت ثابت، دوباره"</span><span class="v">{span(b.doubled)}</span></div>
+                    })}
                     <div class="row"><span>{format!("نتیجه ({} − کارکرد)", span(p.required))}</span><span class="v"><span class="ltr">{balance(b.result)}</span>" · "{result_text(b.result)}</span></div>
+                    {counted.filter(|_| matches!(s.state, DayState::Complete { .. })).map(|c| view! {
+                        <div class="row tot sim-counted"><span class="st" style="color: var(--label)"><span class="dot core-deficit"></span>"در تراز: بی‌مرخصی، کل روز"</span><span class="v">{result_text(c.result)}</span></div>
+                    })}
+                </div>
+            </section>
+        }
+        .into_any(),
+        DayState::DailyLeave => view! {
+            <section>
+                <div class="cap">"این روز"</div>
+                <div class="grp">
+                    <div class="row"><span class="st" style="color: var(--label)"><span class="dot leave"></span>"مرخصی کل روز: نتیجه صفر"</span><span class="v">{result_text(Minutes::ZERO)}</span></div>
                 </div>
             </section>
         }
@@ -226,9 +579,10 @@ fn details(r: Option<Result<SimulationDto, dto::ErrorDto>>) -> impl IntoView {
             <div class="grp">
                 <div class="row"><span class="k">"پیش از این روز"</span><span class="v ltr">{balance(s.balance_before)}</span></div>
                 <div class="row"><span class="k">"پس از این روز"</span><span class="v ltr">{s.balance_after.map(balance).unwrap_or_else(|| "–".into())}</span></div>
+                <div class="row"><span class="k">"از سهمیه مرخصی"</span><span class="v">{if s.leave_used > Minutes::ZERO { span(s.leave_used) } else { "هیچ".into() }}</span></div>
                 {s.catch_up_after.map(|c| view! {
                     <div class="row">
-                        <span class="k">{format!("برای صفر شدن در {} روز کاری بعد", crate::format::num(c.days_left))}</span>
+                        <span class="k">{format!("برای صفر شدن در {} روز کاری بعد", num(c.days_left))}</span>
                         <span class="v">{format!("روزی {} بیشتر", span(c.per_day))}</span>
                     </div>
                 })}

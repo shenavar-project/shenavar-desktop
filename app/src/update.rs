@@ -214,8 +214,10 @@ pub async fn run(app: AppHandle) {
             .found
             .as_ref()
             .map(|u| u.version.clone());
+        // Told once: under «مزاحم نشو» it waits for a check after it's off.
         if let Some(version) = found
             && !crate::commands::in_view(&app)
+            && !crate::reminder::quiet(&app)
         {
             let shell = app.state::<crate::commands::Shell>();
             match shell.app.mark_update_notified(&version).await {

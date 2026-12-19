@@ -541,6 +541,7 @@ fn check_text(c: ImportCheck) -> &'static str {
             "استعلاجی خانم‌های این دوره پیش‌تر گرفته شده؛ سامانه شاید نپذیرد"
         }
         ImportCheck::SickDaysUsed => "استعلاجی امسال از سقفش می‌گذرد؛ سامانه شاید نپذیرد",
+        ImportCheck::HourlyLeaveTooLong => "مرخصی ساعتی از سقفش بلندتر است؛ سامانه شاید نپذیرد",
         ImportCheck::Future => "این روز هنوز نرسیده",
         ImportCheck::LaterThanNow => "این ساعت هنوز نرسیده",
         ImportCheck::NotSynced => "این روز هنوز از سامانه گرفته نشده",
@@ -1292,7 +1293,7 @@ impl RowCtx {
 
 fn result_view(state: Option<DayState>) -> AnyView {
     match state {
-        Some(DayState::Complete { breakdown: b }) => {
+        Some(DayState::Complete { breakdown: b, .. }) => {
             let cls = if b.result > Minutes::ZERO {
                 if b.late > Minutes::ZERO || b.early > Minutes::ZERO { "core-deficit" } else { "deficit" }
             } else {
@@ -1308,7 +1309,7 @@ fn result_view(state: Option<DayState>) -> AnyView {
             <span class="st sres"><span class="dot leave"></span>"پس از ارسال: مرخصی روزانه"</span>
         }
         .into_any(),
-        Some(DayState::Incomplete { reason }) => view! {
+        Some(DayState::Incomplete { reason, .. }) => view! {
             <span class="st sres"><span class="dot missing"></span>{format!("پس از ارسال هم ناقص: {}", reason_text(reason))}</span>
         }
         .into_any(),

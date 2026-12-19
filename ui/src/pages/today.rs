@@ -112,7 +112,14 @@ fn headline(t: &TodayDto) -> (String, String) {
         ExitState::DayOff => ("امروز تعطیل است".into(), String::new()),
         ExitState::DailyLeave => ("امروز مرخصی هستی".into(), String::new()),
         ExitState::Incomplete { reason } => {
-            ("ترددهای امروز ناقص است".into(), reason_text(reason).into())
+            // The missing side named (1405/09/25), from today's punches without a pair.
+            let what = match reason {
+                dto::IncompleteReason::UnpairedPunch => {
+                    crate::status::missing_text(&t.unpaired).unwrap_or(reason_text(reason))
+                }
+                _ => reason_text(reason),
+            };
+            ("ترددهای امروز ناقص است".into(), what.into())
         }
         ExitState::Unknown => ("وضعیت امروز معلوم نیست".into(), String::new()),
     }
@@ -264,6 +271,7 @@ fn view(d: Data, sweep: bool) -> impl IntoView {
             && matches!(t.kind, dto::DayKind::Work | dto::DayKind::Telework));
     let (assumed_in, assumed_out, now, date) = (t.assumed_in, t.assumed_out, t.now, t.date);
     let notes = t.notes.clone();
+    let wrong_side = crate::status::wrong_side_text(&t.unpaired);
 
     // Leaving later by the period's catch-up share clears its deficit by the end.
     let catch_up = match (t.exit, d.month.catch_up) {
@@ -376,11 +384,20 @@ fn view(d: Data, sweep: bool) -> impl IntoView {
                         })}
                     </div>
                 </div>
-                {(!notes.is_empty()).then(|| view! {
+                {(!notes.is_empty() || wrong_side.is_some()).then(|| view! {
                     <div class="grp">
+                        // The two that need a leave wear the phone's icons (1405/09/25); the rest a dot.
                         {notes.into_iter().map(|n| view! {
-                            <div class="row"><span class="st" style="color: var(--label)"><span class=format!("dot {}", note_class(n))></span>{note_text(n)}</span></div>
+                            <div class="row"><span class="st note-line" style="color: var(--label)">{match crate::status::note_icon(n) {
+                                Some(icon) => view! { <span class=format!("note-ic {}", note_class(n)) aria-hidden="true"><Icon d=icon/></span> }.into_any(),
+                                None => view! { <span class=format!("dot {}", note_class(n))></span> }.into_any(),
+                            }}{note_text(n)}</span></div>
                         }).collect_view()}
+                        {wrong_side.map(|w| view! {
+                            <div class="row"><span class="st note-line" style="color: var(--label)">
+                                <span class="note-ic deficit" aria-hidden="true"><Icon d=crate::app::ICON_SWAP/></span>{w}
+                            </span></div>
+                        })}
                     </div>
                 })}
                 <div>
@@ -400,7 +417,7 @@ fn view(d: Data, sweep: bool) -> impl IntoView {
                         format!("{} {}", weekday_name(x.weekday), format::num(x.jalali.day))
                     };
                     let value = match x.state {
-                        dto::DayState::Complete { breakdown } => span(breakdown.worked),
+                        dto::DayState::Complete { breakdown, .. } => span(breakdown.worked),
                         dto::DayState::InProgress => "در جریان".into(),
                         dto::DayState::DailyLeave => "مرخصی".into(),
                         dto::DayState::Off => kind_text(x.kind).into(),

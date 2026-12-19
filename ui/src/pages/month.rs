@@ -19,7 +19,7 @@ use crate::format::{
 use crate::pages::leaves::{fold, matches};
 use crate::pages::{date_of, day_href};
 use crate::quick::QuickButton;
-use crate::status::{day_class, kind_text, reason_text};
+use crate::status::{day_class, day_reason, kind_text};
 
 /// What the path asks for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -141,6 +141,18 @@ pub fn Month() -> impl IntoView {
     // day takes it back.
     let exp = c.exp;
     let sheet = RwSignal::new(None::<Sheet>);
+    // With Problems in the calendar, their count on the button that opens them: red while one
+    // leaves a figure wrong, else yellow (asked 1405/09/25). Counted again on each screen change,
+    // as the sidebar does, since a request sent from here may have settled one.
+    let here = use_location();
+    let problems = fetch(move || {
+        here.pathname.track();
+        api::issues()
+    });
+    let problems = Signal::derive(move || match problems.get() {
+        Some(Ok(i)) => crate::app::open_problems(&i),
+        _ => (0, false),
+    });
     Effect::new(move |_| {
         if selected.get().is_some() {
             sheet.set(None);
@@ -261,11 +273,29 @@ pub fn Month() -> impl IntoView {
                 </A>
             })}
             {move || exp.get().issues_in_calendar.then(|| view! {
-                <A href=month_href scroll=false attr:class="tbb" attr:title="مشکلات این دوره"
-                    attr:aria-label="مشکلات این دوره"
+                <A href=month_href scroll=false attr:class="tbb has-count"
+                    attr:title=move || match problems.get() {
+                        (0, _) => "مشکلات این دوره".to_string(),
+                        (n, crit) => format!(
+                            "مشکلات این دوره: {} مشکل. {}",
+                            num(n),
+                            if crit { crate::app::PROBLEMS_CRITICAL } else { crate::app::PROBLEMS_WARN }
+                        ),
+                    }
+                    attr:aria-label=move || match problems.get().0 {
+                        0 => "مشکلات این دوره".to_string(),
+                        n => format!("مشکلات این دوره، {} مشکل", num(n)),
+                    }
                     attr:aria-pressed=move || (sheet.get() == Some(Sheet::Issues)).to_string()
                     on:click=move |_| open(Sheet::Issues)>
                     <Icon d=crate::app::ICON_PROB/>
+                    // Drawn again when the count changes, so it pops in again.
+                    {move || match problems.get() {
+                        (0, _) => None,
+                        (n, crit) => Some(view! {
+                            <span class=if crit { "tbb-count crit" } else { "tbb-count warn" } aria-hidden="true">{num(n)}</span>
+                        }),
+                    }}
                 </A>
             })}
             <span class="tb-div" aria-hidden="true"></span>
@@ -317,10 +347,19 @@ fn note_view(note: &str) -> AnyView {
 
 fn cell_text(d: &dto::DaySummary) -> (String, String) {
     match d.state {
-        DayState::Complete { breakdown: b } => {
+        // Late with no leave (1405/09/25): counted as absent until one is filed.
+        DayState::Complete {
+            breakdown: b,
+            counted: Some(_),
+        } => (span(b.worked), "مرخصی می‌خواهد".into()),
+        DayState::Complete { breakdown: b, .. } => {
             (span(b.worked), crate::format::result_text(b.result))
         }
-        DayState::Incomplete { reason } => ("ناقص".into(), reason_text(reason).into()),
+        // A past problem day: what the balance counts for it until it is fixed.
+        DayState::Incomplete {
+            counted: Some(c), ..
+        } => ("ناقص".into(), crate::format::result_text(c.result)),
+        DayState::Incomplete { reason, .. } => ("ناقص".into(), day_reason(d, reason).into()),
         DayState::DailyLeave => (
             "مرخصی".into(),
             crate::status::whole_day_name(d.leave).into(),
@@ -338,7 +377,39 @@ fn cell_text(d: &dto::DaySummary) -> (String, String) {
     }
 }
 
+/// The punches without a pair besides the day's first entry and last exit: entries left open
+/// after the first (the report of 1405/09/25: an afternoon punch the system recorded as an entry
+/// was nowhere on screen) and exits without an entry before the last.
+fn loose(d: &dto::DaySummary) -> (Vec<domain::Minutes>, Vec<domain::Minutes>) {
+    let of = |kind, skip: Option<domain::Minutes>| {
+        d.unpaired
+            .iter()
+            .filter(|p| p.kind == kind && Some(p.at) != skip)
+            .map(|p| p.at)
+            .collect::<Vec<_>>()
+    };
+    (
+        of(dto::PunchKind::In, d.first_in),
+        of(dto::PunchKind::Out, d.last_out),
+    )
+}
+
+/// The first entry with the loose ones after it, or the loose exits before the last:
+/// «۷:۴۰ · ۱۶:۵۰».
+fn with_loose(at: Option<domain::Minutes>, loose: &[domain::Minutes], entry: bool) -> String {
+    let mut all: Vec<String> = loose.iter().map(|&m| clock(m)).collect();
+    if let Some(t) = at {
+        if entry {
+            all.insert(0, clock(t));
+        } else {
+            all.push(clock(t));
+        }
+    }
+    all.join(" · ")
+}
+
 /// The day's entry and exit, or which of them wasn't entered: «۸:۰۵ – ۱۷:۱۰», «۸:۰۵ – خروج ندارد».
+/// An entry left without an exit after the first shows beside it: «۷:۴۰ · ۱۶:۵۰ – خروج ندارد».
 /// Nothing on days off and days ahead without punches, or on a whole-day leave.
 fn entry_exit(d: &dto::DaySummary) -> Option<(impl IntoView + use<>, String)> {
     let expected = matches!(
@@ -355,12 +426,13 @@ fn entry_exit(d: &dto::DaySummary) -> Option<(impl IntoView + use<>, String)> {
         });
     }
     let still_in = d.is_today && matches!(d.state, DayState::InProgress);
+    let (ins, outs) = loose(d);
     let entry = match d.first_in {
-        Some(t) => (clock(t), ""),
+        Some(t) => (with_loose(Some(t), &ins, true), ""),
         None => ("ورود ندارد".to_string(), "miss"),
     };
     let exit = match d.last_out {
-        Some(t) => (clock(t), ""),
+        Some(t) => (with_loose(Some(t), &outs, false), ""),
         None if still_in => ("هنوز نرفته".to_string(), "wait"),
         None => ("خروج ندارد".to_string(), "miss"),
     };
@@ -427,6 +499,27 @@ fn view(
         num(m.totals.incomplete_days)
     );
     let jalali = is_jalali_month(m.range);
+    // Said under the legend (asked 1405/09/25): an incomplete day isn't fully calculated, and a
+    // late day without a leave counts the whole day, so the balance isn't final until they're fixed.
+    let incomplete = m.totals.incomplete_days;
+    let late_absent = m.days.iter().filter(|d| d.late_absent).count();
+    let foot = (incomplete > 0 || late_absent > 0).then(|| {
+        let mut parts = Vec::new();
+        if incomplete > 0 {
+            parts.push(format!(
+                "{} روز ناقص کامل حساب نشده: فقط جفت‌های کاملش در تراز است، بی‌تأخیر و تعجیل.",
+                num(incomplete)
+            ));
+        }
+        if late_absent > 0 {
+            parts.push(format!(
+                "{} روز ورود بعد از ساعت ثابت بی‌مرخصی، تا مرخصی بگیری کل روز کسری است.",
+                num(late_absent)
+            ));
+        }
+        parts.push("تا درستشان کنی، این تراز قطعی نیست.".into());
+        parts.join(" ")
+    });
     // Unfinished days up to today that a punch settles: «ثبت سریع» has something to propose.
     let fillable = m.days.iter().any(|d| {
         d.date <= m.today
@@ -474,6 +567,7 @@ fn view(
             <span class="st"><span class="dot core-deficit"></span>"کسری ساعت ثابت"</span>
             <span class="st"><span class="dot noted-mark"></span>"از یادداشت خودت"</span>
         </div>
+        {foot.map(|f| view! { <p class="sub cal-note" role="note">{f}</p> })}
     }
 }
 
@@ -551,7 +645,7 @@ impl Which {
             Which::All => true,
             Which::Work => matches!(d.kind, DayKind::Work | DayKind::Telework),
             Which::Deficit => {
-                matches!(d.state, DayState::Complete { breakdown: b } if b.result > domain::Minutes::ZERO)
+                matches!(d.state, DayState::Complete { breakdown: b, counted } if counted.unwrap_or(b).result > domain::Minutes::ZERO)
             }
             Which::Incomplete => matches!(d.state, DayState::Incomplete { .. }),
             Which::Leave => matches!(d.state, DayState::DailyLeave),
@@ -597,27 +691,58 @@ fn sheet_row(d: &dto::DaySummary) -> SheetRow {
         DayState::Complete { .. } | DayState::Incomplete { .. } | DayState::InProgress
     );
     let still_in = d.is_today && matches!(d.state, DayState::InProgress);
+    let (ins, outs) = loose(d);
     let (entry, entry_miss) = match d.first_in {
-        Some(t) => (clock(t), false),
+        Some(t) => (with_loose(Some(t), &ins, true), false),
+        None if !ins.is_empty() => (with_loose(None, &ins, true), false),
         None => ("—".to_string(), expected),
     };
     let (exit, exit_miss) = match d.last_out {
-        Some(t) => (clock(t), false),
+        Some(t) => (with_loose(Some(t), &outs, false), false),
         None if still_in => ("هنوز نرفته".to_string(), false),
+        None if !outs.is_empty() => (with_loose(None, &outs, false), false),
         None => ("—".to_string(), expected),
     };
     let (status, worked, result, note): (String, String, String, String) = match d.state {
-        DayState::Complete { breakdown: b } => (
+        // Late with no leave (1405/09/25): its hours, and the whole day in the balance.
+        DayState::Complete {
+            breakdown: b,
+            counted: Some(c),
+        } => (
+            "مرخصی می‌خواهد".into(),
+            span(b.worked),
+            result_text(c.result),
+            "ورود بعد از ساعت ثابت بدون مرخصی · در تراز کل روز".into(),
+        ),
+        DayState::Complete { breakdown: b, .. } => (
             result_status(b.result),
             span(b.worked),
             result_text(b.result),
             d.holiday.clone().unwrap_or_default(),
         ),
-        DayState::Incomplete { reason } => (
+        // A past problem day: what the balance counted for it until it is fixed (asked 1405/09/25).
+        DayState::Incomplete {
+            reason,
+            counted: Some(c),
+        } => (
+            "ناقص".into(),
+            span(c.worked),
+            result_text(c.result),
+            format!(
+                "{} · {}",
+                day_reason(d, reason),
+                if reason == dto::IncompleteReason::InvalidLeave {
+                    "در تراز بدون این مرخصی"
+                } else {
+                    "در تراز فقط جفت‌های کامل"
+                }
+            ),
+        ),
+        DayState::Incomplete { reason, .. } => (
             "ناقص".into(),
             "—".into(),
             "—".into(),
-            reason_text(reason).into(),
+            day_reason(d, reason).into(),
         ),
         DayState::DailyLeave => (
             format!("مرخصی {}", crate::status::whole_day_name(d.leave)),
@@ -834,5 +959,57 @@ mod tests {
         let j = domain::Date::from_jalali(1405, 7, 19).unwrap().jalali();
         assert_eq!(shown("/day/1405/07/19"), Shown::Day(j));
         assert_eq!(shown("/day/1405/13/40"), Shown::Month(None));
+    }
+
+    /// The report of 1405/09/25: a day with an entry the system recorded twice (the second really an
+    /// exit) showed only the first in the table. Both entries show now, the exit dashed as missing.
+    /// The times are made up.
+    #[test]
+    fn the_table_shows_every_entry_without_an_exit() {
+        use super::sheet_row;
+        use crate::format::clock;
+        use domain::{Date, Minutes};
+        use dto::{Approval, PunchDto, PunchKind, PunchSource};
+        use dto::{DayKind, DayState};
+        let d = Date::from_jalali(1405, 7, 12).unwrap();
+        let punch = |at, kind| PunchDto {
+            at,
+            kind,
+            status: Approval::Approved,
+            source: PunchSource::Device,
+        };
+        let (a, b) = (Minutes::hm(7, 40), Minutes::hm(16, 50));
+        let day = |unpaired: Vec<PunchDto>| dto::DaySummary {
+            date: d,
+            jalali: d.jalali(),
+            weekday: domain::Weekday::Sunday,
+            kind: DayKind::Work,
+            state: DayState::Incomplete {
+                reason: dto::IncompleteReason::UnpairedPunch,
+                counted: None,
+            },
+            is_today: false,
+            provisional: false,
+            issues: vec![dto::IssueKind::UnpairedPunch],
+            noted: false,
+            first_in: Some(a),
+            last_out: None,
+            unpaired,
+            holiday: None,
+            leave: None,
+            late_absent: false,
+        };
+
+        let two = sheet_row(&day(vec![punch(a, PunchKind::In), punch(b, PunchKind::In)]));
+        assert_eq!(two.entry, format!("{} · {}", clock(a), clock(b)));
+        assert!(!two.entry_miss);
+        assert_eq!(two.exit, "—");
+        assert!(two.exit_miss, "the missing exit stays marked");
+        assert!(two.note.contains("خروج ثبت نشده"), "{}", two.note);
+
+        // A lone entry is listed once, not beside itself.
+        let one = sheet_row(&day(vec![punch(a, PunchKind::In)]));
+        assert_eq!(one.entry, clock(a));
+        assert!(one.exit_miss);
     }
 }

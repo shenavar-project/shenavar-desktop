@@ -6,6 +6,7 @@ pub mod app;
 pub mod art;
 pub mod changelog;
 pub mod ctxmenu;
+pub mod disclaimer;
 pub mod exp;
 pub mod fields;
 pub mod format;

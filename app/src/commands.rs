@@ -27,6 +27,8 @@ pub struct Shell {
     pub tray: AtomicBool,
     /// Notifications play the punch clock (config `notify_sound`, kept here for `notify`).
     pub sound: AtomicBool,
+    /// «مزاحم نشو» (config `do_not_disturb`, kept here for `notify`): no notification shows.
+    pub quiet: AtomicBool,
     /// …at this volume, percent (config `sound_volume`).
     pub volume: AtomicU8,
     /// …this sound (config `sound`, `custom_sound`).
@@ -181,7 +183,10 @@ pub fn pair_stop(s: State<'_, Shell>) {
 /// A failed sync is reported in `last_error`; the cache is unchanged.
 #[tauri::command(rename_all = "snake_case")]
 pub async fn sync(s: State<'_, Shell>) -> Res<StatusDto> {
-    let _ = s.app.sync().await;
+    // Nothing is read from the system until the disclaimer is accepted (asked 1405/09/25).
+    if s.app.disclaimer_accepted().await {
+        let _ = s.app.sync().await;
+    }
     s.app.status().await.map_err(dto)
 }
 
@@ -203,8 +208,13 @@ pub async fn set_base_url(s: State<'_, Shell>, base_url: String) -> Res<StatusDt
 /// Opens the widget window (`ui::widget`), or puts it away: the title bar's button and the tray's
 /// «ویجت امروز».
 #[tauri::command]
-pub fn toggle_widget(app: AppHandle) {
-    crate::reminder::toggle_widget(&app);
+pub async fn toggle_widget(app: AppHandle, s: State<'_, Shell>) -> Res<()> {
+    // Today's figures stay out of view until the disclaimer is accepted (our title bar's panes
+    // button is there on the disclaimer too).
+    if s.app.disclaimer_accepted().await {
+        crate::reminder::toggle_widget(&app);
+    }
+    Ok(())
 }
 
 /// The widget's «باز» button: the main window comes forward, back from the tray too.
@@ -342,8 +352,9 @@ pub async fn set_rules(
 /// window is in view (the pill there says it already). Never sends anything.
 #[tauri::command(rename_all = "snake_case")]
 pub async fn notify_send_done(app: AppHandle, title: String, body: String) -> Res<()> {
+    // The answer to the user's own sending: shown under «مزاحم نشو» too.
     if !in_view(&app) {
-        crate::reminder::notify(&app, &title, &body);
+        crate::reminder::tell(&app, &title, &body);
     }
     Ok(())
 }
@@ -637,6 +648,29 @@ pub async fn set_notifications(s: State<'_, Shell>, on: bool) -> Res<StatusDto> 
     s.app.set_notifications(on).await.map_err(dto)
 }
 
+/// «مزاحم نشو» (asked 1405/09/28): the core keeps it; `reminder::notify` holds every notification
+/// back while it is on, and the profile's dot is red.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn set_do_not_disturb(s: State<'_, Shell>, on: bool) -> Res<StatusDto> {
+    let status = s.app.set_do_not_disturb(on).await.map_err(dto)?;
+    s.quiet.store(on, Ordering::Relaxed);
+    Ok(status)
+}
+
+/// Whether the system answers now, without signing in (the profile's dot, between syncs).
+#[tauri::command]
+pub async fn ping(s: State<'_, Shell>) -> Res<StatusDto> {
+    s.app.ping().await.map_err(dto)
+}
+
+/// The computer's own Do Not Disturb, where it can be read (`quiet::device`): the dot only.
+#[tauri::command]
+pub async fn device_quiet() -> bool {
+    tauri::async_runtime::spawn_blocking(crate::quiet::device)
+        .await
+        .unwrap_or(false)
+}
+
 /// `at`: minutes since midnight, or `None` to forget the typed arrival.
 #[tauri::command(rename_all = "snake_case")]
 pub async fn set_typed_arrival(
@@ -658,6 +692,13 @@ pub async fn set_typed_arrival(
 /// own reasons) instead of failing.
 #[tauri::command(rename_all = "snake_case")]
 pub async fn note_now(app: AppHandle, s: State<'_, Shell>, arrival: bool) -> Res<NotedNowDto> {
+    if !s.app.disclaimer_accepted().await {
+        return Ok(NotedNowDto {
+            version: dto::DTO_VERSION,
+            noted: false,
+            text: "اول متن شناور را بخوان و بپذیر.".into(),
+        });
+    }
     let kind = if arrival {
         domain::PunchKind::In
     } else {
@@ -678,6 +719,26 @@ pub async fn note_now(app: AppHandle, s: State<'_, Shell>, arrival: bool) -> Res
         noted: true,
         text: crate::reminder::noted_line(kind, &today),
     })
+}
+
+/// The disclaimer of `revision` was accepted (config `disclaimer_accepted`): the window opens up,
+/// and syncing and notifications start.
+#[tauri::command]
+pub async fn accept_disclaimer(
+    s: State<'_, Shell>,
+    app: AppHandle,
+    revision: u32,
+) -> Res<StatusDto> {
+    let status = s.app.accept_disclaimer(revision).await.map_err(dto)?;
+    // The poll loop waited for it: sync now rather than at its next turn.
+    let _ = app.emit("disclaimer-accepted", ());
+    Ok(status)
+}
+
+/// The disclaimer was declined: Shenavar can't be used without it, so it quits.
+#[tauri::command]
+pub fn quit(app: AppHandle) {
+    app.exit(0);
 }
 
 /// The welcome or news slides of app version `version` were closed (config `tour_seen`).
@@ -760,6 +821,12 @@ pub async fn simulate(
         .map_err(dto)
 }
 
+/// A whole imagined day today: stays, hourly leaves or a whole-day leave (the simulator).
+#[tauri::command(rename_all = "snake_case")]
+pub async fn simulate_day(s: State<'_, Shell>, day: dto::SimDayDto) -> Res<dto::SimulationDto> {
+    s.app.simulate_day(day).await.map_err(dto)
+}
+
 /// The help screen: the rules in effect and the required examples worked through them.
 #[tauri::command(rename_all = "snake_case")]
 pub async fn help(s: State<'_, Shell>) -> Res<dto::HelpDto> {
@@ -835,6 +902,12 @@ struct SaveAs {
     label: &'static str,
     extension: &'static str,
 }
+
+const SAVE_REPORT: SaveAs = SaveAs {
+    title: "ذخیره گزارش مشکل",
+    label: "فایل zip",
+    extension: "zip",
+};
 
 const SAVE_EXCEL: SaveAs = SaveAs {
     title: "ذخیره فایل اکسل",
@@ -1189,15 +1262,39 @@ pub async fn discard_screenshot(s: State<'_, Shell>) -> Res<()> {
 }
 
 /// Writes the report zip (logs, attendance, the note and, if `with_screenshot`, the picture
-/// from `capture_window`) and opens the mail client with it, or a new GitHub issue.
+/// from `capture_window`). `Save` (the window's choice since 1405/09/25): where the save dialog
+/// says, then shown in the file manager for the user to send; closing the dialog writes nothing
+/// and keeps the picture for another try. `GitHub`: a new issue. `Email`, from an older window:
+/// the mail client.
 #[tauri::command(rename_all = "snake_case")]
 pub async fn report(
+    app: AppHandle,
     s: State<'_, Shell>,
     note: String,
     screen: Option<String>,
     with_screenshot: bool,
     via: dto::ReportVia,
 ) -> Res<DiagnosticsDto> {
+    let dest = if via == dto::ReportVia::Save {
+        let dir = app_core::diagnostics::out_dir(&s.log_dir);
+        let name = app_core::diagnostics::file_name(&s.app);
+        let Some(dest) = ask_save_path(&app, dir, name, &SAVE_REPORT).await else {
+            return Ok(DiagnosticsDto {
+                version: dto::DTO_VERSION,
+                path: String::new(),
+                to: String::new(),
+                mail_opened: false,
+                screenshot: false,
+                via,
+                chat_opened: false,
+                shown: false,
+                cancelled: true,
+            });
+        };
+        Some(dest)
+    } else {
+        None
+    };
     let shot = s.shot.lock().expect("not poisoned").take();
     let extra = app_core::diagnostics::Extra {
         note,
@@ -1205,9 +1302,11 @@ pub async fn report(
         screenshot: shot.filter(|_| with_screenshot),
         client: None,
     };
-    app_core::diagnostics::send(&s.app, &s.log_dir, extra, via)
-        .await
-        .map_err(dto)
+    match dest {
+        Some(dest) => app_core::diagnostics::save(&s.app, &s.log_dir, extra, &dest).await,
+        None => app_core::diagnostics::send(&s.app, &s.log_dir, extra, via).await,
+    }
+    .map_err(dto)
 }
 
 #[cfg(test)]

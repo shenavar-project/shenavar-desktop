@@ -12,7 +12,10 @@ use leptos::task::spawn_local;
 use wasm_bindgen::JsCast;
 
 use crate::api;
-use crate::app::{ICON_BAL, ICON_CAL, ICON_INFO, ICON_LEAVE, ICON_TODAY, Icon, ctx};
+use crate::app::{
+    ICON_BAL, ICON_CAL, ICON_INFO, ICON_LEAVE, ICON_LOCK, ICON_PROB, ICON_SYNC, ICON_TIMER,
+    ICON_TODAY, ICON_WARN, Icon, ctx,
+};
 use crate::fields::{Choice, Select};
 use crate::format::{clock, num};
 
@@ -61,11 +64,8 @@ const ICON_PALETTE: &str = "M12 3a9 9 0 1 0 0 18c1.1 0 1.6-.8 1.6-1.6 0-1.1-.9-1
 const ICON_SNOW: &str =
     "M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9M9.5 4.5L12 7l2.5-2.5M9.5 19.5L12 17l2.5 2.5";
 const ICON_CHECK: &str = "M5 12.5l4.5 4.5L19 7.5";
-const ICON_SPARK: &str = "M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z";
 const ICON_QUICK: &str = crate::quick::ICON_QUICK;
 const ICON_FLAG: &str = crate::report::ICON_REPORT;
-/// A window with its title bar.
-const ICON_WINDOW: &str = "M3 5h18v14H3zM3 9h18M6 7h.01M8.5 7h.01";
 
 /// What Shenavar does, after the first login.
 pub const WELCOME: &[Slide] = &[
@@ -104,25 +104,41 @@ pub const WELCOME: &[Slide] = &[
 ];
 
 /// The version `NEWS` is for.
-pub const NEWS_FOR: &str = "1.0.1";
+pub const NEWS_FOR: &str = "1.1.0";
 
 /// This version's highlights.
 pub const NEWS: &[Slide] = &[
     Slide {
-        icon: ICON_QUICK,
-        chips: [ICON_CAL, ICON_WINDOW, ICON_CHECK],
-        title: "ثبت سریع مرتب شد",
-        body: "پنجره‌ی ارسال در هر اندازه‌ای مرتب است: توضیح هر روز کنار ساعت‌هایش می‌آید، نه حرف‌به‌حرف زیر هم.",
+        icon: ICON_TODAY,
+        chips: [ICON_CHECK, ICON_SYNC, ICON_LOCK],
+        title: "نقطه‌ی کنار نامت",
+        body: "سبز یعنی سامانه جواب می‌دهد، خالی یعنی نه، قرمز یعنی «مزاحم نشو». «مزاحم نشو» را از کارت پروفایلت روشن کن.",
         try_it: Try::None,
         open: None,
     },
     Slide {
-        icon: ICON_SPARK,
-        chips: [ICON_CHECK, ICON_CAL, ICON_SPARK],
-        title: "تصویرهای تازه",
-        body: "«مشکلات» وقتی همه‌چیز مرتب است تقویمی با تیک نشان می‌دهد، و دکمه‌ی همگام‌سازی تا کارش تمام نشده می‌چرخد.",
+        icon: ICON_PROB,
+        chips: [ICON_IN, ICON_LEAVE, ICON_WARN],
+        title: "ورود دیر، مرخصی می‌خواهد",
+        body: "ورود بعد از ۱۰:۰۰ و بیرون رفتن بلند در ساعت شناور حالا در «مشکلات» می‌آیند، با «درخواست مرخصی…» که فرمش را آماده باز می‌کند.",
         try_it: Try::None,
         open: Some(("دیدن مشکلات", "/issues")),
+    },
+    Slide {
+        icon: ICON_TIMER,
+        chips: [ICON_IN, ICON_OUT, ICON_LEAVE],
+        title: "«امتحان کن» کامل شد",
+        body: "یک روز فرضی بساز، با بیرون رفتن وسط روز و هر جور مرخصی، و ببین در تراز و «مشکلات» چه می‌شود.",
+        try_it: Try::Exit,
+        open: Some(("رفتن به امتحان کن", "/help")),
+    },
+    Slide {
+        icon: ICON_BAL,
+        chips: [ICON_CAL, ICON_CHECK, ICON_WARN],
+        title: "روز ناقص هم حساب می‌شود",
+        body: "جفت‌های کامل روز ناقص در تراز می‌آیند، و شناور می‌گوید کدام ثبت نشده: ورود یا خروج.",
+        try_it: Try::None,
+        open: Some(("دیدن تراز", "/balance")),
     },
 ];
 

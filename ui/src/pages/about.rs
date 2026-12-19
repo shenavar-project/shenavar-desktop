@@ -64,6 +64,13 @@ fn view(a: AboutDto) -> impl IntoView {
                         <div class="row"><span class="sub">"خودش هیچ‌وقت تردد ثبت نمی‌کند؛ هر درخواست فقط با تأیید تو می‌رود. رمز فقط در مخزن کلید سیستم می‌ماند."</span></div>
                     </div>
                 </section>
+                // The disclaimer accepted at the first run (asked 1405/09/25), to read again.
+                <section>
+                    <div class="cap">{crate::disclaimer::TITLE}</div>
+                    <div class="grp" style="padding: 14px">
+                        <crate::disclaimer::Points/>
+                    </div>
+                </section>
                 <section>
                     <div class="cap">"سازنده"</div>
                     <div class="grp">

@@ -41,7 +41,9 @@ pub fn day_class(d: &DaySummary) -> &'static str {
         DayState::DailyLeave => "leave",
         DayState::InProgress => "today",
         DayState::Incomplete { .. } => "missing",
-        DayState::Complete { breakdown: b } if b.result > Minutes::ZERO => {
+        // Entered after the core start with no leave: counted as absent until one is filed.
+        DayState::Complete { .. } if d.late_absent => "core-deficit",
+        DayState::Complete { breakdown: b, .. } if b.result > Minutes::ZERO => {
             if b.late > Minutes::ZERO || b.early > Minutes::ZERO {
                 "core-deficit"
             } else {
@@ -77,15 +79,91 @@ pub fn approval_text(a: Approval) -> &'static str {
 pub fn reason_text(r: IncompleteReason) -> &'static str {
     match r {
         IncompleteReason::NoPunches => "بدون تردد",
-        IncompleteReason::UnpairedPunch => "ورود یا خروج ثبت نشده",
+        IncompleteReason::UnpairedPunch => "تردد بی‌جفت",
         IncompleteReason::InvalidLeave => "مرخصی ساعتی با ترددها جور نیست",
         IncompleteReason::Unknown => "ناقص",
     }
 }
 
+/// Which side a day's punches lack, from those without a pair (asked 1405/09/25: «ورود ثبت نشده»
+/// or «خروج ثبت نشده», not «ورود یا خروج»): an entry without a pair lacks its exit.
+pub fn missing_text(unpaired: &[dto::PunchDto]) -> Option<&'static str> {
+    let no_exit = unpaired.iter().any(|p| p.kind == PunchKind::In);
+    let no_entry = unpaired.iter().any(|p| p.kind == PunchKind::Out);
+    match (no_entry, no_exit) {
+        (true, true) => Some("ورود و خروج ثبت نشده"),
+        (false, true) => Some("خروج ثبت نشده"),
+        (true, false) => Some("ورود ثبت نشده"),
+        (false, false) => None,
+    }
+}
+
+/// Two entries and no exit, or two exits and no entry: one was likely recorded the other way
+/// round. Only the system can turn it, so a time sent from here doesn't complete the day (the
+/// phone's `wrongSideText`, 1405/09/25).
+pub fn wrong_side_text(unpaired: &[dto::PunchDto]) -> Option<String> {
+    let ins: Vec<_> = unpaired
+        .iter()
+        .filter(|p| p.kind == PunchKind::In)
+        .collect();
+    let outs: Vec<_> = unpaired
+        .iter()
+        .filter(|p| p.kind == PunchKind::Out)
+        .collect();
+    if ins.len() > 1 {
+        return Some(format!(
+            "سامانه {} را ورود ثبت کرده، نه خروج. اگر خروج بوده، اصلاحش را از سامانه بخواه؛ خروج تازه از شناور این روز را کامل نمی‌کند.",
+            crate::format::clock(ins.last()?.at)
+        ));
+    }
+    if outs.len() > 1 {
+        return Some(format!(
+            "سامانه {} را خروج ثبت کرده، نه ورود. اگر ورود بوده، اصلاحش را از سامانه بخواه؛ ورود تازه از شناور این روز را کامل نمی‌کند.",
+            crate::format::clock(outs.first()?.at)
+        ));
+    }
+    None
+}
+
+/// The icon a note wears instead of its dot: the two that need a leave (1405/09/25).
+pub fn note_icon(n: TimeNote) -> Option<&'static str> {
+    match n {
+        TimeNote::NeedsLeave { .. } => Some(crate::app::ICON_TIMER),
+        TimeNote::LongGap { .. } => Some(crate::app::ICON_WAIT),
+        _ => None,
+    }
+}
+
+/// Why a day is incomplete, the missing side named when a punch has no pair.
+pub fn day_reason(d: &DaySummary, r: IncompleteReason) -> &'static str {
+    match r {
+        IncompleteReason::UnpairedPunch => missing_text(&d.unpaired).unwrap_or(reason_text(r)),
+        _ => reason_text(r),
+    }
+}
+
+/// An incomplete day's figure in the balance (asked 1405/09/25): only its whole pairs, or the day
+/// without the leave that doesn't fit. `None` today and on a day with no punches.
+pub fn counted_of(state: DayState) -> Option<dto::Breakdown> {
+    match state {
+        DayState::Incomplete { counted, .. } => counted,
+        _ => None,
+    }
+}
+
+/// A day's issue in a line, the missing side named for an unpaired punch.
+pub fn issue_line(k: IssueKind, d: &DaySummary) -> String {
+    match (k, missing_text(&d.unpaired)) {
+        (IssueKind::UnpairedPunch, Some(m)) => format!("تردد ناقص: {m}"),
+        _ => issue_text(k).to_string(),
+    }
+}
+
 pub fn issue_text(k: IssueKind) -> &'static str {
     match k {
-        IssueKind::UnpairedPunch => "تردد ناقص: ورود یا خروج ثبت نشده",
+        IssueKind::UnpairedPunch => "تردد ناقص",
+        IssueKind::LateEntry => "ورود بعد از ساعت ثابت؛ مرخصی بگیر",
+        IssueKind::LongGap => "وقفه‌ی بلند بی‌مرخصی؛ مرخصی ساعتی بگیر",
         IssueKind::NoPunches => "روز کاری بدون تردد",
         IssueKind::InvalidLeave => "مرخصی ساعتی با ترددها جور نیست",
         IssueKind::WorkOnDayOff => "کار در روز تعطیل، بیرون از تراز",
@@ -128,6 +206,16 @@ pub fn note_text(n: TimeNote) -> String {
             clock(count_until),
             clock(count_until)
         ),
+        TimeNote::NeedsLeave { at, core_start } => format!(
+            "ورود {} بعد از {} است؛ امروز مرخصی می‌خواهد.",
+            clock(at),
+            clock(core_start)
+        ),
+        TimeNote::LongGap { start, end } => format!(
+            "از {} تا {} بیرون بودی؛ این وقفه مرخصی ساعتی می‌خواهد.",
+            clock(start),
+            clock(end)
+        ),
         TimeNote::Unknown => String::new(),
     }
 }
@@ -135,8 +223,11 @@ pub fn note_text(n: TimeNote) -> String {
 /// The status class a note shows.
 pub fn note_class(n: TimeNote) -> &'static str {
     match n {
-        TimeNote::LateInCore { .. } | TimeNote::EarlyInCore { .. } => "core-deficit",
+        TimeNote::LateInCore { .. }
+        | TimeNote::EarlyInCore { .. }
+        | TimeNote::NeedsLeave { .. } => "core-deficit",
         TimeNote::Overtime { .. } => "approved",
+        TimeNote::LongGap { .. } => "deficit",
         TimeNote::BeforeFloat { .. } => "today",
         TimeNote::BeforeWindow { .. } | TimeNote::AfterWindow { .. } => "missing",
         TimeNote::Unknown => "none",
@@ -312,8 +403,10 @@ mod tests {
             noted: false,
             first_in: None,
             last_out: None,
+            unpaired: vec![],
             holiday: None,
             leave: None,
+            late_absent: false,
         }
     }
 
@@ -331,6 +424,7 @@ mod tests {
                 doubled: Minutes::ZERO,
                 deficit: Minutes(result.max(0)),
             },
+            counted: None,
         }
     }
 
@@ -350,6 +444,7 @@ mod tests {
         );
         let missing = DayState::Incomplete {
             reason: IncompleteReason::UnpairedPunch,
+            counted: None,
         };
         assert_eq!(day_class(&day(DayKind::Work, missing)), "missing");
         assert_eq!(
@@ -359,5 +454,45 @@ mod tests {
         let mut today = day(DayKind::Work, DayState::Future);
         today.is_today = true;
         assert_eq!(day_class(&today), "today");
+    }
+
+    /// Asked 1405/09/25: the missing side named, never «ورود یا خروج».
+    #[test]
+    fn the_missing_side_is_named() {
+        let p = |h, kind| dto::PunchDto {
+            at: Minutes::hm(h, 0),
+            kind,
+            status: Approval::Approved,
+            source: dto::PunchSource::Device,
+        };
+        let with = |unpaired| {
+            let mut d = day(
+                DayKind::Work,
+                DayState::Incomplete {
+                    reason: IncompleteReason::UnpairedPunch,
+                    counted: None,
+                },
+            );
+            d.unpaired = unpaired;
+            d
+        };
+        let r = IncompleteReason::UnpairedPunch;
+        // Two entries, no exit: the exit is what's missing.
+        let two_ins = with(vec![p(7, PunchKind::In), p(16, PunchKind::In)]);
+        assert_eq!(day_reason(&two_ins, r), "خروج ثبت نشده");
+        assert_eq!(
+            issue_line(IssueKind::UnpairedPunch, &two_ins),
+            "تردد ناقص: خروج ثبت نشده"
+        );
+        assert_eq!(
+            day_reason(&with(vec![p(17, PunchKind::Out)]), r),
+            "ورود ثبت نشده"
+        );
+        assert_eq!(
+            day_reason(&with(vec![p(9, PunchKind::Out), p(16, PunchKind::In)]), r),
+            "ورود و خروج ثبت نشده"
+        );
+        // An older core sent none: the reason alone, still not «ورود یا خروج».
+        assert_eq!(day_reason(&with(vec![]), r), "تردد بی‌جفت");
     }
 }

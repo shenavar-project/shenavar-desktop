@@ -14,6 +14,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod commands;
+mod quiet;
 mod reminder;
 mod update;
 
@@ -24,7 +25,7 @@ use std::time::Duration;
 use anyhow::Context;
 use app_core::{AppCore, Clock};
 use store::Paths;
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Emitter, Listener, Manager};
 use tauri_plugin_autostart::ManagerExt;
 
 /// The argument the OS autostart entry passes, to tell a start at login from one by the user.
@@ -67,7 +68,17 @@ fn paths(portable: Option<&PathBuf>) -> anyhow::Result<Paths> {
 async fn poll(app: Arc<AppCore>, handle: AppHandle) {
     let mut failing = false;
     let mut reached = false;
+    let accepted = Arc::new(tokio::sync::Notify::new());
+    {
+        let accepted = accepted.clone();
+        handle.listen("disclaimer-accepted", move |_| accepted.notify_one());
+    }
     loop {
+        // Nothing syncs or notifies until the disclaimer is accepted (asked 1405/09/25).
+        if !app.disclaimer_accepted().await {
+            accepted.notified().await;
+            continue;
+        }
         if app.status().await.is_ok_and(|s| s.logged_in) {
             let error = app.sync().await.err().map(|e| e.code());
             let _ = handle.emit("synced", ());
@@ -160,6 +171,7 @@ fn main() -> anyhow::Result<()> {
             shot: Default::default(),
             tray: Default::default(),
             sound: config.notify_sound.into(),
+            quiet: config.do_not_disturb.into(),
             volume: config.sound_volume.clamp(1, 100).into(),
             tune: Default::default(),
             close_to_tray: config.close_to_tray.into(),
@@ -215,7 +227,11 @@ fn main() -> anyhow::Result<()> {
             if let Err(e) = commands::apply_title_bar(&handle, own_bar) {
                 tracing::warn!(error = %e, own_bar, "title bar not applied");
             }
-            let quiet = at_login && config.start_hidden && tray;
+            // A disclaimer still to accept always shows the window: nothing runs until it is.
+            let quiet = at_login
+                && config.start_hidden
+                && tray
+                && config.disclaimer_accepted >= dto::DISCLAIMER_REVISION;
             tracing::info!(at_login, quiet, "window");
             if !quiet {
                 reminder::show_window(&handle);
@@ -244,6 +260,9 @@ fn main() -> anyhow::Result<()> {
             commands::note,
             commands::note_now,
             commands::set_tour_seen,
+            commands::accept_disclaimer,
+            commands::simulate_day,
+            commands::quit,
             commands::read_clipboard,
             commands::write_clipboard,
             commands::set_remote,
@@ -251,6 +270,9 @@ fn main() -> anyhow::Result<()> {
             commands::profile,
             commands::simulate,
             commands::set_notifications,
+            commands::set_do_not_disturb,
+            commands::ping,
+            commands::device_quiet,
             commands::set_period_start_day,
             commands::rules,
             commands::set_rules,

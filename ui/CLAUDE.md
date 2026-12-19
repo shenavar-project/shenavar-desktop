@@ -37,7 +37,18 @@ a spinner, green/red/yellow results, the "unknown" warning; plus a row per day t
 period's balance before and after, and a progress bar. Strict batches (Excel, «ثبت سریع») block «ارسال» until every
 check passes (red); others show the checks as yellow warnings. Focus moves into it and Tab stays inside. Help (`/help`) follows Guide (zones bar, formula terms,
 examples table, three cards, questions, the app), with the old simulator's hours and timeline as «امتحان کن»
-(`simulator::Playground`; there is no simulator screen). Settings' tabs are in the toolbar (`Toolbar::lead`, the
+(`simulator::Playground`; there is no simulator screen). Since 1405/09/25 it is the whole day (`api::simulate_day`):
+a «روز کاری / مرخصی روزانه / استعلاجی / [استعلاجی خانم‌ها] / بدون حقوق» seg, presets, the entry and exit sliders, up to
+three breaks and three hourly leaves (`ClockInput` rows that come in one by one), the timeline with each stay and
+leave, «در «مشکلات»» (what the day would raise, staggered in) and the formula with what the balance takes. The seg
+is `.seg.wrap`: in Help's half-width column at full screen, five kinds wrap whole buttons to a second line (they used
+to break their words out of the pill). The problems' count (`app::open_problems`) is red while one is critical
+(`IssueKind::critical`), else yellow with dark figures: on «مشکلات», or with Problems in the calendar on the
+sidebar's calendar item and the toolbar's problems button (`.tbb-count`). Today's two leave notes and the
+wrong-direction line, the simulator's, and the balance's "not final" banner wear the phone's icons (`status::note_icon`).
+The report dialog saves the zip through the save dialog (`ReportVia::Save`) instead of opening mail. The
+disclaimer (`disclaimer::Gate`, 1405/09/25) is the whole window until it is accepted: `App` renders it in place of
+`Screens` (the routes and dialogs), like the login, with Toast and the right-click menu only. Settings' tabs are in the toolbar (`Toolbar::lead`, the
 artboard's top-left group), with a headline per tab and one column; on/off settings are switches (`fields::Switch`).
 Checkboxes are the artboards' box (styled `<input type="checkbox">`, ui/style.css). Settings' «شروع دوره» is a
 `.seg` of ماه شمسی (1) / دوره سامانه (21) / روز دیگر, which opens a day field (1–29, Persian digits, saved on change),
@@ -173,6 +184,13 @@ date) and a second group with شماره تماس and پست الکترونیک�
 only with a value, and the rows come in one after another as the card opens. Today has «مناسبت امروز، طبق سامانه»
 (`profile::Occasions`) above the birthday line when the new system's navbar names the day, in the accent's tint (an
 occasion isn't a status, so no status color).
+The presence dot (asked 1405/09/28, both apps; the phone repo's `docs/specs/2026-12-19-presence-dot-design.md`): on the
+sidebar's avatar (`profile::Presence`, `.presence`), red with «مزاحم نشو» (the core's `do_not_disturb`, the switch at the
+top of the card and in Settings → اعلان و صدا; `reminder::notify` holds every notification of Shenavar's own back, while
+`reminder::tell`, the answer to the user's own action, still shows) or the computer's own DND (`device_quiet`, the app's
+`quiet.rs`: the running notification server's state on Linux, toasts off for all apps on Windows; `Ctx::device_quiet`),
+green while the core's `reachable` is true, else an empty ring; the tooltip says it. `ping` every five minutes while the
+window shows and on `window-shown`; syncs set `reachable` in between. A memo, so the dot pops in only when it changes.
 Experiments (1405/09/16, asked; `exp.rs`, Settings' sixth tab «آزمایشی»): four switches, off by default, kept in
 localStorage (`exp-requests-in-calendar`, `exp-issues-in-calendar`, `exp-excel-hidden`, `exp-shenavar-titlebar`) and read
 by every screen through `Ctx::exp`, so turning one on changes the layout at once. «درخواست‌ها داخل تقویم» takes that link off

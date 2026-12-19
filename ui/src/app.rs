@@ -57,6 +57,8 @@ pub struct Ctx {
     pub joined: RwSignal<bool>,
     /// A birthday celebration, while open (`party::Party`).
     pub party: RwSignal<Option<crate::party::Open>>,
+    /// The computer's own Do Not Disturb is on, where it can be read (`profile::Who` asks).
+    pub device_quiet: RwSignal<bool>,
     /// «ورود در گوشی»: the QR code that signs the phone in, while shown (`pair::PairDialog`).
     pub pair: RwSignal<bool>,
     /// The updater's state, its pill and sheet (`update::Updates`).
@@ -525,6 +527,10 @@ pub const ICON_DOWN: &str = "M12 5v14M6 13l6 6 6-6";
 pub const ICON_UP: &str = "M12 19V5M6 11l6-6 6 6";
 pub const ICON_CHECK: &str = "M5 12.5l4.5 4.5L19 7.5";
 pub const ICON_WAIT: &str = "M7 3h10M7 21h10M8 3v2a4 4 0 0 0 1.8 3.3L12 10l2.2-1.7A4 4 0 0 0 16 5V3M8 21v-2a4 4 0 0 1 1.8-3.3L12 14l2.2 1.7A4 4 0 0 1 16 19v2";
+/// Two arrows, one each way: a punch recorded the other way round (1405/09/25).
+pub const ICON_SWAP: &str = "M4 8h15M15 4l4 4-4 4M20 16H5M9 12l-4 4 4 4";
+/// A triangle with a mark: a warning (the phone's `exclamationmark_triangle`).
+pub const ICON_WARN: &str = "M12 4l9 16H3zM12 10v4.5M12 17.2v.3";
 pub const ICON_TIMER: &str = "M12 21a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM12 9v4l2.5 1.5M10 2h4";
 pub const ICON_LOCK: &str = "M6 11h12v10H6zM8.5 11V7.5a3.5 3.5 0 0 1 7 0V11";
 pub const ICON_WORK: &str = "M3.5 8h17v12h-17zM9 8V5.5h6V8M3.5 13h17";
@@ -548,8 +554,11 @@ fn NavLink(
     /// The badge in the accent: a count of waiting work (the queue), not of problems.
     #[prop(optional)]
     accent: bool,
+    /// A count of problems: red while one of them leaves a figure wrong, else yellow
+    /// ([`open_problems`]).
+    #[prop(optional)]
+    critical: Option<Signal<bool>>,
 ) -> impl IntoView {
-    let class = if accent { "badge accent" } else { "badge" };
     view! {
         <A href=href attr:class="nav">
             <Icon d=icon/>
@@ -557,10 +566,32 @@ fn NavLink(
             // Drawn again when the count changes, so it pops in again.
             {badge.map(|b| move || {
                 let v = b.get();
-                (!v.is_empty()).then(|| view! { <span class=class>{v}</span> })
+                (!v.is_empty()).then(|| {
+                    let (class, title) = match critical.map(|c| c.get()) {
+                        _ if accent => ("badge accent", None),
+                        Some(true) => ("badge crit", Some(PROBLEMS_CRITICAL)),
+                        Some(false) => ("badge warn", Some(PROBLEMS_WARN)),
+                        None => ("badge", None),
+                    };
+                    view! { <span class=class title=title>{v}</span> }
+                })
             })}
         </A>
     }
+}
+
+/// The badges' words for their color (1405/09/25).
+pub const PROBLEMS_CRITICAL: &str = "دست‌کم یکی از این مشکل‌ها حساب را ناقص یا نادرست نگه می‌دارد";
+pub const PROBLEMS_WARN: &str = "فقط هشدارند؛ حساب را عوض نمی‌کنند";
+
+/// The period's open problems (a request waiting for approval aside): how many, and whether one
+/// leaves a figure wrong until it is fixed (`IssueKind::critical`). The badges are red for that,
+/// yellow for warnings only (asked 1405/09/25).
+pub fn open_problems(i: &dto::IssuesDto) -> (usize, bool) {
+    i.issues
+        .iter()
+        .filter(|x| x.kind != dto::IssueKind::PendingRequest)
+        .fold((0, false), |(n, c), x| (n + 1, c || x.kind.critical()))
 }
 
 #[component]
@@ -577,20 +608,23 @@ fn Sidebar() -> impl IntoView {
         0 => String::new(),
         n => format::num(n),
     });
-    let open_issues = Signal::derive(move || match issues.get() {
-        Some(Ok(i)) => {
-            let n = i
-                .issues
-                .iter()
-                .filter(|x| x.kind != dto::IssueKind::PendingRequest)
-                .count();
-            if n == 0 {
-                String::new()
-            } else {
-                format::num(n)
-            }
+    let problems = Signal::derive(move || match issues.get() {
+        Some(Ok(i)) => open_problems(&i),
+        _ => (0, false),
+    });
+    let open_issues = Signal::derive(move || match problems.get().0 {
+        0 => String::new(),
+        n => format::num(n),
+    });
+    let critical = Signal::derive(move || problems.get().1);
+    // With Problems in the calendar (Settings → «آزمایشی»), their count rides on the calendar's
+    // item, which is where they open now (asked 1405/09/25).
+    let calendar_issues = Signal::derive(move || {
+        if c.exp.get().issues_in_calendar {
+            open_issues.get()
+        } else {
+            String::new()
         }
-        _ => String::new(),
     });
     let month_href = move || match c.status.get() {
         Some(Ok(s)) => {
@@ -654,11 +688,12 @@ fn Sidebar() -> impl IntoView {
             <span class="sect">"کارکرد"</span>
             <NavLink href="/".into() icon=ICON_TODAY label="امروز"/>
             {move || view! {
-                <NavLink href=month_href() icon=ICON_CAL label=if by_period() { "تقویم دوره" } else { "تقویم ماه" }/>
+                <NavLink href=month_href() icon=ICON_CAL label=if by_period() { "تقویم دوره" } else { "تقویم ماه" }
+                    badge=calendar_issues critical=critical/>
             }}
             // «آزمایشی» (Settings) can take Problems and Requests into the calendar, off this bar.
             {move || (!c.exp.get().issues_in_calendar).then(|| view! {
-                <NavLink href="/issues".into() icon=ICON_PROB label="مشکلات" badge=open_issues/>
+                <NavLink href="/issues".into() icon=ICON_PROB label="مشکلات" badge=open_issues critical=critical/>
             })}
             <span class="sect">"ابزار"</span>
             // «افزودن به صف»: the requests waiting, on the item that leads to the queue (asked 1405/09/17).
@@ -871,6 +906,7 @@ pub fn App() -> impl IntoView {
         tour: RwSignal::new(None),
         joined: RwSignal::new(false),
         party: RwSignal::new(None),
+        device_quiet: RwSignal::new(false),
     });
     // The app syncs in the background too, and the tray notes times: show what they brought.
     spawn_local(api::on_event("synced", move |_| epoch.update(|e| *e += 1)));
@@ -879,11 +915,26 @@ pub fn App() -> impl IntoView {
     // The window already has the bar chosen (the app applies it before showing it); the page
     // only learns which, and moves over a choice left in the old experiment.
     crate::titlebar::follow(ctx().own_bar);
-    // While a dialog is open the page behind it doesn't scroll; the dialog does.
     let c = ctx();
+    // The disclaimer comes before everything, the login included (asked 1405/09/25): `Some(true)`
+    // while it waits to be accepted. Set only when it changes, so a refetched status doesn't
+    // rebuild the screens; a status that fails doesn't lock the user out.
+    let gate = RwSignal::new(None::<bool>);
+    Effect::new(move |_| {
+        let next = match c.status.get() {
+            Some(Ok(s)) => Some(!s.disclaimer_accepted),
+            Some(Err(_)) if gate.get_untracked().is_none() => Some(false),
+            _ => return,
+        };
+        if gate.get_untracked() != next {
+            gate.set(next);
+        }
+    });
+    // While a dialog is open the page behind it doesn't scroll; the dialog does.
     Effect::new(move |_| {
         // A sending put away in the background doesn't lock the page.
-        let open = (c.send.with(Option::is_some) && !c.send_away.get())
+        let open = gate.get() == Some(true)
+            || (c.send.with(Option::is_some) && !c.send_away.get())
             || c.report.with(Option::is_some)
             || c.lotus.with(Option::is_some)
             || c.secret.get()
@@ -906,6 +957,24 @@ pub fn App() -> impl IntoView {
 
     view! {
         <Router>
+            {move || match gate.get() {
+                None => ().into_any(),
+                // Only the disclaimer, and the right-click menu's edit rows behind it.
+                Some(true) => view! {
+                    <crate::disclaimer::Gate/>
+                    <Toast/>
+                    <crate::ctxmenu::ContextMenu/>
+                }.into_any(),
+                Some(false) => view! { <Screens/> }.into_any(),
+            }}
+        </Router>
+    }
+}
+
+/// Every screen and dialog, once the disclaimer is accepted.
+#[component]
+fn Screens() -> impl IntoView {
+    view! {
             <Routes fallback=|| view! { <p class="empty-state">"این صفحه پیدا نشد. " <A href="/">"برگرد به امروز"</A></p> }>
                 <Route path=path!("/setup") view=pages::setup::Setup/>
                 // One Shell for every screen: the sidebar stays while the content changes.
@@ -948,7 +1017,6 @@ pub fn App() -> impl IntoView {
             <crate::ctxmenu::ContextMenu/>
             <OpenToday/>
             <SettingsShortcut/>
-        </Router>
     }
 }
 

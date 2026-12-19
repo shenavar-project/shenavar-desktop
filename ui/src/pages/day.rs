@@ -11,7 +11,7 @@ use crate::fields::Select;
 use crate::format::{balance, clock, jalali_path, long_date, num, result_text, span};
 use crate::noted::NotedTimes;
 use crate::send;
-use crate::status::{approval_class, approval_text, issue_text, kind_text, reason_text};
+use crate::status::{approval_class, approval_text, day_reason, issue_line, kind_text};
 use domain::Date;
 
 const ICON_CLOSE: &str = "M6 6l12 12M18 6L6 18";
@@ -94,8 +94,17 @@ pub fn panel(
     let pol = d.policy;
     let day = d.day.clone();
     let title = match day.state {
-        DayState::Complete { breakdown } => result_text(breakdown.result),
-        DayState::Incomplete { reason } => format!("ناقص: {}", reason_text(reason)),
+        // Late with no leave: its own figure, and the whole day in the balance until one is filed.
+        DayState::Complete {
+            breakdown,
+            counted: Some(c),
+        } => format!(
+            "{} · در تراز {}",
+            result_text(breakdown.result),
+            result_text(c.result)
+        ),
+        DayState::Complete { breakdown, .. } => result_text(breakdown.result),
+        DayState::Incomplete { reason, .. } => format!("ناقص: {}", day_reason(&day, reason)),
         DayState::DailyLeave => format!("مرخصی {}", crate::status::whole_day_name(day.leave)),
         DayState::Off => match &day.holiday {
             Some(h) => format!("{}: {h}", kind_text(day.kind)),
@@ -132,14 +141,43 @@ pub fn panel(
     // The terms the formula takes off, on the timeline: L from core start to the first
     // presence, E from the last presence to core end.
     let (late, early) = match day.state {
-        DayState::Complete { breakdown: b } => (b.late, b.early),
+        DayState::Complete { breakdown: b, .. }
+        | DayState::Incomplete {
+            counted: Some(b), ..
+        } => (b.late, b.early),
         _ => (Minutes::ZERO, Minutes::ZERO),
+    };
+    // An incomplete past day shows what the balance counted for it (asked 1405/09/25): only its
+    // whole pairs, or the day without the leave that doesn't fit.
+    let counted = match day.state {
+        DayState::Incomplete {
+            reason,
+            counted: Some(_),
+        } => Some(reason),
+        _ => None,
     };
 
     let window = format!("{} تا {}", clock(pol.count_from), clock(pol.count_until));
     let limited = (pol.count_from, pol.count_until) != (Minutes::ZERO, Minutes::hm(24, 0));
+    // Entered after the core start with no leave (1405/09/25): the balance takes the whole day.
+    let absent = match day.state {
+        DayState::Complete {
+            counted: Some(c), ..
+        } => Some(c),
+        _ => None,
+    };
     let calc = match day.state {
-        DayState::Complete { breakdown: b } => Some(view! {
+        DayState::Complete { breakdown: b, .. }
+        | DayState::Incomplete {
+            counted: Some(b), ..
+        } => Some(view! {
+            {counted.map(|r| view! {
+                <div class="row"><span class="st" style="color: var(--label)"><span class="dot missing"></span>{if r == dto::IncompleteReason::InvalidLeave {
+                    "تا درست شود، این روز بدون مرخصی‌ای که جور نیست در تراز است".to_string()
+                } else {
+                    format!("{}؛ تا درست شود فقط جفت‌های کامل حساب می‌شوند. ترددی که جفت ندارد چیزی اضافه نمی‌کند و تأخیر و تعجیل حدس زده نمی‌شود.", day_reason(&day, r))
+                }}</span></div>
+            })}
             <div class="row"><span>{if limited { format!("حضور (از هر ورود تا خروجش، {window})") } else { "حضور (از هر ورود تا خروجش)".to_string() }}</span><span class="v">{span(b.presence)}</span></div>
             {(b.outside > Minutes::ZERO).then(|| view! {
                 <div class="row outside-row" title="ورود پیش از شروع یا خروج پس از پایان این بازه حساب نمی‌شود">
@@ -177,6 +215,12 @@ pub fn panel(
                 }}</span>
                 <span class="v">{result_text(b.result)}</span>
             </div>
+            {absent.map(|c| view! {
+                <div class="row tot" title="تا مرخصی بگیری، این روز مثل روز غایب حساب می‌شود (تنظیمات ← قوانین)">
+                    <span class="st" style="color: var(--label)"><span class="dot core-deficit"></span>{format!("در تراز: ورود بعد از {} بدون مرخصی، کل روز", clock(pol.core_start))}</span>
+                    <span class="v">{result_text(c.result)}</span>
+                </div>
+            })}
             // The shortage as the system reports it: the fixed day filled, evening overtime not
             // covering a late arrival (asked 1405/09/11). `result` above is the day's تراز, with
             // the doubling on the same fixed-day shortage when that rule is on.
@@ -187,8 +231,13 @@ pub fn panel(
         }),
         _ => None,
     };
+    // The day's own figure: the system doesn't charge a late day as absent.
     let ours = match day.state {
-        DayState::Complete { breakdown } => Some(breakdown.result),
+        DayState::Complete { breakdown, .. }
+        | DayState::Incomplete {
+            counted: Some(breakdown),
+            ..
+        } => Some(breakdown.result),
         // A whole-day leave's result is 0 (the rules), so it has a figure to compare too.
         DayState::DailyLeave => Some(Minutes::ZERO),
         _ => None,
@@ -510,7 +559,18 @@ pub fn panel(
                     <details class="more" open=crate::app::saved_day_section("issues")
                         on:toggle=remember("issues")>
                         <summary>"مشکلات"</summary>
-                        <div class="grp">{issues.into_iter().map(|i| view! { <div class="row"><span>{issue_text(i)}</span></div> }).collect_view()}</div>
+                        <div class="grp">{issues.into_iter().map(|i| {
+                            let text = match (i, day.first_in) {
+                                // Asked 1405/09/25: an entry after the core start needs a leave, whatever else.
+                                (dto::IssueKind::LateEntry, Some(f)) => format!(
+                                    "ورود {} بعد از {} است: این روز مرخصی می‌خواهد.",
+                                    clock(f),
+                                    clock(pol.core_start)
+                                ),
+                                _ => issue_line(i, &day),
+                            };
+                            view! { <div class="row"><span>{text}</span></div> }
+                        }).collect_view()}</div>
                     </details>
                 })}
 

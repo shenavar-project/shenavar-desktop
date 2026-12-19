@@ -73,6 +73,16 @@ pub fn note_text(n: TimeNote) -> String {
             clock(count_until),
             clock(count_until)
         ),
+        TimeNote::NeedsLeave { at, core_start } => format!(
+            "ورود {} بعد از {} است؛ امروز مرخصی می‌خواهد.",
+            clock(at),
+            clock(core_start)
+        ),
+        TimeNote::LongGap { start, end } => format!(
+            "از {} تا {} بیرون بودی؛ این وقفه مرخصی ساعتی می‌خواهد.",
+            clock(start),
+            clock(end)
+        ),
         TimeNote::Unknown => String::new(),
     }
 }
@@ -315,15 +325,33 @@ pub fn sync_failure_notice(was_failing: bool, code: Option<ErrorCode>) -> Option
     })
 }
 
-/// Shows a notification, with the punch-clock sound unless it's turned off (the notification
-/// itself is silent: no sound name is set). A failure is only logged.
+/// Shows a notification of Shenavar's own (a reminder, a decision, a failed sync): nothing at
+/// all while «مزاحم نشو» is on. The answer to something the user just did goes through [`tell`].
 pub fn notify(app: &AppHandle, title: &str, body: &str) {
+    if quiet(app) {
+        tracing::debug!("notification held back: do not disturb");
+        return;
+    }
+    tell(app, title, body);
+}
+
+/// «مزاحم نشو» is on (config `do_not_disturb`).
+pub fn quiet(app: &AppHandle) -> bool {
+    app.state::<crate::commands::Shell>()
+        .quiet
+        .load(Ordering::Relaxed)
+}
+
+/// Shows a notification, with the punch-clock sound unless it's turned off (the notification
+/// itself is silent: no sound name is set). A failure is only logged. Even under «مزاحم نشو»:
+/// for what answers the user's own action (a note from the tray, a batch they sent).
+pub fn tell(app: &AppHandle, title: &str, body: &str) {
+    let shell = app.state::<crate::commands::Shell>();
     let shown = app.notification().builder().title(title).body(body).show();
     if let Err(e) = shown {
         tracing::warn!(error = %e, "notification failed");
     }
-    let shell = app.state::<crate::commands::Shell>();
-    if shell.sound.load(std::sync::atomic::Ordering::Relaxed) {
+    if shell.sound.load(Ordering::Relaxed) {
         shell.play(&shell.tune());
     }
 }
@@ -362,7 +390,8 @@ pub fn hide_to_tray(app: &AppHandle) {
             let _ = w.hide();
         }
         tracing::debug!("window hidden to the tray");
-        if core.take_close_hint().await.unwrap_or(false) {
+        // Under «مزاحم نشو» the hint waits for a later close.
+        if !quiet(&app) && core.take_close_hint().await.unwrap_or(false) {
             let shown = app
                 .notification()
                 .builder()
@@ -396,18 +425,18 @@ fn note_now(core: Arc<AppCore>, app: AppHandle, kind: PunchKind) {
             }
         };
         if let Some(why) = cannot_note(kind, &today) {
-            notify(&app, "ثبت نشد", why);
+            tell(&app, "ثبت نشد", why);
             return;
         }
         match core.note_now(kind).await {
             Ok(t) => {
                 let (title, body) = noted_notice(kind, &t);
-                notify(&app, &title, &body);
+                tell(&app, &title, &body);
                 let _ = app.emit("changed", ());
             }
             Err(e) => {
                 tracing::warn!(error = %e, "noting from the tray failed");
-                notify(&app, "ثبت نشد", "از «امروز» دوباره امتحان کن.");
+                tell(&app, "ثبت نشد", "از «امروز» دوباره امتحان کن.");
             }
         }
     });
@@ -436,25 +465,21 @@ pub fn build(app: &AppHandle, core: Arc<AppCore>) -> tauri::Result<Tray> {
         .tooltip("شناور")
         .menu(&menu)
         .show_menu_on_left_click(false)
-        .on_menu_event(move |app, event| match event.id.as_ref() {
-            "arrive" => note_now(core.clone(), app.clone(), PunchKind::In),
-            "leave" => note_now(core.clone(), app.clone(), PunchKind::Out),
-            // Today's form takes any time; the window opens on it.
-            "other" => {
-                show_window(app);
-                let _ = app.emit("open-today", ());
+        .on_menu_event(move |app, event| {
+            let id = event.id.as_ref().to_owned();
+            if id == "quit" {
+                app.exit(0);
+                return;
             }
-            "widget" => toggle_widget(app),
-            "show" => show_window(app),
-            "sync" => {
-                let (core, app) = (core.clone(), app.clone());
-                tauri::async_runtime::spawn(async move {
-                    let _ = core.sync().await;
-                    let _ = app.emit("synced", ());
-                });
-            }
-            "quit" => app.exit(0),
-            _ => {}
+            // Until the disclaimer is accepted the tray only opens the window, where it waits.
+            let (core, app) = (core.clone(), app.clone());
+            tauri::async_runtime::spawn(async move {
+                if core.disclaimer_accepted().await {
+                    tray_action(&core, &app, &id);
+                } else {
+                    show_window(&app);
+                }
+            });
         })
         .on_tray_icon_event(|tray, event| {
             if let TrayIconEvent::Click {
@@ -476,6 +501,29 @@ pub fn build(app: &AppHandle, core: Arc<AppCore>) -> tauri::Result<Tray> {
         arrive,
         leave,
     })
+}
+
+/// What a tray row does, once the disclaimer is accepted.
+fn tray_action(core: &Arc<AppCore>, app: &AppHandle, id: &str) {
+    match id {
+        "arrive" => note_now(core.clone(), app.clone(), PunchKind::In),
+        "leave" => note_now(core.clone(), app.clone(), PunchKind::Out),
+        // Today's form takes any time; the window opens on it.
+        "other" => {
+            show_window(app);
+            let _ = app.emit("open-today", ());
+        }
+        "widget" => toggle_widget(app),
+        "show" => show_window(app),
+        "sync" => {
+            let (core, app) = (core.clone(), app.clone());
+            tauri::async_runtime::spawn(async move {
+                let _ = core.sync().await;
+                let _ = app.emit("synced", ());
+            });
+        }
+        _ => {}
+    }
 }
 
 /// The widget window's label; its own capability is `app/capabilities/widget.json`.
@@ -611,10 +659,22 @@ pub async fn run(core: Arc<AppCore>, app: AppHandle, tray: Tray) {
     let mut warned: Option<Date> = None;
     let changed = Arc::new(tokio::sync::Notify::new());
     {
+        let changed2 = changed.clone();
+        app.listen("changed", move |_| changed2.notify_one());
         let changed = changed.clone();
-        app.listen("changed", move |_| changed.notify_one());
+        app.listen("disclaimer-accepted", move |_| changed.notify_one());
     }
     loop {
+        // Nothing is shown or notified until the disclaimer is accepted (asked 1405/09/25).
+        if !core.disclaimer_accepted().await {
+            let _ = tray.status.set_text("اول متن شناور را بخوان و بپذیر");
+            let _ = tray.icon.set_tooltip(Some("شناور"));
+            tokio::select! {
+                _ = changed.notified() => {}
+                _ = tokio::time::sleep(Duration::from_secs(60)) => {}
+            }
+            continue;
+        }
         if let Ok(t) = core.today().await {
             let (line, title) = tray_text(&t);
             let _ = tray.status.set_text(&line);
@@ -712,6 +772,7 @@ mod tests {
             assumed_in: None,
             assumed_out: None,
             notes: vec![],
+            unpaired: vec![],
         }
     }
 

@@ -877,8 +877,18 @@ pub fn Settings() -> impl IntoView {
         }
     };
 
+    let quiet_on = move || matches!(c.status.get(), Some(Ok(s)) if s.do_not_disturb);
     let notify_tab = move || {
         view! {
+            <section>
+                <div class="cap">"مزاحم نشو"</div>
+                <div class="grp">
+                    <div class="row">
+                        <Label text="مزاحم نشو" hint="تا روشن است، شناور اعلانی نشان نمی‌دهد: نه ساعت رفتن، نه تأیید و رد، نه تولدها. جواب کاری که خودت می‌کنی، مثل یادداشت از نوار سیستم، باز هم می‌آید. نقطه‌ی کنار نامت قرمز می‌شود."/>
+                        <Switch on=Signal::derive(quiet_on) label="مزاحم نشو" set=move |on| crate::profile::set_do_not_disturb(c, on)/>
+                    </div>
+                </div>
+            </section>
             <section>
                 <div class="cap">"ساعت رفتن"</div>
                 <div class="grp">

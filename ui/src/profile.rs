@@ -1,13 +1,100 @@
 //! The user's card (the name at the foot of the sidebar) and Today's birthday and occasion lines,
 //! from the server's profile page («مشخصات فردی», `api::profile`), as of the last sync that read
 //! it. The new system adds the job position, phone and e-mail, and names the day's occasions.
+//! The avatar carries the presence dot (asked 1405/09/28): green while the system answers, an
+//! empty ring when it doesn't, red with «مزاحم نشو» (Shenavar's switch or the computer's own).
 
-use dto::ProfileDto;
+use std::time::Duration;
+
+use dto::{ProfileDto, StatusDto};
 use leptos::prelude::*;
+use leptos::task::spawn_local;
 
 use crate::api;
-use crate::app::{Icon, ctx, fetch};
+use crate::app::{Ctx, Icon, ctx, fetch};
+use crate::fields::Switch;
 use crate::format::{self, birthday_text, full_date, num};
+
+/// What the profile's dot says.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Presence {
+    /// Signed in, and the system answered the last call that went to it.
+    Online,
+    /// Signed out, not tried yet, or the last call failed for the network.
+    Offline,
+    /// «مزاحم نشو»: Shenavar's own, or the computer's.
+    Quiet,
+}
+
+impl Presence {
+    /// Red wins over green; green needs the system's answer.
+    pub fn of(s: &StatusDto, device_quiet: bool) -> Self {
+        if s.do_not_disturb || device_quiet {
+            Presence::Quiet
+        } else if s.logged_in && s.reachable == Some(true) {
+            Presence::Online
+        } else {
+            Presence::Offline
+        }
+    }
+
+    /// For the tooltip and a screen reader.
+    pub fn words(self) -> &'static str {
+        match self {
+            Presence::Online => "به سامانه وصلی",
+            Presence::Offline => "به سامانه وصل نیستی",
+            Presence::Quiet => "مزاحم نشو روشن است",
+        }
+    }
+
+    fn class(self) -> &'static str {
+        match self {
+            Presence::Online => "presence on",
+            Presence::Offline => "presence off",
+            Presence::Quiet => "presence quiet",
+        }
+    }
+}
+
+/// Under «مزاحم نشو»: what the dot says now, and why.
+fn presence_note(s: &StatusDto, device_quiet: bool) -> &'static str {
+    if s.do_not_disturb {
+        "اعلان‌های شناور نمی‌آیند."
+    } else if device_quiet {
+        "مزاحم نشوی سیستم روشن است."
+    } else if Presence::of(s, false) == Presence::Online {
+        "به سامانه وصلی."
+    } else {
+        "به سامانه وصل نیستی؛ فقط از شبکه‌ی اداره جواب می‌دهد."
+    }
+}
+
+/// The «مزاحم نشو» switch, for the profile card and Settings: the core keeps it, the app holds
+/// its notifications back. [`Ctx`] is taken where the component is built: called from a click or a
+/// Tauri event, there is no reactive owner to find it.
+pub fn set_do_not_disturb(c: Ctx, on: bool) {
+    spawn_local(async move {
+        if let Ok(s) = api::set_do_not_disturb(on).await {
+            c.status.set(Some(Ok(s)));
+        }
+    });
+}
+
+/// Asks whether the system answers (`ping`) and whether the computer's Do Not Disturb is on.
+fn check_presence(c: Ctx) {
+    spawn_local(async move {
+        if let Ok(q) = api::device_quiet().await {
+            c.device_quiet.set(q);
+        }
+        let signed_in = matches!(c.status.get_untracked(), Some(Ok(s)) if s.logged_in);
+        if signed_in
+            && !c.syncing.get_untracked()
+            && let Ok(s) = api::ping().await
+        {
+            c.status.set(Some(Ok(s)));
+        }
+    });
+}
 
 /// A cake with a candle.
 pub const ICON_CAKE: &str = "M4 21h16M5 21v-6.5A2.5 2.5 0 0 1 7.5 12h9a2.5 2.5 0 0 1 2.5 2.5V21M5 16.5c1.4 1 2.8 1 4.2 0s2.8-1 4.2 0 2.8 1 4.2 0M12 12V8.5M12 4.5c.8.9.8 1.8 0 2.2-.8-.4-.8-1.3 0-2.2z";
@@ -96,11 +183,62 @@ pub fn Who() -> impl IntoView {
     };
     let party = move || matches!(profile.get(), Some(Ok(p)) if mine_today(&p));
 
+    // The dot: a memo, so it is drawn anew (and pops in) only when what it says changes.
+    let presence = Memo::new(move |_| match c.status.get() {
+        Some(Ok(s)) => Presence::of(&s, c.device_quiet.get()),
+        _ => Presence::Offline,
+    });
+    let dot = move || {
+        let p = presence.get();
+        view! { <i class=p.class() role="img" aria-label=p.words()></i> }
+    };
+    // Every five minutes while the window shows, and when it comes back; syncs say so in between.
+    // The computer's Do Not Disturb is asked again when the window gets the focus.
+    check_presence(c);
+    let every = set_interval_with_handle(
+        move || {
+            let shown = web_sys::window()
+                .and_then(|w| w.document())
+                .is_some_and(|d| !d.hidden());
+            if shown {
+                check_presence(c);
+            }
+        },
+        Duration::from_secs(5 * 60),
+    );
+    on_cleanup(move || {
+        if let Ok(h) = every {
+            h.clear();
+        }
+    });
+    spawn_local(api::on_event("window-shown", move |_| check_presence(c)));
+    let _focus = window_event_listener(leptos::ev::focus, move |_| {
+        spawn_local(async move {
+            if let Ok(q) = api::device_quiet().await {
+                c.device_quiet.set(q);
+            }
+        });
+    });
+    let quiet_on = move || matches!(c.status.get(), Some(Ok(s)) if s.do_not_disturb);
+    let note = move || match c.status.get() {
+        Some(Ok(s)) => presence_note(&s, c.device_quiet.get()),
+        _ => "",
+    };
+
     view! {
         <Show when=move || matches!(c.status.get(), Some(Ok(_)))>
             <div class="who-wrap" node_ref=wrap>
                 <Show when=move || open.get()>
                     <div class="profile glass" role="dialog" aria-label="مشخصات من">
+                        <div class="grp pf-dnd">
+                            <div class="row">
+                                <span class="pf-dnd-l">
+                                    <span class="pf-dot">{dot}</span>
+                                    <span class="lbl"><span>"مزاحم نشو"</span><span class="hint">{note}</span></span>
+                                </span>
+                                <Switch on=Signal::derive(quiet_on) label="مزاحم نشو" set=move |on| set_do_not_disturb(c, on)/>
+                            </div>
+                        </div>
                         {move || match profile.get() {
                             Some(Ok(p)) => card(p, name()).into_any(),
                             Some(Err(e)) => view! { <p class="sub">{api::error_text(&e)}</p> }.into_any(),
@@ -110,9 +248,9 @@ pub fn Who() -> impl IntoView {
                 </Show>
                 <button type="button" class="who" aria-haspopup="dialog"
                     aria-expanded=move || open.get().to_string()
-                    title="مشخصات من"
+                    title=move || format!("مشخصات من · {}", presence.get().words())
                     on:click=move |_| open.update(|o| *o = !*o)>
-                    <span class="avatar" class:party=party>{move || initials(&name())}</span>
+                    <span class="avatar" class:party=party>{move || initials(&name())}{dot}</span>
                     <span class="who-t">
                         <span class="n">{name}</span>
                         <span class="s">{state}</span>
@@ -120,6 +258,54 @@ pub fn Who() -> impl IntoView {
                 </button>
             </div>
         </Show>
+    }
+}
+
+#[cfg(test)]
+mod presence_tests {
+    use super::*;
+
+    fn status(logged_in: bool, reachable: Option<bool>, dnd: bool) -> StatusDto {
+        let mut s: StatusDto = serde_json::from_str(include_str!(
+            "../../core/crates/dto/tests/golden/status.json"
+        ))
+        .expect("the golden status");
+        s.logged_in = logged_in;
+        s.reachable = reachable;
+        s.do_not_disturb = dnd;
+        s
+    }
+
+    #[test]
+    fn red_wins_then_green_needs_an_answer() {
+        assert_eq!(
+            Presence::of(&status(true, Some(true), false), false),
+            Presence::Online
+        );
+        assert_eq!(
+            Presence::of(&status(true, Some(false), false), false),
+            Presence::Offline
+        );
+        assert_eq!(
+            Presence::of(&status(true, None, false), false),
+            Presence::Offline
+        );
+        assert_eq!(
+            Presence::of(&status(false, Some(true), false), false),
+            Presence::Offline
+        );
+        assert_eq!(
+            Presence::of(&status(true, Some(true), true), false),
+            Presence::Quiet
+        );
+        assert_eq!(
+            Presence::of(&status(true, Some(true), false), true),
+            Presence::Quiet
+        );
+        assert_eq!(
+            Presence::of(&status(false, None, false), true),
+            Presence::Quiet
+        );
     }
 }
 

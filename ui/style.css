@@ -492,6 +492,8 @@ a.cell.off:hover { background: color-mix(in srgb, var(--off) 90%, var(--label));
 .cal-page.split { flex-direction: row; align-items: flex-start; gap: 0; max-width: none; padding-inline-end: 0; }
 .split .cal-main { max-width: none; }
 .cal-legend { justify-content: flex-start; }
+.cal-note { margin: 2px 2px 0; animation: page-in .3s var(--ease-out) backwards; }
+.bal-note { animation: page-in .32s var(--ease-out) .1s backwards; }
 .cell.sel { box-shadow: inset 0 0 0 2px var(--accent); }
 .day-panel { width: var(--panel-w, 400px); min-width: 320px; max-width: calc(100% - 520px); flex: none; position: sticky; top: 0; max-height: 100vh; overflow-y: auto; }
 /* The divider: a hairline with a wide grip, lit while hovered, focused or dragged. */
@@ -773,6 +775,10 @@ a.item:hover, .week > a:hover { background: var(--fill2); }
 .badge { animation: pop .35s var(--ease-spring) backwards; }
 /* The queue's count (waiting work, not problems): the accent, white figures. */
 .badge.accent { color: #ffffff; background: var(--accent); }
+/* Problems (1405/09/25): red while one leaves a figure wrong, else yellow with dark figures. */
+.badge, .tbb-count { transition: background-color .3s ease, color .3s ease; }
+.badge.crit, .tbb-count.crit { color: #ffffff; background: var(--rejected); }
+.badge.warn, .tbb-count.warn { color: #3d2e00; background: var(--pending); }
 .tbb.has-count { position: relative; }
 .tbb-count {
   position: absolute; top: -4px; inset-inline-end: -4px; min-width: 16px; height: 16px; padding: 0 4px;
@@ -1536,6 +1542,7 @@ input[type="checkbox"]:disabled { opacity: .45; cursor: default; }
 .ptile.rejected { background: var(--rejected); }
 .ptile.holiday { background: var(--holiday); }
 .ptile.pending { background: var(--pending); color: rgba(0, 0, 0, .78); }
+.ptile.core-deficit { background: var(--core-deficit); }
 .pmain { display: flex; flex-direction: column; gap: 1px; min-width: 0; text-decoration: none; color: var(--label); }
 .pkind { font-size: 11px; font-weight: 600; color: var(--label2); }
 .pt { font-size: 13.5px; font-weight: 600; }
@@ -2861,3 +2868,83 @@ html:root[data-skin="win7"] .setup-bg { opacity: .7; }
   .pair-code, .pair-done circle, .pair-ok, .pair-warn, .pair-notes li { animation: none; }
   .pair-done path { animation: none; stroke-dashoffset: 0; }
 }
+
+/* The disclaimer (`disclaimer::Gate`, asked 1405/09/25): the login's backdrop and card, a numbered
+   point at a time; and the same points in «درباره». */
+.setup form.disc { width: min(600px, 100%); }
+.disc-head { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.disc-icon { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 16px; color: #fff; background: var(--accent); box-shadow: 0 8px 22px color-mix(in srgb, var(--accent) 35%, transparent); animation: pop .5s var(--ease-spring) .15s backwards; }
+.disc-icon.no { background: var(--deficit); box-shadow: 0 8px 22px color-mix(in srgb, var(--deficit) 35%, transparent); }
+.disc-icon svg { width: 28px; height: 28px; }
+.disc-points { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.disc-points li { display: flex; gap: 12px; align-items: flex-start; animation: page-in .36s var(--ease-out) backwards; animation-delay: calc(.2s + var(--i) * 70ms); }
+.disc-n { flex: none; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; font-size: 13px; font-weight: 700; color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.disc-t { display: flex; flex-direction: column; gap: 2px; min-width: 0; line-height: 1.7; }
+.disc-t b { font-weight: 700; }
+.disc-t span { color: var(--label2); font-size: 13.5px; }
+/* «می‌پذیرم» after 10 seconds (1405/09/25): a fill under the label grows a step a second, the
+   count beside it ticks down, and the ready button pops. */
+.disc-accept { position: relative; overflow: hidden; isolation: isolate; gap: 8px; }
+.disc-accept.waiting::after {
+  content: ""; position: absolute; inset: 0; z-index: -1; transform-origin: right; transform: scaleX(var(--p, 0));
+  background: color-mix(in srgb, #ffffff 26%, transparent); transition: transform 1s linear;
+}
+:root[dir="ltr"] .disc-accept.waiting::after { transform-origin: left; }
+.disc-count {
+  min-width: 20px; height: 20px; padding: 0 5px; border-radius: 999px; display: inline-grid; place-items: center;
+  font-size: 12px; font-weight: 700; background: color-mix(in srgb, #ffffff 24%, transparent);
+  animation: pop .35s var(--ease-spring) backwards;
+}
+.disc-accept.ready { animation: pop .45s var(--ease-spring); }
+.disc-wait { margin: 0; min-height: 1.4em; transition: opacity .3s ease; }
+.disc-wait:empty { opacity: 0; }
+@media (prefers-reduced-motion: reduce) { .disc-icon, .disc-points li, .disc-count, .disc-accept.ready { animation: none; } .disc-accept.waiting::after { transition: none; } }
+/* «امتحان کن» (1405/09/25): a row per break or hourly leave, the issues the day would raise. */
+.sim-row { animation: page-in .26s var(--ease-out) backwards; }
+.sim-row .input { width: 72px; }
+.sim-what { font-weight: 600; }
+.sim-del { flex: none; display: inline-flex; padding: 2px; border: 0; background: none; color: var(--rejected); cursor: pointer; border-radius: 50%; transition: transform .15s var(--ease-out); }
+.sim-del .ico { width: 20px; height: 20px; }
+.sim-del:hover { transform: scale(1.12); }
+.sim-del:active { transform: scale(.9); }
+.sim-h { display: flex; align-items: center; gap: 8px; }
+.sim-h-ic { display: inline-flex; color: var(--accent); }
+.sim-h-ic .ico { width: 20px; height: 20px; }
+.bal-note .note-ic { margin-top: 0; }
+/* A note that needs a leave, or a punch the other way round: an icon in its color (1405/09/25). */
+.note-line { white-space: normal; align-items: flex-start; line-height: 1.6; }
+.note-ic { flex: none; display: inline-flex; margin-top: 1px; animation: pop .4s var(--ease-spring) backwards; }
+.note-ic .ico { width: 16px; height: 16px; stroke-width: 2.2; }
+.note-ic.core-deficit { color: var(--core-deficit); }
+.note-ic.deficit { color: var(--deficit); }
+.note-ic.missing { color: var(--missing); }
+/* The report, saved (1405/09/25): the check pops in, the path wraps anywhere. */
+.report-saved { align-items: flex-start; justify-content: flex-start; gap: 10px; animation: page-in .3s var(--ease-out) backwards; }
+.report-saved-ic { flex: none; color: var(--approved); display: inline-flex; animation: pop .45s var(--ease-spring) backwards .1s; }
+.report-saved-ic .ico { width: 20px; height: 20px; }
+.report-path { overflow-wrap: anywhere; font-size: 12px; opacity: .85; }
+/* Five kinds (with the women's day) don't fit a half-width column: whole buttons go to a second
+   line, never half a word (seen at full screen, 1405/09/25). */
+.sim-kinds { min-width: auto; }
+.sim-kinds button { white-space: nowrap; }
+.sim-fold { animation: page-in .3s var(--ease-out) backwards; }
+.sim-issue { animation: page-in .3s var(--ease-out) backwards; animation-delay: calc(var(--i) * 60ms); }
+.sim-issue .st { white-space: normal; line-height: 1.7; align-items: flex-start; }
+.sim-issue .dot { margin-top: 7px; flex: none; }
+.sim-ok, .sim-counted { animation: fade .3s ease backwards; }
+
+/* The presence dot on the avatar (`profile::Who`, asked 1405/09/28): green while the system
+   answers, an empty ring when it doesn't, red with «مزاحم نشو». The status colors, never the
+   skin's; ringed in the page's color so it reads on any. It pops in when what it says changes. */
+.avatar { position: relative; }
+.presence {
+  position: absolute; bottom: -1px; inset-inline-end: -1px; width: 9px; height: 9px; border-radius: 50%;
+  box-sizing: border-box; box-shadow: 0 0 0 2px var(--page); animation: pop .3s var(--ease-spring) backwards;
+}
+.presence.on { background: var(--approved); }
+.presence.quiet { background: var(--rejected); }
+.presence.off { background: var(--page); border: 1.5px solid var(--label3); }
+/* The card's «مزاحم نشو» row: the dot, larger, beside its line. */
+.pf-dnd-l { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.pf-dot { position: relative; width: 22px; height: 22px; border-radius: 7px; background: var(--fill); flex: none; }
+.pf-dot .presence { inset: 0; margin: auto; width: 12px; height: 12px; box-shadow: none; }

@@ -979,6 +979,13 @@ pub fn RequestForm(prefill: Prefill, #[prop(optional)] compact: bool) -> impl In
         _ => (Date::from_jalali(1405, 1, 1).expect("valid"), Minutes::ZERO),
     };
     let kind = RwSignal::new(prefill.kind.unwrap_or(Kind::Hourly));
+    // The longest hourly leave the rules allow (`0` = no cap), to warn as the times are typed.
+    let hourly_cap = RwSignal::new(None::<Minutes>);
+    leptos::task::spawn_local(async move {
+        if let Ok(r) = api::rules().await {
+            hourly_cap.try_set(Some(r.rules.hourly_leave_max));
+        }
+    });
     // The whole-day type last chosen, so leaving the chip and coming back keeps it.
     let whole = RwSignal::new(if kind.get_untracked().whole_days() {
         kind.get_untracked()
@@ -1212,6 +1219,14 @@ pub fn RequestForm(prefill: Prefill, #[prop(optional)] compact: bool) -> impl In
             {move || (kind.get() == Kind::Women).then(|| view! {
                 <div class="row fold-row"><span class="sub">"اگر این دوره گرفته باشی، پیش از ارسال هشدار می‌بینی."</span></div>
             })}
+            // Asked 1405/09/25: an hourly leave is at most `hourly_leave_max`; longer is only warned of.
+            {move || {
+                let cap = hourly_cap.get().filter(|c| *c > Minutes::ZERO)?;
+                let (a, b) = (parse_clock(&from.get())?, parse_clock(&to.get())?);
+                (kind.get() == Kind::Hourly && Minutes(b - a) > cap).then(|| view! {
+                    <div class="row fold-row"><span class="diff">{format!("مرخصی ساعتی بیشتر از {} است؛ سامانه شاید نپذیرد. برای این مدت مرخصی روزانه بگیر.", span(cap))}</span></div>
+                })
+            }}
             {move || (kind.get() == Kind::Overtime).then(|| view! {
                 <div class="row"><span class="sub">"مجوز اضافه‌کار در تراز شناور اثری ندارد؛ با وضعیتش در فهرست زیر می‌آید."</span></div>
             })}

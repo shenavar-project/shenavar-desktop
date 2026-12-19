@@ -8,7 +8,7 @@ use leptos::prelude::*;
 use leptos_router::components::A;
 
 use crate::app::{Icon, Toolbar, ctx, current_period, fetch, show_first};
-use crate::format::{clock, day_month, jalali_path, num, period_title, weekday_name};
+use crate::format::{clock, day_month, jalali_path, num, period_title, span, weekday_name};
 use crate::pages::{date_of, day_href};
 use crate::quick::QuickButton;
 use crate::{api, send};
@@ -38,7 +38,48 @@ fn about_punches(k: IssueKind) -> bool {
             | IssueKind::NoPunches
             | IssueKind::RemoteNotEntered
             | IssueKind::WorkOnDayOff
+            | IssueKind::LateEntry
+            | IssueKind::LongGap
     )
+}
+
+/// An unpaired punch's sides: the entries left without an exit and the exits without an entry
+/// (`IssueDto::unpaired`; an older core sent none, and then the first entry and last exit tell).
+fn sides(i: &IssueDto) -> (Vec<domain::Minutes>, Vec<domain::Minutes>) {
+    if i.unpaired.is_empty() {
+        return match (i.first_in, i.last_out) {
+            (Some(a), None) => (vec![a], Vec::new()),
+            (None, Some(b)) => (Vec::new(), vec![b]),
+            _ => (Vec::new(), Vec::new()),
+        };
+    }
+    let of = |kind| {
+        i.unpaired
+            .iter()
+            .filter(|p| p.kind == kind)
+            .map(|p| p.at)
+            .collect()
+    };
+    (of(PunchKind::In), of(PunchKind::Out))
+}
+
+/// For a `LateEntry`: the morning hourly leave that would clear it, from the floating start to the
+/// entry, when it fits under `hourly_leave_max` (asked 1405/09/25); `None` when it doesn't, so a
+/// whole-day leave is what's offered.
+fn late_leave(
+    i: &IssueDto,
+    policy: Option<dto::PolicyBounds>,
+) -> Option<(domain::Minutes, domain::Minutes)> {
+    let p = policy?;
+    let entry = i.first_in?;
+    let cap = p.hourly_leave_max;
+    (entry > p.float_start && (cap == domain::Minutes::ZERO || entry - p.float_start <= cap))
+        .then_some((p.float_start, entry))
+}
+
+/// `۸:۰۵ و ۱۶:۴۰`.
+fn times(at: &[domain::Minutes]) -> String {
+    at.iter().map(|&m| clock(m)).collect::<Vec<_>>().join(" و ")
 }
 
 /// The filter's three buttons: the Problems screen's toolbar, and the same filter in its panel
@@ -114,29 +155,117 @@ fn look(i: &IssueDto, policy: Option<dto::PolicyBounds>) -> Look {
     let d = day_month(i.jalali);
     let t = |m: Option<domain::Minutes>| m.map(clock).unwrap_or_else(|| "؟".into());
     match i.kind {
-        IssueKind::UnpairedPunch => match (i.first_in, i.last_out) {
-            (Some(a), None) => Look {
-                kind: format!("تردد ناقص · {d}"),
-                title: format!("خروج {d} ثبت نشده"),
-                desc: format!("ورود {} هست، خروج نه. تا کامل نشود، این روز در تراز نمی‌آید.", clock(a)),
+        // Which side is missing (asked 1405/09/25: «ورود ثبت نشده» or «خروج ثبت نشده», never «ورود
+        // یا خروج»), and until it is fixed the balance counts only the day's whole pairs.
+        IssueKind::UnpairedPunch => match sides(i) {
+            (ins, outs) if outs.is_empty() && ins.len() > 1 => Look {
+                kind: format!("خروج ثبت نشده · {d}"),
+                title: format!("ورود {} هست، خروج نیست", times(&ins)),
+                desc: format!(
+                    "سامانه {} را ورود ثبت کرده، نه خروج. اگر خروج بوده، اصلاحش را در سایت سامانه بخواه؛ خروجی که از شناور بفرستی این روز را کامل نمی‌کند. تا درست شود، فقط جفت‌های کامل این روز در تراز است.",
+                    clock(*ins.last().expect("more than one"))
+                ),
                 icon: ICON_EXIT,
                 tint: "accent",
             },
-            (None, Some(b)) => Look {
-                kind: format!("تردد ناقص · {d}"),
-                title: format!("ورود {d} ثبت نشده"),
-                desc: format!("خروج {} هست، ورود نه. تا کامل نشود، این روز در تراز نمی‌آید.", clock(b)),
+            // Two exits and no entry: one was likely an entry recorded the other way (1405/09/25).
+            (ins, outs) if ins.is_empty() && outs.len() > 1 => Look {
+                kind: format!("ورود ثبت نشده · {d}"),
+                title: format!("خروج {} هست، ورود نیست", times(&outs)),
+                desc: format!(
+                    "سامانه {} را خروج ثبت کرده، نه ورود. اگر ورود بوده، اصلاحش را در سایت سامانه بخواه؛ ورودی که از شناور بفرستی این روز را کامل نمی‌کند. تا درست شود، فقط جفت‌های کامل این روز در تراز است.",
+                    clock(*outs.first().expect("more than one"))
+                ),
                 icon: ICON_ENTRY,
                 tint: "indigo",
             },
-            _ => Look {
-                kind: format!("تردد ناقص · {d}"),
-                title: format!("یک تردد {d} جفت ندارد"),
-                desc: format!("از {} تا {} یک تردد بی‌جفت مانده. در جزئیات روز ببین کدام کم است.", t(i.first_in), t(i.last_out)),
+            (ins, outs) if outs.is_empty() && !ins.is_empty() => Look {
+                kind: format!("خروج ثبت نشده · {d}"),
+                title: format!("خروج {d} ثبت نشده"),
+                desc: format!("ورود {} هست، خروجش نه. تا ثبت شود، فقط جفت‌های کامل این روز در تراز است.", times(&ins)),
+                icon: ICON_EXIT,
+                tint: "accent",
+            },
+            (ins, outs) if ins.is_empty() && !outs.is_empty() => Look {
+                kind: format!("ورود ثبت نشده · {d}"),
+                title: format!("ورود {d} ثبت نشده"),
+                desc: format!("خروج {} هست، ورودش نه. تا ثبت شود، فقط جفت‌های کامل این روز در تراز است.", times(&outs)),
+                icon: ICON_ENTRY,
+                tint: "indigo",
+            },
+            (ins, outs) => Look {
+                kind: format!("ورود و خروج ثبت نشده · {d}"),
+                title: if ins.is_empty() {
+                    format!("یک تردد {d} جفت ندارد")
+                } else {
+                    format!("خروج {} ورود ندارد و ورود {} خروج", times(&outs), times(&ins))
+                },
+                desc: format!(
+                    "از {} تا {} ترددها جفت نمی‌شوند. در جزئیات روز ببین کدام کم است؛ تا درست شود، فقط جفت‌های کامل در تراز است.",
+                    t(i.first_in),
+                    t(i.last_out)
+                ),
                 icon: ICON_EXIT,
                 tint: "accent",
             },
         },
+        // Asked 1405/09/25: "if we come to the office after 10:00, we should take a day off no
+        // matter what"; a leave reaching the entry clears it. While `late_entry_absent`, a past
+        // such day counts the whole day until then.
+        IssueKind::LateEntry => {
+            let core = policy.map_or_else(|| "۱۰:۰۰".into(), |p| clock(p.core_start));
+            let mut desc = "این روز مرخصی می‌خواهد.".to_string();
+            if let (None, Some(p), Some(entry)) = (late_leave(i, policy), policy, i.first_in)
+                && p.hourly_leave_max > domain::Minutes::ZERO
+                && entry > p.float_start
+            {
+                desc.push_str(&format!(
+                    " مرخصی ساعتی از {} تا ورود از سقفش ({}) بلندتر است؛ مرخصی روزانه بگیر.",
+                    clock(p.float_start),
+                    span(p.hourly_leave_max)
+                ));
+            }
+            if policy.is_some_and(|p| p.late_entry_absent) {
+                desc.push_str(" تا بگیری، در تراز کل روز کسری است.");
+            }
+            Look {
+                kind: format!("ورود بعد از {core} · {d}"),
+                title: format!("ورود {d} {} بود", t(i.first_in)),
+                desc,
+                icon: crate::app::ICON_TIMER,
+                tint: "core-deficit",
+            }
+        }
+        // Asked 1405/09/25: a break longer than the free gap needs a leave; only a warning.
+        IssueKind::LongGap => {
+            let free = policy.map_or_else(|| "۵ دقیقه".into(), |p| format!("{} دقیقه", num(p.gap_free.0)));
+            let spans = i
+                .gaps
+                .iter()
+                .map(|g| format!("{} تا {}", clock(g.start), clock(g.end)))
+                .collect::<Vec<_>>()
+                .join(" و ");
+            let mut desc = format!(
+                "بیرون رفتن بیش از {free} در ساعت شناور مرخصی ساعتی می‌خواهد. حساب روز عوض نمی‌شود؛ این مدت در هر حال از کارکرد کم می‌شود."
+            );
+            if let (Some(p), Some(g)) = (policy, i.gaps.first())
+                && p.hourly_leave_max > domain::Minutes::ZERO
+                && g.end - g.start > p.hourly_leave_max
+            {
+                desc.push_str(&format!(" این وقفه از سقف مرخصی ساعتی ({}) بلندتر است.", span(p.hourly_leave_max)));
+            }
+            Look {
+                kind: format!("وقفه‌ی بلند · {d}"),
+                title: if spans.is_empty() {
+                    format!("وقفه‌ی {d} مرخصی ندارد")
+                } else {
+                    format!("از {spans} بیرون بودی")
+                },
+                desc,
+                icon: crate::app::ICON_WAIT,
+                tint: "deficit",
+            }
+        }
         IssueKind::NoPunches => Look {
             kind: format!("بدون تردد · {d}"),
             title: format!("{d} هیچ ترددی ندارد"),
@@ -165,7 +294,7 @@ fn look(i: &IssueDto, policy: Option<dto::PolicyBounds>) -> Look {
                 _ => "مرخصی ساعتی حساب نمی‌شود".into(),
             },
             desc: format!(
-                "مرخصی صبح از {} تا ورود ({}) حساب می‌شود و مرخصی عصر از خروج تا {}. تا درست نشود، این روز ناقص است.",
+                "مرخصی صبح از {} تا ورود ({}) حساب می‌شود و مرخصی عصر از خروج تا {}. تا درست نشود، این روز بدون این مرخصی در تراز است.",
                 policy.map_or_else(|| "شروع ساعت شناور".into(), |p| clock(p.float_start)),
                 t(i.first_in),
                 policy.map_or_else(|| "پایان ساعت شناور".into(), |p| clock(p.float_end)),
@@ -206,17 +335,21 @@ fn look(i: &IssueDto, policy: Option<dto::PolicyBounds>) -> Look {
 
 /// The issue's one action: a request prefilled for its day, the remote day's times straight to
 /// the confirm dialog, or the day itself.
-fn action(i: &IssueDto) -> impl IntoView + use<> {
+fn action(i: &IssueDto, policy: Option<dto::PolicyBounds>) -> impl IntoView + use<> {
     let date = jalali_path(i.jalali);
     let link = |href: String, label: &'static str, pri: bool| {
         view! { <A href=href attr:class=if pri { "btn pri" } else { "btn" }>{label}</A> }.into_any()
     };
     match i.kind {
+        // Two entries and no exit: filing an exit wouldn't pair them (the system's entry stays), so
+        // the day itself, where its punches are listed.
+        IssueKind::UnpairedPunch if matches!(sides(i), (ins, outs) if ins.len() > 1 || (ins.is_empty() && outs.len() > 1)) => {
+            link(day_href(i.jalali), "نمایش روز", false)
+        }
         IssueKind::UnpairedPunch => {
-            let dir = if i.first_in.is_none() && i.last_out.is_some() {
-                "in"
-            } else {
-                "out"
+            let dir = match sides(i) {
+                (ins, outs) if ins.is_empty() && !outs.is_empty() => "in",
+                _ => "out",
             };
             let label = if dir == "in" {
                 "ثبت ورود دستی…"
@@ -242,6 +375,43 @@ fn action(i: &IssueDto) -> impl IntoView + use<> {
             "اصلاح درخواست…",
             false,
         ),
+        // The morning leave up to the entry when it fits the cap, else a whole-day leave; the
+        // form's kind can still be changed.
+        IssueKind::LateEntry => match late_leave(i, policy) {
+            Some((a, b)) => {
+                let hm = |m: domain::Minutes| crate::format::latin(&clock(m));
+                link(
+                    format!(
+                        "/requests?kind=hourly&date={date}&start={}&end={}",
+                        hm(a),
+                        hm(b)
+                    ),
+                    "درخواست مرخصی…",
+                    true,
+                )
+            }
+            None => link(
+                format!("/requests?kind=daily&date={date}"),
+                "درخواست مرخصی…",
+                true,
+            ),
+        },
+        // The hourly leave over the (first) break; the form's times can still be changed.
+        IssueKind::LongGap => match i.gaps.first() {
+            Some(g) => {
+                let hm = |m: domain::Minutes| crate::format::latin(&clock(m));
+                link(
+                    format!(
+                        "/requests?kind=hourly&date={date}&start={}&end={}",
+                        hm(g.start),
+                        hm(g.end)
+                    ),
+                    "درخواست مرخصی…",
+                    true,
+                )
+            }
+            None => link(day_href(i.jalali), "نمایش روز", false),
+        },
         IssueKind::RemoteNotEntered => match (i.first_in, i.last_out) {
             (Some(a), Some(b)) => {
                 let day = i.date;
@@ -276,7 +446,7 @@ fn item(i: IssueDto, n: usize, policy: Option<dto::PolicyBounds>) -> impl IntoVi
         .map(|d| weekday_name(d.weekday()))
         .unwrap_or("");
     let l = look(&i, policy);
-    let act = action(&i);
+    let act = action(&i, policy);
     view! {
         <div class="pitem" style=format!("--i: {}", n.min(14))>
             <span class=format!("ptile {}", l.tint) aria-hidden="true"><Icon d=l.icon/></span>

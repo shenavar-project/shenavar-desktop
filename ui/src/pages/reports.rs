@@ -73,7 +73,7 @@ fn header(m: MonthDto) -> impl IntoView {
         .days
         .iter()
         .filter_map(|d| match d.state {
-            DayState::Complete { breakdown } => Some((d, breakdown)),
+            DayState::Complete { breakdown, .. } => Some((d, breakdown)),
             _ => None,
         })
         .collect();
@@ -459,6 +459,7 @@ pub fn check_text(c: ImportCheck) -> &'static str {
         ImportCheck::PendingOther => "درخواستی با ساعت دیگر در انتظار است",
         ImportCheck::WomenDayTaken => "استعلاجی خانم‌های این دوره گرفته شده",
         ImportCheck::SickDaysUsed => "استعلاجی امسال از سقفش می‌گذرد",
+        ImportCheck::HourlyLeaveTooLong => "مرخصی ساعتی از سقفش بلندتر است",
         ImportCheck::Unknown => "نامشخص",
     }
 }

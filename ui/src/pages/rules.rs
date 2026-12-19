@@ -45,6 +45,9 @@ struct Draft {
     no_punches: RwSignal<bool>,
     women: RwSignal<String>,
     sick: RwSignal<String>,
+    hourly_max: RwSignal<String>,
+    late_absent: RwSignal<bool>,
+    gap_leave: RwSignal<bool>,
     work_days: RwSignal<Vec<Weekday>>,
 }
 
@@ -67,6 +70,9 @@ impl Draft {
             no_punches: RwSignal::new(true),
             women: RwSignal::new(String::new()),
             sick: RwSignal::new(String::new()),
+            hourly_max: RwSignal::new(String::new()),
+            late_absent: RwSignal::new(true),
+            gap_leave: RwSignal::new(true),
             work_days: RwSignal::new(Vec::new()),
         }
     }
@@ -98,6 +104,9 @@ impl Draft {
         self.no_punches.set(r.no_punches_deficit);
         self.women.set(format::num(r.women_days_per_period));
         self.sick.set(format::num(r.sick_days_per_year));
+        self.hourly_max.set(clock(r.hourly_leave_max));
+        self.late_absent.set(r.late_entry_absent);
+        self.gap_leave.set(r.gap_needs_leave);
         self.work_days.set(r.work_days.clone());
     }
 
@@ -142,6 +151,9 @@ impl Draft {
             core_double: self.core_double.get(),
             fixed_shortage_double: self.fixed_double.get(),
             gap_free: time(self.gap_free, "فاصله بخشوده‌شده")?,
+            hourly_leave_max: time(self.hourly_max, "سقف مرخصی ساعتی")?,
+            late_entry_absent: self.late_absent.get(),
+            gap_needs_leave: self.gap_leave.get(),
         })
     }
 }
@@ -192,6 +204,9 @@ pub fn RulesTab() -> impl IntoView {
             c.core_double != d.core_double,
             c.fixed_shortage_double != d.fixed_shortage_double,
             c.gap_free != d.gap_free,
+            c.hourly_leave_max != d.hourly_leave_max,
+            c.late_entry_absent != d.late_entry_absent,
+            c.gap_needs_leave != d.gap_needs_leave,
         ]
         .into_iter()
         .filter(|x| *x)
@@ -387,6 +402,7 @@ pub fn RulesTab() -> impl IntoView {
                     {switch_row("کسری ساعت ثابت دو برابر", "روشن: تأخیر و زودرفتن در ساعت ثابت دو برابر کم می‌شود، مثل سامانه. خاموش: فقط همان مدتی که نبودی کم می‌شود.", draft.core_double, |d| d.core_double, 4)}
                     {switch_row("کسری روز بعد از ساعت ثابت دو برابر", "روشن: اگر بعد از شروع ساعت ثابت بیایی یا پیش از پایانش بروی، کل کسری آن روز دو برابر می‌شود؛ ورود ۱۰:۰۳ و خروج ۱۷:۰۰ می‌شود ۴:۰۶ کسری، نه ۲:۰۶. خاموش: کسری یک‌بار حساب می‌شود.", draft.fixed_double, |d| d.fixed_shortage_double, 5)}
                     {time_row("rule-gap-free", "فاصله بخشوده‌شده", "هر بار که از شرکت می‌روی و برمی‌گردی، باید اثر انگشت بزنی. فاصله‌ای که از این بیشتر نباشد حضور حساب می‌شود؛ فاصله بلندتر کامل کم می‌شود.", draft.gap_free, |d| d.gap_free, true, 6)}
+                    {switch_row("وقفه‌ی بلندتر، مرخصی می‌خواهد", "روشن: اگر در ساعت شناور بیشتر از فاصله بخشوده‌شده بیرون بروی و مرخصی ساعتی رویش نباشد، در «مشکلات» هشدار می‌گیری. حساب روز عوض نمی‌شود؛ آن مدت در هر حال کم می‌شود.", draft.gap_leave, |d| d.gap_needs_leave, 7)}
                 </div>
             </section>
             <section>
@@ -412,9 +428,11 @@ pub fn RulesTab() -> impl IntoView {
                 <div class="grp">
                     {switch_row("مرخصی ساعتی عصر", "از خروج تا پایان شناور حضور حساب می‌شود و E را صفر می‌کند.", draft.evening, |d| d.evening_leave_enabled, 0)}
                     {time_row("rule-daily-leave", "هزینه مرخصی روزانه", "هر روز مرخصی روزانه این‌قدر از سهمیه مرخصی کم می‌کند.", draft.daily_leave, |d| d.daily_leave, true, 1)}
-                    {switch_row("روز بی‌تردد، یک روز کسری", "روز کاری گذشته بی‌تردد و بی‌مرخصی، مثل سامانه کل کارکرد لازم را کسری می‌آورد.", draft.no_punches, |d| d.no_punches_deficit, 2)}
-                    {count_row("rule-women", "استعلاجی خانم‌ها در هر دوره", "بیشتر از این را پیش از ارسال هشدار می‌دهد.", draft.women, |d| d.women_days_per_period, 3)}
-                    {count_row("rule-sick", "استعلاجی در سال", "روزهای «استعلاجی» در هر سال شمسی؛ بیشترش را پیش از ارسال هشدار می‌دهد.", draft.sick, |d| d.sick_days_per_year, 4)}
+                    {time_row("rule-hourly-max", "سقف مرخصی ساعتی", "مرخصی ساعتی بلندتر از این را پیش از ارسال هشدار می‌دهد؛ سامانه تصمیم می‌گیرد. ۰۰:۰۰ یعنی بی‌سقف.", draft.hourly_max, |d| d.hourly_leave_max, true, 2)}
+                    {switch_row("روز بی‌تردد، یک روز کسری", "روز کاری گذشته بی‌تردد و بی‌مرخصی، مثل سامانه کل کارکرد لازم را کسری می‌آورد.", draft.no_punches, |d| d.no_punches_deficit, 3)}
+                    {switch_row("ورود بعد از ساعت ثابت، کل روز", "روشن: روز گذشته‌ای که بعد از شروع ساعت ثابت آمدی و مرخصی‌ای تا ورودت نداری، تا مرخصی بگیری کل روز کسری حساب می‌شود. خاموش: همان ساعت‌هایش حساب می‌شود و فقط در «مشکلات» می‌آید.", draft.late_absent, |d| d.late_entry_absent, 4)}
+                    {count_row("rule-women", "استعلاجی خانم‌ها در هر دوره", "بیشتر از این را پیش از ارسال هشدار می‌دهد.", draft.women, |d| d.women_days_per_period, 5)}
+                    {count_row("rule-sick", "استعلاجی در سال", "روزهای «استعلاجی» در هر سال شمسی؛ بیشترش را پیش از ارسال هشدار می‌دهد.", draft.sick, |d| d.sick_days_per_year, 6)}
                 </div>
             </section>
             <div class="rules-bar" class:dirty=dirty>
