@@ -103,8 +103,9 @@ pub const WELCOME: &[Slide] = &[
     },
 ];
 
-/// The version `NEWS` is for.
-pub const NEWS_FOR: &str = "1.1.0";
+/// The version `NEWS` is for. 1.1.1 (a fix) keeps 1.1.0's slides: it came out the same day, so
+/// most copies go from 1.0.1 straight to 1.1.1, and a copy on 1.1.0 sees them once more.
+pub const NEWS_FOR: &str = "1.1.1";
 
 /// This version's highlights.
 pub const NEWS: &[Slide] = &[

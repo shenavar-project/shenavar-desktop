@@ -48,7 +48,9 @@ sidebar's calendar item and the toolbar's problems button (`.tbb-count`). Today'
 wrong-direction line, the simulator's, and the balance's "not final" banner wear the phone's icons (`status::note_icon`).
 The report dialog saves the zip through the save dialog (`ReportVia::Save`) instead of opening mail. The
 disclaimer (`disclaimer::Gate`, 1405/09/25) is the whole window until it is accepted: `App` renders it in place of
-`Screens` (the routes and dialogs), like the login, with Toast and the right-click menu only. Settings' tabs are in the toolbar (`Toolbar::lead`, the
+`Screens` (the routes and dialogs), like the login, with Toast and the right-click menu only. It fits the window (`.disc-win`, 1.1.1: the
+card was taller than the window, so the page scrolled under the title bar): only its points scroll, inside the card
+(`.disc-scroll`, focusable, faded at the edges), the title, checkbox and buttons stay. Settings' tabs are in the toolbar (`Toolbar::lead`, the
 artboard's top-left group), with a headline per tab and one column; on/off settings are switches (`fields::Switch`).
 Checkboxes are the artboards' box (styled `<input type="checkbox">`, ui/style.css). Settings' «شروع دوره» is a
 `.seg` of ماه شمسی (1) / دوره سامانه (21) / روز دیگر, which opens a day field (1–29, Persian digits, saved on change),

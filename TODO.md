@@ -10,6 +10,29 @@ Build order lives in [CLAUDE.md](CLAUDE.md), the rules in [core/CLAUDE.md](core/
       answered open questions (below)
 - [x] Commit `app-core` (with its root `Cargo.toml` member line and lock entries) when it is ready
 
+## Requested (1405/09/28)
+
+- [x] **The disclaimer scrolls over «شناور»** (a user's report): the gate's card (922px) was taller than the window
+      (820 by default, 640 at least), so the whole page scrolled and the text slid under the title bar. Fixed in 1.1.1:
+      the gate fits the window (`.disc-win`), only its points scroll inside the card (`.disc-scroll`, faded at the
+      edges), the title, checkbox and buttons stay. Checked offscreen in WebKitGTK at 960×640/820/1000, both title bars
+- [ ] The login (`/setup`, the same `.setup-win` layout) may scroll under our title bar the same way in a short
+      window: check it
+- [ ] **Every text through i18n** (asked: "use i18n for all texts, because I want to revise it"): move the copy out of the
+      code into one place the user can edit and revise, keyed by id. About 1,960 Persian literals in `ui/src`, 160 in
+      `app/src` (tray, notifications, dialogs), 30 in the core's `app-core` and 4 in `mobile-ffi`. Decide first: the
+      format (Fluent `.ftl`, a TOML/JSON table, or a Rust module of constants), whether the core's lines go in the same
+      catalogue or the core keeps its own (the phone shares the core; its own copy is in `shenavar-mobile`), and whether
+      the files ship inside the build or can be replaced beside `config.toml`. Keep out: the provider's and the mock's
+      Persian, which mirror the system's own pages (never reword those). The disclaimer moves verbatim (the user's own
+      text, `DISCLAIMER_REVISION` bumps only when its wording changes). Persian digits stay at the UI edge (`format.rs`)
+- [ ] **The simulator ignores the double penalty** (`fixed_shortage_double`, on by default; maybe `core_double` too):
+      with it on in Settings → قوانین, Help's «امتحان کن» doesn't charge a day past the fixed hours double (e.g. in
+      10:03, out 17:00 should be 4:06 short, not 2:06). Find where it drops: `build::simulate_day` (core; its policy is
+      `i.policy` with every weekday a work day) and the Playground's formula rows (`pages::simulator`, the `b.doubled`
+      row). Add a test in `app-core/tests/build.rs` for both switches. `build::simulate` (the welcome slide's slider)
+      goes through the same path
+
 ## Requested (1405/07/25)
 
 - [x] Settings: the period's first and last day are configurable (e.g. 21st → 20th, the system's pay period, or

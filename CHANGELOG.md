@@ -7,6 +7,11 @@ Add every user-visible change under "## نسخه بعد" as you go; on release r
 Write it like the app (the ux-writing skill): short sentences, the point first, the same words as the screens.
 -->
 
+## 1.1.1 — 1405/09/28
+
+### رفع اشکال
+- متن «پیش از استفاده از اطلاعات و محاسبات» از پنجره بلندتر بود: کل صفحه اسکرول می‌شد و نوشته‌ها زیر نوار عنوان «شناور» می‌رفتند. حالا کادرش در پنجره جا می‌شود؛ فقط بندها داخل خودش اسکرول می‌شوند، و «خواندم و می‌پذیرم» و دکمه‌ها همیشه جلوی چشمت هستند.
+
 ## 1.1.0 — 1405/09/28
 
 ### تازه‌ها

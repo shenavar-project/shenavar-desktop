@@ -122,7 +122,8 @@ pub fn Gate() -> impl IntoView {
         });
     };
     view! {
-        <div class="win setup-win">
+        // `disc-win`: the window never scrolls; only the points do, inside the card.
+        <div class="win setup-win disc-win">
         {move || c.own_bar.get().then(|| view! { <crate::titlebar::TitleBar/> })}
         <div class="setup">
             <div class="setup-bg" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
@@ -150,7 +151,12 @@ pub fn Gate() -> impl IntoView {
                             <span class="disc-icon" aria-hidden="true"><Icon d=ICON_SHIELD/></span>
                             <h1 class="lt" id="disc-title">{TITLE}</h1>
                         </header>
-                        <Points/>
+                        // The points scroll here, under the title and above the buttons (a user's
+                        // report, 1405/09/28: the whole window scrolled, the text under «شناور»).
+                        // Focusable, so the keys scroll it too.
+                        <div class="disc-scroll" tabindex="0" role="region" aria-labelledby="disc-title">
+                            <Points/>
+                        </div>
                         // Said once for a screen reader, not every second.
                         <p class="sub disc-wait" aria-live="polite">{move || if left.get() > 0 {
                             format!("با حوصله بخوانش؛ «می‌پذیرم» بعد از {} ثانیه باز می‌شود.", crate::format::num(WAIT as usize))
