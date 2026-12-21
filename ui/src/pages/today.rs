@@ -12,6 +12,8 @@ use crate::status::{
     approval_class, approval_text, day_class, kind_text, note_class, note_text, reason_text,
 };
 use crate::{api, format, pages};
+use text::common::punch;
+use text::today as t;
 
 #[derive(Clone)]
 struct Data {
@@ -41,8 +43,8 @@ pub fn Today() -> impl IntoView {
     view! {
         // The widget (a small always-on-top window with these numbers) opens from here too: the
         // system's title bar is the default now, and some desktops hide the tray.
-        <Toolbar title="امروز".into()>
-            <button class="tbb" type="button" aria-label="ویجت امروز" title="ویجت امروز: یک پنجره‌ی کوچک همیشه رو"
+        <Toolbar title=t::TITLE.into()>
+            <button class="tbb" type="button" aria-label=t::WIDGET title=t::WIDGET_TIP
                 on:click=|_| leptos::task::spawn_local(async { let _ = api::toggle_widget().await; })>
                 <Icon d=crate::titlebar::ICON_WIDGET/>
             </button>
@@ -55,34 +57,32 @@ pub fn Today() -> impl IntoView {
     }
 }
 
-fn headline(t: &TodayDto) -> (String, String) {
-    match t.exit {
+fn headline(today: &TodayDto) -> (String, String) {
+    use t::headline as h;
+    match today.exit {
         ExitState::LeaveAt { at, in_minutes } => {
-            let since = match (t.assumed_in, t.first_in) {
-                (Some(a), _) => format!("از ورود {} (یادداشت خودت)", clock(a)),
-                (None, Some(f)) => format!("از ورود {}", clock(f)),
+            let since = match (today.assumed_in, today.first_in) {
+                (Some(a), _) => h::since_noted(clock(a)),
+                (None, Some(f)) => h::since(clock(f)),
                 (None, None) => String::new(),
             };
             let left = if in_minutes > Minutes::ZERO {
-                format!("هنوز {} مانده", span(in_minutes))
+                h::left(span(in_minutes))
             } else {
-                format!("از {} به بعد بدون کسری هستی", clock(at))
+                h::no_deficit_after(clock(at))
             };
             (
                 if in_minutes > Minutes::ZERO {
-                    format!("ساعت {} می‌توانی بروی", clock(at))
+                    h::leave_at(clock(at))
                 } else {
-                    format!("از ساعت {} می‌توانی بروی", clock(at))
+                    h::leave_from(clock(at))
                 },
                 format!("{since} · {left}"),
             )
         }
-        ExitState::NoPunchYet => (
-            "ورودت هنوز نرسیده".into(),
-            "تردد دستگاه معمولاً یک روز بعد به سامانه می‌رسد. ساعت ورودت را پایین یا از منوی نوار سیستم بنویس تا بتوانیم ساعت رفتنت را حساب کنیم.".into(),
-        ),
+        ExitState::NoPunchYet => (h::NO_PUNCH_YET.into(), h::NO_PUNCH_YET_SUB.into()),
         ExitState::EveningLeaveBooked => {
-            let start = t
+            let start = today
                 .leaves
                 .iter()
                 .find_map(|l| match l.kind {
@@ -91,60 +91,60 @@ fn headline(t: &TodayDto) -> (String, String) {
                     }
                     _ => None,
                 })
-                .map(|s| format!("ساعت {} می‌توانی بروی", clock(s)))
-                .unwrap_or_else(|| "مرخصی عصر ثبت شده".into());
-            (
-                start,
-                "مرخصی عصری از وقتی بروی تا آخر ساعت شناور حساب می‌شود.".into(),
-            )
+                .map(|s| h::leave_at(clock(s)))
+                .unwrap_or_else(|| h::EVENING_LEAVE.into());
+            (start, h::EVENING_LEAVE_SUB.into())
         }
         ExitState::OutOfReach { until, left } => (
-            format!("امروز به صفر نمی‌رسی؛ تا {} هم {} کسری می‌ماند", clock(until), span(left)),
-            format!(
-                "بعد از ساعت {} حساب نمی‌شود. کسری را روزهای دیگر جبران کن یا با مرخصی ساعتی پرش کن.",
-                clock(until)
-            ),
+            h::OutOfReach {
+                until: clock(until),
+                left: span(left),
+            }
+            .to_string(),
+            h::out_of_reach_sub(clock(until)),
         ),
         ExitState::Done { breakdown } => (
-            format!("امروز تمام شد · {}", format::result_text(breakdown.result)),
-            format!("کارکرد {}", span(breakdown.worked)),
+            h::done(format::result_text(breakdown.result)),
+            h::done_sub(span(breakdown.worked)),
         ),
-        ExitState::DayOff => ("امروز تعطیل است".into(), String::new()),
-        ExitState::DailyLeave => ("امروز مرخصی هستی".into(), String::new()),
+        ExitState::DayOff => (h::DAY_OFF.into(), String::new()),
+        ExitState::DailyLeave => (h::DAILY_LEAVE.into(), String::new()),
         ExitState::Incomplete { reason } => {
             // The missing side named (1405/09/25), from today's punches without a pair.
             let what = match reason {
                 dto::IncompleteReason::UnpairedPunch => {
-                    crate::status::missing_text(&t.unpaired).unwrap_or(reason_text(reason))
+                    crate::status::missing_text(&today.unpaired).unwrap_or(reason_text(reason))
                 }
                 _ => reason_text(reason),
             };
-            ("ترددهای امروز ناقص است".into(), what.into())
+            (h::INCOMPLETE.into(), what.into())
         }
-        ExitState::Unknown => ("وضعیت امروز معلوم نیست".into(), String::new()),
+        ExitState::Unknown => (h::UNKNOWN.into(), String::new()),
     }
 }
 
 /// While clocked in, two exit times side by side: zero deficit for today alone, and with the
 /// period's balance so far (`TodayDto::balance_exit`), the time that brings the period to zero.
-fn exits(t: &TodayDto, period: &str) -> Option<impl IntoView + use<>> {
-    let ExitState::LeaveAt { at, .. } = t.exit else {
+fn exits(today: &TodayDto, period: &str) -> Option<impl IntoView + use<>> {
+    use t::exits as x;
+    let ExitState::LeaveAt { at, .. } = today.exit else {
         return None;
     };
-    let so_far = if t.month_balance == Minutes::ZERO {
-        format!("تراز {period} تا دیروز صفر است")
+    let so_far = if today.month_balance == Minutes::ZERO {
+        x::balance_zero(period)
     } else {
-        format!(
-            "تراز {period} تا دیروز: {}",
-            format::result_text(t.month_balance)
-        )
+        x::Balance {
+            period,
+            result: format::result_text(today.month_balance),
+        }
+        .to_string()
     };
-    let (cls, value, note) = match t.balance_exit? {
+    let (cls, value, note) = match today.balance_exit? {
         BalanceExit::LeaveAt { at: b, in_minutes } => {
             let note = if in_minutes > Minutes::ZERO {
-                format!("{so_far} · {} دیگر", span(in_minutes))
+                format!("{so_far} · {}", x::more(span(in_minutes)))
             } else {
-                format!("{so_far} · از همین حالا")
+                format!("{so_far} · {}", x::FROM_NOW)
             };
             let cls = if b > at {
                 "deficit"
@@ -157,20 +157,20 @@ fn exits(t: &TodayDto, period: &str) -> Option<impl IntoView + use<>> {
         }
         BalanceExit::NotToday { left } => (
             "core-deficit",
-            "امروز به صفر نمی‌رسد".to_string(),
-            format!("{so_far} · حتی تا آخر امروز {} کم می‌ماند", span(left)),
+            x::NOT_TODAY.to_string(),
+            format!("{so_far} · {}", x::not_today_sub(span(left))),
         ),
         BalanceExit::Unknown => return None,
     };
     Some(view! {
         <div class="exits">
             <div class="exit">
-                <span class="st"><span class="dot today"></span>"بدون کسری امروز"</span>
+                <span class="st"><span class="dot today"></span>{x::TODAY}</span>
                 <span class="v">{clock(at)}</span>
-                <span class="sub">"فقط با ترددهای امروز"</span>
+                <span class="sub">{x::TODAY_SUB}</span>
             </div>
             <div class="exit">
-                <span class="st"><span class=format!("dot {cls}")></span>{format!("با تراز {period}")}</span>
+                <span class="st"><span class=format!("dot {cls}")></span>{x::with_balance(period)}</span>
                 <span class="v">{value}</span>
                 <span class="sub">{note}</span>
             </div>
@@ -214,25 +214,31 @@ impl Ring {
 }
 
 fn view(d: Data, sweep: bool) -> impl IntoView {
-    let t = d.today.clone();
+    let today = d.today.clone();
     let policy = d.day.policy;
-    let (title, sub) = headline(&t);
-    let exits = exits(&t, &period_title(d.month.month, d.month.range));
+    let (title, sub) = headline(&today);
+    let exits = exits(&today, &period_title(d.month.month, d.month.range));
     let date_line = {
-        let mut s = format!("{} · {}", long_date(t.jalali, t.weekday), kind_text(t.kind));
-        if t.provisional {
-            s.push_str(" · با تردد تأییدنشده");
+        let mut s = format!(
+            "{} · {}",
+            long_date(today.jalali, today.weekday),
+            kind_text(today.kind)
+        );
+        if today.provisional {
+            s.push_str(" · ");
+            s.push_str(t::date_line::UNAPPROVED);
         }
-        if t.assumed_in.is_some() {
-            s.push_str(" · از یادداشت خودت");
+        if today.assumed_in.is_some() {
+            s.push_str(" · ");
+            s.push_str(t::date_line::FROM_NOTE);
         }
         s
     };
 
     // The ring: time credited so far out of the required day; past it, a second lap of overtime.
-    let ring = match t.exit {
+    let ring = match today.exit {
         ExitState::Done { breakdown } => Some(Ring::of(breakdown, policy.required, false)),
-        _ => t.if_out_now.map(|b| Ring::of(b, policy.required, true)),
+        _ => today.if_out_now.map(|b| Ring::of(b, policy.required, true)),
     }
     .unwrap_or(Ring::of(
         dto::Breakdown {
@@ -253,40 +259,49 @@ fn view(d: Data, sweep: bool) -> impl IntoView {
     let circ = 2.0 * std::f64::consts::PI * 96.0;
     let dash = format!("{:.1} {:.1}", circ * ring.lap, circ);
     let over_dash = format!("{:.1} {:.1}", circ * ring.over_lap, circ);
-    let ring_label = format!("{} از {}", span(ring.credited), span(policy.required));
+    let ring_label = t::ring::Label {
+        credited: span(ring.credited),
+        required: span(policy.required),
+    }
+    .to_string();
     let ring_sub = match ring.overtime {
-        Some(o) => format!("{}٪ · {} اضافه‌کار", format::num(ring.percent), span(o)),
-        None => format!(
-            "از {} · {}٪",
-            span(policy.required),
-            format::num(ring.percent)
-        ),
+        Some(o) => t::ring::Over {
+            percent: format::num(ring.percent),
+            overtime: span(o),
+        }
+        .to_string(),
+        None => t::ring::Under {
+            required: span(policy.required),
+            percent: format::num(ring.percent),
+        }
+        .to_string(),
     };
     let has_over = ring.overtime.is_some();
 
-    let punches = t.punches.clone();
+    let punches = today.punches.clone();
     let has_out = punches.iter().any(|p| p.kind == PunchKind::Out);
-    let ask_times = t.assumed_in.is_some()
-        || (t.exit == ExitState::NoPunchYet
-            && matches!(t.kind, dto::DayKind::Work | dto::DayKind::Telework));
-    let (assumed_in, assumed_out, now, date) = (t.assumed_in, t.assumed_out, t.now, t.date);
-    let notes = t.notes.clone();
-    let wrong_side = crate::status::wrong_side_text(&t.unpaired);
+    let ask_times = today.assumed_in.is_some()
+        || (today.exit == ExitState::NoPunchYet
+            && matches!(today.kind, dto::DayKind::Work | dto::DayKind::Telework));
+    let (assumed_in, assumed_out, now, date) =
+        (today.assumed_in, today.assumed_out, today.now, today.date);
+    let notes = today.notes.clone();
+    let wrong_side = crate::status::wrong_side_text(&today.unpaired);
 
     // Leaving later by the period's catch-up share clears its deficit by the end.
-    let catch_up = match (t.exit, d.month.catch_up) {
+    let catch_up = match (today.exit, d.month.catch_up) {
         (ExitState::LeaveAt { at, .. }, Some(c)) => Some((at + c.per_day, c.per_day)),
         _ => None,
     };
-    let core_left = policy.core_end - t.now;
+    let core_left = policy.core_end - today.now;
     let rows_time = view! {
         <div class="grp">
             {(core_left > Minutes::ZERO).then(|| view! {
-                <div class="row"><span>{format!("تا پایان ساعت ثابت ({})", clock(policy.core_end))}</span><span class="v">{span(core_left)}</span></div>
+                <div class="row"><span>{t::times::core_left(clock(policy.core_end))}</span><span class="v">{span(core_left)}</span></div>
             })}
-            {t.if_out_now.map(|b| view! {
+            {today.if_out_now.map(|b| view! {
                 <div class="row">
-                    <span class="k">{format!("اگر الان ({}) بروی", clock(t.now))}</span>
+                    <span class="k">{t::times::if_out_now(clock(today.now))}</span>
                     <span class="st">
                         <span class=format!("dot {}", if b.result > Minutes::ZERO { if b.early > Minutes::ZERO || b.late > Minutes::ZERO { "core-deficit" } else { "deficit" } } else { "approved" })></span>
                         {format::result_text(b.result)}
@@ -294,29 +309,30 @@ fn view(d: Data, sweep: bool) -> impl IntoView {
                 </div>
                 // The breakdown's own terms, so the figure above is traceable.
                 <div class="row"><span class="sub" style="font-size: 12px">{
-                    let mut terms = format!("حضور {}", span(b.presence));
-                    if b.leave > Minutes::ZERO { terms.push_str(&format!(" + مرخصی {}", span(b.leave))); }
-                    if b.late > Minutes::ZERO { terms.push_str(&format!(" − تأخیر بعد از {} {}", clock(policy.core_start), span(b.late))); }
-                    if b.early > Minutes::ZERO { terms.push_str(&format!(" − زودتر از {} {}", clock(policy.core_end), span(b.early))); }
-                    format!("{terms} = کارکرد {}", span(b.worked))
+                    use t::times as f;
+                    let mut terms = f::presence(span(b.presence));
+                    if b.leave > Minutes::ZERO { terms.push_str(&format!(" + {}", f::leave(span(b.leave)))); }
+                    if b.late > Minutes::ZERO { terms.push_str(&format!(" − {}", f::Late { time: clock(policy.core_start), span: span(b.late) })); }
+                    if b.early > Minutes::ZERO { terms.push_str(&format!(" − {}", f::Early { time: clock(policy.core_end), span: span(b.early) })); }
+                    format!("{terms} = {}", f::worked(span(b.worked)))
                 }</span></div>
             })}
             <div class="row">
-                <span class="k">{format!("تراز {} تا دیروز", period_title(d.month.month, d.month.range))}</span>
-                <span class="v ltr">{balance(t.month_balance)}</span>
+                <span class="k">{t::times::balance_until_yesterday(period_title(d.month.month, d.month.range))}</span>
+                <span class="v ltr">{balance(today.month_balance)}</span>
             </div>
             {catch_up.map(|(at, per_day)| view! {
                 <div class="row">
-                    <span class="k">{format!("برای جبران کسری دوره (روزی {} بیشتر)", span(per_day))}</span>
-                    <span class="v">{format!("خروج {}", clock(at))}</span>
+                    <span class="k">{t::times::catch_up(span(per_day))}</span>
+                    <span class="v">{t::times::catch_up_exit(clock(at))}</span>
                 </div>
             })}
         </div>
     };
 
     // This week, Saturday to Wednesday, from the month's cells.
-    let col = format::week_col(t.weekday) as i32;
-    let week_start = t.date.add_days(-col);
+    let col = format::week_col(today.weekday) as i32;
+    let week_start = today.date.add_days(-col);
     let week: Vec<dto::DaySummary> = d
         .month
         .days
@@ -325,7 +341,7 @@ fn view(d: Data, sweep: bool) -> impl IntoView {
         .cloned()
         .collect();
     let month_total = d.month.totals.balance;
-    let month_label = format!("تراز {}", period_title(d.month.month, d.month.range));
+    let month_label = t::week::balance(period_title(d.month.month, d.month.range));
 
     view! {
         <header class="stack" style="gap: 4px">
@@ -354,22 +370,22 @@ fn view(d: Data, sweep: bool) -> impl IntoView {
                     </div>
                 </div>
                 <div style="display: flex; gap: 16px">
-                    <span class="st"><span class="dot today"></span>"کارکرد تا این لحظه"</span>
-                    {has_over.then(|| view! { <span class="st"><span class="dot approved"></span>"اضافه‌کار"</span> })}
+                    <span class="st"><span class="dot today"></span>{t::ring::WORKED}</span>
+                    {has_over.then(|| view! { <span class="st"><span class="dot approved"></span>{t::ring::OVERTIME}</span> })}
                 </div>
             </div>
 
             <div class="stack">
                 <div>
-                    <div class="cap">"ترددهای امروز"</div>
+                    <div class="cap">{t::punches::TITLE}</div>
                     <div class="grp">
                         {ask_times.then(|| view! {
                             <NotedTimes date=date arrival=assumed_in departure=assumed_out now=Some(now)
-                                label="ورود و خروج امروز، تا ترددت به سامانه برسد"/>
+                                label=t::punches::NOTED_LABEL/>
                         })}
                         {punches.into_iter().map(|p| view! {
                             <div class="row">
-                                <span>{if p.kind == PunchKind::In { "ورود" } else { "خروج" }}</span>
+                                <span>{if p.kind == PunchKind::In { punch::ENTRY } else { punch::EXIT }}</span>
                                 <span style="display: flex; align-items: center; gap: 14px">
                                     <span class="st"><span class=format!("dot {}", approval_class(p.status))></span>{approval_text(p.status)}</span>
                                     <span class="v">{clock(p.at)}</span>
@@ -378,8 +394,8 @@ fn view(d: Data, sweep: bool) -> impl IntoView {
                         }).collect_view()}
                         {(!has_out && !ask_times).then(|| view! {
                             <div class="row">
-                                <span>"خروج"</span>
-                                <span class="st"><span class="dot missing"></span>"ثبت نشده"</span>
+                                <span>{punch::EXIT}</span>
+                                <span class="st"><span class="dot missing"></span>{punch::NOT_RECORDED}</span>
                             </div>
                         })}
                     </div>
@@ -401,28 +417,32 @@ fn view(d: Data, sweep: bool) -> impl IntoView {
                     </div>
                 })}
                 <div>
-                    <div class="cap">"ساعت‌ها و تراز"</div>
+                    <div class="cap">{t::times::TITLE}</div>
                     {rows_time}
                 </div>
             </div>
         </section>
 
         <section>
-            <div class="cap">"این هفته"</div>
+            <div class="cap">{t::week::TITLE}</div>
             <div class="grp week">
                 {week.into_iter().map(|x| {
                     let label = if x.is_today {
-                        format!("{} {} · امروز", weekday_name(x.weekday), format::num(x.jalali.day))
+                        t::week::Today {
+                            weekday: weekday_name(x.weekday),
+                            day: format::num(x.jalali.day),
+                        }
+                        .to_string()
                     } else {
                         format!("{} {}", weekday_name(x.weekday), format::num(x.jalali.day))
                     };
                     let value = match x.state {
                         dto::DayState::Complete { breakdown, .. } => span(breakdown.worked),
-                        dto::DayState::InProgress => "در جریان".into(),
-                        dto::DayState::DailyLeave => "مرخصی".into(),
+                        dto::DayState::InProgress => t::week::IN_PROGRESS.into(),
+                        dto::DayState::DailyLeave => t::week::LEAVE.into(),
                         dto::DayState::Off => kind_text(x.kind).into(),
-                        dto::DayState::Incomplete { .. } => "ناقص".into(),
-                        _ if x.kind == dto::DayKind::Telework => "دورکاری".into(),
+                        dto::DayState::Incomplete { .. } => t::week::INCOMPLETE.into(),
+                        _ if x.kind == dto::DayKind::Telework => t::week::TELEWORK.into(),
                         _ => "–".into(),
                     };
                     let cls = if x.is_today { "is-today" } else { "" };
@@ -438,7 +458,7 @@ fn view(d: Data, sweep: bool) -> impl IntoView {
                     <span class="v" style="display: inline-flex; align-items: center; gap: 2px"><span class="ltr">{balance(month_total)}</span><svg class="ico" viewBox="0 0 24 24" style="width: 13px; height: 13px" aria-hidden="true"><path d="M15 6l-6 6 6 6"></path></svg></span>
                 </A>
             </div>
-            <p class="sub" style="margin-top: 8px">{format!("امروز {} · ساعت {}", day_month(t.jalali), clock(t.now))}</p>
+            <p class="sub" style="margin-top: 8px">{t::week::Now { date: day_month(today.jalali), time: clock(today.now) }.to_string()}</p>
         </section>
     }
 }

@@ -6985,6 +6985,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "text"
+version = "1.1.1"
+dependencies = [
+ "text-gen",
+]
+
+[[package]]
+name = "text-gen"
+version = "1.1.1"
+dependencies = [
+ "thiserror 2.0.21",
+ "toml 0.9.12+spec-1.1.0",
+]
+
+[[package]]
 name = "thiserror"
 version = "1.0.69"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7490,6 +7505,7 @@ dependencies = [
  "leptos_router",
  "serde",
  "serde_json",
+ "text",
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",

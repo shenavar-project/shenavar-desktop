@@ -1,13 +1,14 @@
-//! Which semantic status a day, punch or request shows, and the Persian words for it.
-//! Colors are CSS classes named after the statuses in CLAUDE.md (`approved`, `pending`,
-//! `rejected`, `missing`, `leave`, `holiday`, `telework`, `deficit`, `core-deficit`, `today`),
-//! defined once in `style.css` for light and dark.
+//! Which semantic status a day, punch or request shows, and the words for it (the catalog's
+//! `common.toml`, `text::common`). Colors are CSS classes named after the statuses in CLAUDE.md
+//! (`approved`, `pending`, `rejected`, `missing`, `leave`, `holiday`, `telework`, `deficit`,
+//! `core-deficit`, `today`), defined once in `style.css` for light and dark.
 
 use domain::Minutes;
 use dto::{
     Approval, DayKind, DayState, DaySummary, IncompleteReason, IssueKind, PunchKind, RequestDto,
     TimeNote,
 };
+use text::common as words;
 
 use crate::format::{clock, day_month, span, weekday_name};
 
@@ -17,12 +18,13 @@ use crate::format::{clock, day_month, span, weekday_name};
 /// one says «بانوان», the old one «استعلاجی خانم‌ها»).
 pub fn whole_day_name(kind: Option<dto::LeaveKind>) -> &'static str {
     use dto::LeaveKind as K;
+    use words::whole_day as w;
     match kind {
-        Some(K::Sick) => "استعلاجی",
-        Some(K::Women) if on_es() => "بانوان",
-        Some(K::Women) => "استعلاجی خانم‌ها",
-        Some(K::Unpaid) => "بدون حقوق",
-        _ => "روزانه",
+        Some(K::Sick) => w::SICK,
+        Some(K::Women) if on_es() => w::WOMEN_ES,
+        Some(K::Women) => w::WOMEN,
+        Some(K::Unpaid) => w::UNPAID,
+        _ => w::DAILY,
     }
 }
 
@@ -68,32 +70,35 @@ pub fn approval_class(a: Approval) -> &'static str {
 }
 
 pub fn approval_text(a: Approval) -> &'static str {
+    use words::approval as w;
     match a {
-        Approval::Approved => "تأییدشده",
-        Approval::Pending => "در انتظار تأیید",
-        Approval::Rejected => "ردشده",
-        Approval::Unknown => "نامشخص",
+        Approval::Approved => w::APPROVED,
+        Approval::Pending => w::PENDING,
+        Approval::Rejected => w::REJECTED,
+        Approval::Unknown => w::UNKNOWN,
     }
 }
 
 pub fn reason_text(r: IncompleteReason) -> &'static str {
+    use words::reason as w;
     match r {
-        IncompleteReason::NoPunches => "بدون تردد",
-        IncompleteReason::UnpairedPunch => "تردد بی‌جفت",
-        IncompleteReason::InvalidLeave => "مرخصی ساعتی با ترددها جور نیست",
-        IncompleteReason::Unknown => "ناقص",
+        IncompleteReason::NoPunches => w::NO_PUNCHES,
+        IncompleteReason::UnpairedPunch => w::UNPAIRED_PUNCH,
+        IncompleteReason::InvalidLeave => w::INVALID_LEAVE,
+        IncompleteReason::Unknown => w::UNKNOWN,
     }
 }
 
 /// Which side a day's punches lack, from those without a pair (asked 1405/09/25: «ورود ثبت نشده»
 /// or «خروج ثبت نشده», not «ورود یا خروج»): an entry without a pair lacks its exit.
 pub fn missing_text(unpaired: &[dto::PunchDto]) -> Option<&'static str> {
+    use words::missing as w;
     let no_exit = unpaired.iter().any(|p| p.kind == PunchKind::In);
     let no_entry = unpaired.iter().any(|p| p.kind == PunchKind::Out);
     match (no_entry, no_exit) {
-        (true, true) => Some("ورود و خروج ثبت نشده"),
-        (false, true) => Some("خروج ثبت نشده"),
-        (true, false) => Some("ورود ثبت نشده"),
+        (true, true) => Some(w::ENTRY_AND_EXIT),
+        (false, true) => Some(w::EXIT),
+        (true, false) => Some(w::ENTRY),
         (false, false) => None,
     }
 }
@@ -111,16 +116,10 @@ pub fn wrong_side_text(unpaired: &[dto::PunchDto]) -> Option<String> {
         .filter(|p| p.kind == PunchKind::Out)
         .collect();
     if ins.len() > 1 {
-        return Some(format!(
-            "سامانه {} را ورود ثبت کرده، نه خروج. اگر خروج بوده، اصلاحش را از سامانه بخواه؛ خروج تازه از شناور این روز را کامل نمی‌کند.",
-            crate::format::clock(ins.last()?.at)
-        ));
+        return Some(words::wrong_side::two_entries(clock(ins.last()?.at)));
     }
     if outs.len() > 1 {
-        return Some(format!(
-            "سامانه {} را خروج ثبت کرده، نه ورود. اگر ورود بوده، اصلاحش را از سامانه بخواه؛ ورود تازه از شناور این روز را کامل نمی‌کند.",
-            crate::format::clock(outs.first()?.at)
-        ));
+        return Some(words::wrong_side::two_exits(clock(outs.first()?.at)));
     }
     None
 }
@@ -154,68 +153,68 @@ pub fn counted_of(state: DayState) -> Option<dto::Breakdown> {
 /// A day's issue in a line, the missing side named for an unpaired punch.
 pub fn issue_line(k: IssueKind, d: &DaySummary) -> String {
     match (k, missing_text(&d.unpaired)) {
-        (IssueKind::UnpairedPunch, Some(m)) => format!("تردد ناقص: {m}"),
+        (IssueKind::UnpairedPunch, Some(m)) => words::issue::unpaired_punch_side(m),
         _ => issue_text(k).to_string(),
     }
 }
 
 pub fn issue_text(k: IssueKind) -> &'static str {
+    use words::issue as w;
     match k {
-        IssueKind::UnpairedPunch => "تردد ناقص",
-        IssueKind::LateEntry => "ورود بعد از ساعت ثابت؛ مرخصی بگیر",
-        IssueKind::LongGap => "وقفه‌ی بلند بی‌مرخصی؛ مرخصی ساعتی بگیر",
-        IssueKind::NoPunches => "روز کاری بدون تردد",
-        IssueKind::InvalidLeave => "مرخصی ساعتی با ترددها جور نیست",
-        IssueKind::WorkOnDayOff => "کار در روز تعطیل، بیرون از تراز",
-        IssueKind::PendingRequest => "درخواست در انتظار تأیید",
-        IssueKind::RejectedRequest => "درخواست ردشده",
-        IssueKind::RemoteNotEntered => "دورکاری در سامانه ثبت نشده",
-        IssueKind::DuplicateLeave => "مرخصی در سامانه دو بار ثبت شده",
-        IssueKind::Unknown => "مورد نامشخص",
+        IssueKind::UnpairedPunch => w::UNPAIRED_PUNCH,
+        IssueKind::LateEntry => w::LATE_ENTRY,
+        IssueKind::LongGap => w::LONG_GAP,
+        IssueKind::NoPunches => w::NO_PUNCHES,
+        IssueKind::InvalidLeave => w::INVALID_LEAVE,
+        IssueKind::WorkOnDayOff => w::WORK_ON_DAY_OFF,
+        IssueKind::PendingRequest => w::PENDING_REQUEST,
+        IssueKind::RejectedRequest => w::REJECTED_REQUEST,
+        IssueKind::RemoteNotEntered => w::REMOTE_NOT_ENTERED,
+        IssueKind::DuplicateLeave => w::DUPLICATE_LEAVE,
+        IssueKind::Unknown => w::UNKNOWN,
     }
 }
 
 /// A remark on an arrival or departure time (the tray words it the same way).
 pub fn note_text(n: TimeNote) -> String {
+    use words::note as w;
     match n {
-        TimeNote::BeforeFloat { at, float_start } => format!(
-            "ورود {} پیش از {} است؛ همه‌اش حساب می‌شود.",
-            clock(at),
-            clock(float_start)
-        ),
-        TimeNote::LateInCore { late, core_start } => format!(
-            "بعد از {} آمدی؛ {} تأخیر دو برابر کم می‌شود.",
-            clock(core_start),
-            span(late)
-        ),
-        TimeNote::EarlyInCore { early, core_end } => format!(
-            "پیش از {} رفتی؛ {} زودتر رفتن دو برابر کم می‌شود.",
-            clock(core_end),
-            span(early)
-        ),
-        TimeNote::Overtime { overtime } => format!("{} اضافه‌کار.", span(overtime)),
-        TimeNote::BeforeWindow { at, count_from } => format!(
-            "ورود {} پیش از {} است؛ از {} حساب می‌شود.",
-            clock(at),
-            clock(count_from),
-            clock(count_from)
-        ),
-        TimeNote::AfterWindow { at, count_until } => format!(
-            "خروج {} بعد از {} است؛ تا {} حساب می‌شود.",
-            clock(at),
-            clock(count_until),
-            clock(count_until)
-        ),
-        TimeNote::NeedsLeave { at, core_start } => format!(
-            "ورود {} بعد از {} است؛ امروز مرخصی می‌خواهد.",
-            clock(at),
-            clock(core_start)
-        ),
-        TimeNote::LongGap { start, end } => format!(
-            "از {} تا {} بیرون بودی؛ این وقفه مرخصی ساعتی می‌خواهد.",
-            clock(start),
-            clock(end)
-        ),
+        TimeNote::BeforeFloat { at, float_start } => w::BeforeFloat {
+            at: clock(at),
+            float_start: clock(float_start),
+        }
+        .to_string(),
+        TimeNote::LateInCore { late, core_start } => w::LateInCore {
+            core_start: clock(core_start),
+            late: span(late),
+        }
+        .to_string(),
+        TimeNote::EarlyInCore { early, core_end } => w::EarlyInCore {
+            core_end: clock(core_end),
+            early: span(early),
+        }
+        .to_string(),
+        TimeNote::Overtime { overtime } => w::overtime(span(overtime)),
+        TimeNote::BeforeWindow { at, count_from } => w::BeforeWindow {
+            at: clock(at),
+            count_from: clock(count_from),
+        }
+        .to_string(),
+        TimeNote::AfterWindow { at, count_until } => w::AfterWindow {
+            at: clock(at),
+            count_until: clock(count_until),
+        }
+        .to_string(),
+        TimeNote::NeedsLeave { at, core_start } => w::NeedsLeave {
+            at: clock(at),
+            core_start: clock(core_start),
+        }
+        .to_string(),
+        TimeNote::LongGap { start, end } => w::LongGap {
+            start: clock(start),
+            end: clock(end),
+        }
+        .to_string(),
         TimeNote::Unknown => String::new(),
     }
 }
@@ -236,6 +235,7 @@ pub fn note_class(n: TimeNote) -> &'static str {
 
 /// One request in words, as the confirm dialog lists it.
 pub fn request_text(r: &RequestDto) -> String {
+    use words::request as w;
     // With the weekday, so a date can be checked at a glance before it goes: `یکشنبه ۱۹ مهر`.
     let day = |date: domain::Date| {
         format!(
@@ -245,118 +245,120 @@ pub fn request_text(r: &RequestDto) -> String {
         )
     };
     let dates = |date: domain::Date, until: Option<domain::Date>| match until {
-        Some(u) if u != date => format!("از {} تا {}", day(date), day(u)),
+        Some(u) if u != date => w::Range {
+            from: day(date),
+            until: day(u),
+        }
+        .to_string(),
         _ => day(date),
     };
-    let punch = |kind: PunchKind| {
+    let manual = |kind: PunchKind, date: domain::Date, at: Minutes| {
+        let (day, time) = (day(date), clock(at));
         if kind == PunchKind::In {
-            "ورود"
+            w::ManualEntry { day, time }.to_string()
         } else {
-            "خروج"
+            w::ManualExit { day, time }.to_string()
         }
     };
+    let sheet = |id: &str| crate::format::fa(id.split('@').next().unwrap_or(id));
     match r {
-        RequestDto::ManualPunch { date, at, kind, .. } => {
-            format!("{} دستی {} · ساعت {}", punch(*kind), day(*date), clock(*at))
-        }
+        RequestDto::ManualPunch { date, at, kind, .. } => manual(*kind, *date, *at),
         RequestDto::HourlyLeave {
             date, start, end, ..
-        } => format!(
-            "مرخصی ساعتی {} · {} تا {}",
-            day(*date),
-            clock(*start),
-            clock(*end)
-        ),
-        RequestDto::DailyLeave { date, until, .. } => {
-            format!("مرخصی روزانه {}", dates(*date, *until))
+        } => w::HourlyLeave {
+            day: day(*date),
+            start: clock(*start),
+            end: clock(*end),
         }
-        RequestDto::SickLeave { date, until, .. } => {
-            format!("مرخصی استعلاجی {}", dates(*date, *until))
-        }
-        RequestDto::WomenLeave { date, until, .. } => {
-            format!("استعلاجی خانم‌ها {}", dates(*date, *until))
-        }
+        .to_string(),
+        RequestDto::DailyLeave { date, until, .. } => w::daily_leave(dates(*date, *until)),
+        RequestDto::SickLeave { date, until, .. } => w::sick_leave(dates(*date, *until)),
+        RequestDto::WomenLeave { date, until, .. } => w::women_leave(dates(*date, *until)),
         RequestDto::UnpaidLeave {
             date, until, sick, ..
-        } => format!(
-            "{} {}",
+        } => {
             if *sick {
-                "مرخصی استعلاجی بدون حقوق"
+                w::unpaid_sick_leave(dates(*date, *until))
             } else {
-                "مرخصی بدون حقوق"
-            },
-            dates(*date, *until)
-        ),
-        RequestDto::OvertimePermit {
-            date, start, end, ..
-        } => format!(
-            "مجوز اضافه‌کار {} · {} تا {}",
-            day(*date),
-            clock(*start),
-            clock(*end)
-        ),
-        RequestDto::Mission {
-            date, start, end, ..
-        } => format!(
-            "ماموریت دورکاری {} · {} تا {}",
-            day(*date),
-            clock(*start),
-            clock(*end)
-        ),
-        RequestDto::WithdrawPunch { date, at, kind } => format!(
-            "حذف درخواست {} دستی {} · ساعت {}",
-            punch(*kind),
-            day(*date),
-            clock(*at)
-        ),
-        RequestDto::WithdrawLeave { id, date, until } => {
-            let base = crate::format::fa(id.split('@').next().unwrap_or(id));
-            match until {
-                Some(u) if *u != *date => format!(
-                    "حذف مرخصی برگه {} ({} تا {}، همه روزها)",
-                    base,
-                    day(*date),
-                    day(*u)
-                ),
-                _ => format!("حذف مرخصی برگه {} (از {}، همه روزها)", base, day(*date)),
+                w::unpaid_leave(dates(*date, *until))
             }
         }
-        RequestDto::WithdrawMission { date, start, end } => format!(
-            "حذف ماموریت دورکاری {} · {} تا {}",
-            day(*date),
-            clock(*start),
-            clock(*end)
-        ),
+        RequestDto::OvertimePermit {
+            date, start, end, ..
+        } => w::OvertimePermit {
+            day: day(*date),
+            start: clock(*start),
+            end: clock(*end),
+        }
+        .to_string(),
+        RequestDto::Mission {
+            date, start, end, ..
+        } => w::Mission {
+            day: day(*date),
+            start: clock(*start),
+            end: clock(*end),
+        }
+        .to_string(),
+        RequestDto::WithdrawPunch { date, at, kind } => {
+            let (day, time) = (day(*date), clock(*at));
+            if *kind == PunchKind::In {
+                w::WithdrawEntry { day, time }.to_string()
+            } else {
+                w::WithdrawExit { day, time }.to_string()
+            }
+        }
+        RequestDto::WithdrawLeave { id, date, until } => match until {
+            Some(u) if *u != *date => w::WithdrawLeaveRange {
+                id: sheet(id),
+                from: day(*date),
+                until: day(*u),
+            }
+            .to_string(),
+            _ => w::WithdrawLeave {
+                id: sheet(id),
+                day: day(*date),
+            }
+            .to_string(),
+        },
+        RequestDto::WithdrawMission { date, start, end } => w::WithdrawMission {
+            day: day(*date),
+            start: clock(*start),
+            end: clock(*end),
+        }
+        .to_string(),
         RequestDto::Edit { old, new } => {
             let before = match old {
-                dto::WithdrawalDto::Punch { date, at, kind } => {
-                    format!("{} دستی {} · ساعت {}", punch(*kind), day(*date), clock(*at))
+                dto::WithdrawalDto::Punch { date, at, kind } => manual(*kind, *date, *at),
+                dto::WithdrawalDto::Leave { id, date } => w::LeaveSheet {
+                    id: sheet(id),
+                    day: day(*date),
                 }
-                dto::WithdrawalDto::Leave { id, date } => format!(
-                    "مرخصی برگه {} (از {})",
-                    crate::format::fa(id.split('@').next().unwrap_or(id)),
-                    day(*date)
-                ),
-                dto::WithdrawalDto::Mission { date, start, end } => format!(
-                    "ماموریت دورکاری {} · {} تا {}",
-                    day(*date),
-                    clock(*start),
-                    clock(*end)
-                ),
-                dto::WithdrawalDto::Unknown => "درخواست قبلی".into(),
+                .to_string(),
+                dto::WithdrawalDto::Mission { date, start, end } => w::Mission {
+                    day: day(*date),
+                    start: clock(*start),
+                    end: clock(*end),
+                }
+                .to_string(),
+                dto::WithdrawalDto::Unknown => w::PREVIOUS.into(),
             };
-            format!("ویرایش {before} ← {}", request_text(new))
+            w::Edit {
+                before,
+                after: request_text(new),
+            }
+            .to_string()
         }
-        RequestDto::Unknown => "درخواست نامشخص".into(),
+        RequestDto::Unknown => w::UNKNOWN.into(),
     }
 }
 
 pub fn kind_text(k: DayKind) -> &'static str {
+    use words::day_kind as w;
     match k {
-        DayKind::Work => "حضوری",
-        DayKind::Telework => "دورکاری",
-        DayKind::Weekend => "تعطیل آخر هفته",
-        DayKind::Holiday => "تعطیل رسمی",
+        DayKind::Work => w::WORK,
+        DayKind::Telework => w::TELEWORK,
+        DayKind::Weekend => w::WEEKEND,
+        DayKind::Holiday => w::HOLIDAY,
         DayKind::Unknown => "",
     }
 }

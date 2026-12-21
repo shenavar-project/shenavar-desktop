@@ -9,6 +9,7 @@ publish = false
 [dependencies]
 domain.workspace = true
 dto.workspace = true
+text.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 leptos = { version = "0.8.22", features = ["csr"] }

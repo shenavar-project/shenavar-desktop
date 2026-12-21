@@ -64,6 +64,14 @@ v6.0.3 or later (`@v7`).
 Dependency direction: `ui → app → core (app-core → {sync, rules, io} → {provider, store, secrets} → domain)`.
 The UI never calls HTTP.
 
+## Texts
+
+Every text the window and the tray show is in the core's catalog, `core/text/*.toml` (a file per screen, and
+`common.toml`), as the `text` crate: `text::today::TITLE`, `text::today::headline::leave_at(clock(at))`, and a struct of
+named fields for a text with two or more placeholders. The phone reads the same file. Change a text there (in the
+core, then record it here), never in the code. Moving screen by screen since 1405/09/30; a moved file is listed in
+`ui/tests/no_persian.rs` and keeps no Persian literal. Spec: `core/docs/superpowers/specs/2026-12-21-text-catalog-design.md`.
+
 ## Hard rules (the desktop's; the core's are in core/CLAUDE.md and hold here too)
 
 - Every user-visible change gets a line in `CHANGELOG.md` (Persian, under «نسخه بعد»; the app shows

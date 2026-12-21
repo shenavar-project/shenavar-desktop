@@ -62,7 +62,8 @@ scrolling (the changes page). The calendar has no max-width beside a day's panel
 Every UI change gets animations (entrance, state change, loading; asked 1405/08/20), from the keyframes in
 ui/style.css where one fits. The drawings that move (`art.rs`, the same as the phone's `lib/ui/art.dart`; asked
 1405/09/24) are SVG whose every animation is an entrance ending on the element's own style, so reduced motion shows them
-finished: the issues page's all-clear, the requests page's empty lists, the burst on a send's check. Copy follows the ux-writing skill (rewritten everywhere 1405/08/20, CHANGELOG included): short, front-loaded
+finished: the issues page's all-clear, the requests page's empty lists, the burst on a send's check. The words live in the core's catalog (`core/text/*.toml`, the `text` crate; root CLAUDE.md «Texts»), not in `ui/src`.
+Copy follows the ux-writing skill (rewritten everywhere 1405/08/20, CHANGELOG included): short, front-loaded
 sentences, informal «تو», buttons as verb + object. Words: the server is «سامانه» (or «سرور آزمایشی»), never "real";
 «دستگاه» is only the punch device, the computer is «رایانه»; the user's noted times are «یادداشت خودت»; core-hour
 lateness and early leaving are «کسری ساعت ثابت», counted «دو برابر»; «ردشده», «تأییدشده» as one word. Errors say what
