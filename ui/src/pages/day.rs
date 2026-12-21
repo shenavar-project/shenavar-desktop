@@ -13,6 +13,8 @@ use crate::noted::NotedTimes;
 use crate::send;
 use crate::status::{approval_class, approval_text, day_reason, issue_line, kind_text};
 use domain::Date;
+use text::common as words;
+use text::day as t;
 
 const ICON_CLOSE: &str = "M6 6l12 12M18 6L6 18";
 
@@ -98,21 +100,21 @@ pub fn panel(
         DayState::Complete {
             breakdown,
             counted: Some(c),
-        } => format!(
-            "{} · در تراز {}",
-            result_text(breakdown.result),
-            result_text(c.result)
-        ),
+        } => t::state::Counted {
+            result: result_text(breakdown.result),
+            counted: result_text(c.result),
+        }
+        .to_string(),
         DayState::Complete { breakdown, .. } => result_text(breakdown.result),
-        DayState::Incomplete { reason, .. } => format!("ناقص: {}", day_reason(&day, reason)),
-        DayState::DailyLeave => format!("مرخصی {}", crate::status::whole_day_name(day.leave)),
+        DayState::Incomplete { reason, .. } => t::state::incomplete(day_reason(&day, reason)),
+        DayState::DailyLeave => t::state::daily_leave(crate::status::whole_day_name(day.leave)),
         DayState::Off => match &day.holiday {
             Some(h) => format!("{}: {h}", kind_text(day.kind)),
             None => kind_text(day.kind).into(),
         },
-        DayState::InProgress => "در جریان".into(),
-        DayState::Future => "هنوز نرسیده".into(),
-        DayState::Unknown => "نامشخص".into(),
+        DayState::InProgress => t::state::IN_PROGRESS.into(),
+        DayState::Future => t::state::FUTURE.into(),
+        DayState::Unknown => t::state::UNKNOWN.into(),
     };
 
     // Timeline from 08:00 (or earlier) to 17:00 (or later).
@@ -157,7 +159,11 @@ pub fn panel(
         _ => None,
     };
 
-    let window = format!("{} تا {}", clock(pol.count_from), clock(pol.count_until));
+    let window = t::calc::Window {
+        from: clock(pol.count_from),
+        until: clock(pol.count_until),
+    }
+    .to_string();
     let limited = (pol.count_from, pol.count_until) != (Minutes::ZERO, Minutes::hm(24, 0));
     // Entered after the core start with no leave (1405/09/25): the balance takes the whole day.
     let absent = match day.state {
@@ -173,59 +179,59 @@ pub fn panel(
         } => Some(view! {
             {counted.map(|r| view! {
                 <div class="row"><span class="st" style="color: var(--label)"><span class="dot missing"></span>{if r == dto::IncompleteReason::InvalidLeave {
-                    "تا درست شود، این روز بدون مرخصی‌ای که جور نیست در تراز است".to_string()
+                    t::calc::COUNTED_WITHOUT_LEAVE.to_string()
                 } else {
-                    format!("{}؛ تا درست شود فقط جفت‌های کامل حساب می‌شوند. ترددی که جفت ندارد چیزی اضافه نمی‌کند و تأخیر و تعجیل حدس زده نمی‌شود.", day_reason(&day, r))
+                    t::calc::counted_pairs(day_reason(&day, r))
                 }}</span></div>
             })}
-            <div class="row"><span>{if limited { format!("حضور (از هر ورود تا خروجش، {window})") } else { "حضور (از هر ورود تا خروجش)".to_string() }}</span><span class="v">{span(b.presence)}</span></div>
+            <div class="row"><span>{if limited { t::calc::presence_window(&window) } else { t::calc::PRESENCE.to_string() }}</span><span class="v">{span(b.presence)}</span></div>
             {(b.outside > Minutes::ZERO).then(|| view! {
-                <div class="row outside-row" title="ورود پیش از شروع یا خروج پس از پایان این بازه حساب نمی‌شود">
-                    <span class="st" style="color: var(--label)"><span class="dot missing"></span>{format!("بیرون از {window} (حساب نشد)")}</span>
+                <div class="row outside-row" title=t::calc::OUTSIDE_TIP>
+                    <span class="st" style="color: var(--label)"><span class="dot missing"></span>{t::calc::outside(&window)}</span>
                     <span class="v sub">{span(b.outside)}</span>
                 </div>
             })}
             {(b.bridged > Minutes::ZERO).then(|| view! {
-                <div class="row" title="رفتن و برگشتن در این مدت حساب نمی‌شود؛ جزو حضور است">
-                    <span class="sub">{format!("شامل فاصله‌های کوتاه (تا {}، حضور حساب شد)", span(pol.gap_free))}</span>
+                <div class="row" title=t::calc::BRIDGED_TIP>
+                    <span class="sub">{t::calc::bridged(span(pol.gap_free))}</span>
                     <span class="v sub">{span(b.bridged)}</span>
                 </div>
             })}
-            <div class="row"><span>"+ مرخصی ساعتی (حضور حساب می‌شود)"</span><span class="v">{span(b.leave)}</span></div>
+            <div class="row"><span>{t::calc::LEAVE}</span><span class="v">{span(b.leave)}</span></div>
             <div class="row">
-                <span class="st" style="color: var(--label)"><span class="dot core-deficit"></span>{format!("− تأخیر بعد از {} (L، دوباره کم می‌شود)", clock(pol.core_start))}</span>
+                <span class="st" style="color: var(--label)"><span class="dot core-deficit"></span>{t::calc::late(clock(pol.core_start))}</span>
                 <span class="v">{span(b.late)}</span>
             </div>
             <div class="row">
-                <span class="st" style="color: var(--label)"><span class="dot core-deficit"></span>{format!("− خروج قبل از {} (E، دوباره کم می‌شود)", clock(pol.core_end))}</span>
+                <span class="st" style="color: var(--label)"><span class="dot core-deficit"></span>{t::calc::early(clock(pol.core_end))}</span>
                 <span class="v">{span(b.early)}</span>
             </div>
-            <div class="row tot"><span>"= کارکرد"</span><span class="v">{span(b.worked)}</span></div>
+            <div class="row tot"><span>{t::calc::WORKED}</span><span class="v">{span(b.worked)}</span></div>
             {(b.doubled > Minutes::ZERO).then(|| view! {
-                <div class="row" title="بعد از شروع ساعت ثابت آمده‌ای یا پیش از پایانش رفته‌ای">
-                    <span class="st" style="color: var(--label)"><span class="dot core-deficit"></span>"+ کسری ساعت ثابت، دوباره"</span>
+                <div class="row" title=t::calc::DOUBLED_TIP>
+                    <span class="st" style="color: var(--label)"><span class="dot core-deficit"></span>{t::calc::DOUBLED}</span>
                     <span class="v">{span(b.doubled)}</span>
                 </div>
             })}
             <div class="row tot">
                 <span>{if b.doubled > Minutes::ZERO {
-                    format!("لازم − کارکرد + کسری دوباره = {} − {} + {}", span(pol.required), span(b.worked), span(b.doubled))
+                    t::calc::ResultDoubled { required: span(pol.required), worked: span(b.worked), doubled: span(b.doubled) }.to_string()
                 } else {
-                    format!("لازم − کارکرد = {} − {}", span(pol.required), span(b.worked))
+                    t::calc::Result { required: span(pol.required), worked: span(b.worked) }.to_string()
                 }}</span>
                 <span class="v">{result_text(b.result)}</span>
             </div>
             {absent.map(|c| view! {
-                <div class="row tot" title="تا مرخصی بگیری، این روز مثل روز غایب حساب می‌شود (تنظیمات ← قوانین)">
-                    <span class="st" style="color: var(--label)"><span class="dot core-deficit"></span>{format!("در تراز: ورود بعد از {} بدون مرخصی، کل روز", clock(pol.core_start))}</span>
+                <div class="row tot" title=t::calc::ABSENT_TIP>
+                    <span class="st" style="color: var(--label)"><span class="dot core-deficit"></span>{t::calc::absent(clock(pol.core_start))}</span>
                     <span class="v">{result_text(c.result)}</span>
                 </div>
             })}
             // The shortage as the system reports it: the fixed day filled, evening overtime not
             // covering a late arrival (asked 1405/09/11). `result` above is the day's تراز, with
             // the doubling on the same fixed-day shortage when that rule is on.
-            <div class="row" title=format!("حضور بین {} تا {} از کارکرد لازم کمتر است؛ اضافه‌کار بیرون این بازه پوششش نمی‌دهد", clock(pol.float_start), clock(pol.float_end))>
-                <span>"کسری"</span>
+            <div class="row" title={t::calc::DeficitTip { float_start: clock(pol.float_start), float_end: clock(pol.float_end) }.to_string()}>
+                <span>{t::calc::DEFICIT}</span>
                 <span class="v">{span(b.deficit)}</span>
             </div>
         }),
@@ -247,25 +253,25 @@ pub fn panel(
     let compare = {
         let net = d.system.map(|s| s.deficit - s.overtime);
         let (cls, word) = match (ours, net) {
-            (Some(o), Some(n)) if o == n => ("approved", "یکسان"),
+            (Some(o), Some(n)) if o == n => ("approved", t::compare::SAME),
             // The system counts only what is approved: a pending request explains the gap.
-            (Some(_), Some(_)) if day.provisional => ("pending", "در انتظار تأیید"),
-            (Some(_), Some(_)) => ("deficit", "فرق دارد"),
-            (_, None) => ("missing", "سامانه هنوز حساب نکرده"),
-            (None, Some(_)) => ("missing", "شناور حساب نکرده"),
+            (Some(_), Some(_)) if day.provisional => ("pending", t::compare::PENDING),
+            (Some(_), Some(_)) => ("deficit", t::compare::DIFFERS),
+            (_, None) => ("missing", t::compare::NO_SYSTEM),
+            (None, Some(_)) => ("missing", t::compare::NO_OURS),
         };
         let differs = cls == "deficit";
         view! {
             <div class="row">
                 <span style="display: flex; gap: 16px; flex-wrap: wrap">
-                    <span>"شناور: " <b>{ours.map_or_else(|| "–".to_string(), result_text)}</b></span>
-                    <span>"سامانه: " <b>{net.map_or_else(|| "داده‌ای نیست".to_string(), result_text)}</b></span>
+                    <span>{t::compare::OURS} <b>{ours.map_or_else(|| "–".to_string(), result_text)}</b></span>
+                    <span>{t::compare::SYSTEM} <b>{net.map_or_else(|| t::compare::NO_DATA.to_string(), result_text)}</b></span>
                 </span>
                 <span class="st"><span class=format!("dot {cls}")></span>{word}</span>
             </div>
             {differs.then(|| view! {
-                <div class="row"><span class="diff">"اگر فکر می‌کنی شناور اشتباه کرده، گزارش بفرست."</span>
-                <A href="/settings" attr:class="btn">"ارسال گزارش…"</A></div>
+                <div class="row"><span class="diff">{t::compare::REPORT_HINT}</span>
+                <A href="/settings" attr:class="btn">{t::compare::REPORT}</A></div>
             })}
         }
     };
@@ -273,14 +279,14 @@ pub fn panel(
         view! {
             <details class="more" open=crate::app::saved_day_section("system")
                 on:toggle=remember("system")>
-                <summary>"جزئیات سامانه"</summary>
+                <summary>{t::system::TITLE}</summary>
                 <div class="grp">
-                    <div class="row"><span class="k">"حضور"</span><span class="v">{span(s.presence)}</span></div>
-                    <div class="row"><span class="k">"مرخصی"</span><span class="v">{span(s.leave)}</span></div>
-                    {(s.mission > Minutes::ZERO).then(|| view! { <div class="row"><span class="k">"مأموریت"</span><span class="v">{span(s.mission)}</span></div> })}
-                    <div class="row"><span class="k">"اضافه‌کار"</span><span class="v">{span(s.overtime)}</span></div>
-                    <div class="row"><span class="k">"کسری"</span><span class="v">{span(s.deficit)}</span></div>
-                    <div class="row"><span>"خالص (کسری − اضافه‌کار)"</span><span class="v"><span class="ltr">{balance(s.deficit - s.overtime)}</span></span></div>
+                    <div class="row"><span class="k">{t::system::PRESENCE}</span><span class="v">{span(s.presence)}</span></div>
+                    <div class="row"><span class="k">{t::system::LEAVE}</span><span class="v">{span(s.leave)}</span></div>
+                    {(s.mission > Minutes::ZERO).then(|| view! { <div class="row"><span class="k">{t::system::MISSION}</span><span class="v">{span(s.mission)}</span></div> })}
+                    <div class="row"><span class="k">{t::system::OVERTIME}</span><span class="v">{span(s.overtime)}</span></div>
+                    <div class="row"><span class="k">{t::system::DEFICIT}</span><span class="v">{span(s.deficit)}</span></div>
+                    <div class="row"><span>{t::system::NET}</span><span class="v"><span class="ltr">{balance(s.deficit - s.overtime)}</span></span></div>
                 </div>
             </details>
         }
@@ -288,19 +294,13 @@ pub fn panel(
 
     // Where the day's figures come from.
     let source = if day.noted {
-        Some((
-            "missing noted",
-            "از یادداشت خودت؛ سامانه هنوز تردد این روز را ندارد",
-        ))
+        Some(("missing noted", t::source::NOTED))
     } else if day.provisional {
-        Some((
-            "pending",
-            "تردد تأییدنشده دارد؛ حساب شده و فقط تأیید سرپرست مانده",
-        ))
+        Some(("pending", t::source::PENDING))
     } else if d.punches.iter().any(|p| p.status == Approval::Approved) {
-        Some(("approved", "از ترددهای سامانه، تأییدشده"))
+        Some(("approved", t::source::APPROVED))
     } else if !d.punches.is_empty() {
-        Some(("rejected", "ترددهای این روز در سامانه رد شده‌اند"))
+        Some(("rejected", t::source::REJECTED))
     } else {
         None
     };
@@ -342,7 +342,7 @@ pub fn panel(
                 date,
                 at,
                 kind,
-                note: "دورکاری".into(),
+                note: words::request::TELEWORK_NOTE.into(),
             };
             vec![punch(a, PunchKind::In), punch(b, PunchKind::Out)]
         });
@@ -371,16 +371,16 @@ pub fn panel(
         view! {
             <details class="more" open=crate::app::saved_day_section("requests")
                 on:toggle=remember("requests")>
-                <summary>"درخواست برای این روز"</summary>
+                <summary>{t::requests::TITLE}</summary>
                 <div style="display: flex; flex-wrap: wrap; gap: 6px">
-                    {link(format!("kind=punch&date={path}{lone_dir}"), "ورود و خروج دستی")}
-                    <Select id="day-leave" label="مرخصی برای این روز" menu="مرخصی"
+                    {link(format!("kind=punch&date={path}{lone_dir}"), t::requests::PUNCH)}
+                    <Select id="day-leave" label=t::requests::LEAVE_LABEL menu=t::requests::LEAVE
                         options=crate::pages::leaves::leave_menu(status.as_ref())
                         value=String::new()
                         on_change=Callback::new(move |kind: String| {
                             navigate(&format!("/requests?kind={kind}&date={leave_path}"), Default::default());
                         })/>
-                    {overtime.then(|| link(format!("kind=overtime&date={path}"), "مجوز اضافه‌کار"))}
+                    {overtime.then(|| link(format!("kind=overtime&date={path}"), t::requests::OVERTIME))}
                 </div>
             </details>
         }
@@ -403,7 +403,7 @@ pub fn panel(
             view! {
                 <details class="more" open=crate::app::saved_day_section("requests")
                     on:toggle=remember("requests")>
-                    <summary>"درخواست برای این روز"</summary>
+                    <summary>{t::requests::TITLE}</summary>
                     <crate::pages::leaves::RequestForm prefill=prefill.clone() compact=true/>
                 </details>
             }
@@ -415,28 +415,28 @@ pub fn panel(
     let noted_section = ((d.can_note && !d.note_readonly) || !d.noted.is_empty()).then(|| {
         let date = day.date;
         let label = if day.kind == dto::DayKind::Telework {
-            "ورود و خروج این روز دورکاری؛ وقتی به سامانه وصل شدی، از همین‌جا بفرستشان"
+            t::noted::LABEL_TELEWORK
         } else if today {
-            "ورود و خروج امروز، تا ترددت به سامانه برسد"
+            t::noted::LABEL_TODAY
         } else {
-            "ورود و خروج این روز، برای وقتی سامانه ترددی برایش ندارد"
+            t::noted::LABEL
         };
         view! {
             <details class="more" open=crate::app::saved_day_section("noted")
                 on:toggle=remember("noted")>
-                <summary>"ساعت‌های یادداشت‌شده"</summary>
+                <summary>{t::noted::TITLE}</summary>
                 <div class="grp">
                     {(!d.punches.is_empty() && !d.noted.is_empty()).then(|| view! {
-                        <div class="row"><span class="sub">"سامانه ترددهای این روز را دارد؛ این ساعت‌ها دیگر حساب نمی‌شوند."</span></div>
+                        <div class="row"><span class="sub">{t::noted::SUPERSEDED}</span></div>
                     })}
                     {remote_pair.clone().map(|reqs| view! {
                         <div class="row">
-                            <span class="sub">"دورکاری در سامانه ثبت نشده."</span>
+                            <span class="sub">{t::noted::NOT_SENT}</span>
                             <button class="btn pri" type="button"
                                 on:click=move |_| {
-                                    send::confirm("ثبت دورکاری در سامانه", reqs.clone());
+                                    send::confirm(t::noted::SEND_TITLE, reqs.clone());
                                 }>
-                                "ثبت در سامانه…"
+                                {t::noted::SEND}
                             </button>
                         </div>
                     })}
@@ -449,7 +449,7 @@ pub fn panel(
                     } else {
                         d.noted.iter().map(|p| view! {
                             <div class="row">
-                                <span>{if p.kind == PunchKind::In { "ورود" } else { "خروج" }}</span>
+                                <span>{if p.kind == PunchKind::In { words::punch::ENTRY } else { words::punch::EXIT }}</span>
                                 <span class="v">{clock(p.at)}</span>
                             </div>
                         }).collect_view().into_any()
@@ -461,7 +461,7 @@ pub fn panel(
     let inputs = (!d.punches.is_empty() || !leaves.is_empty()).then(|| view! {
         <details class="more" open=crate::app::saved_day_section("inputs")
             on:toggle=remember("inputs")>
-            <summary>"ترددها و مرخصی‌ها در سامانه"</summary>
+            <summary>{t::inputs::TITLE}</summary>
             <div class="grp">
                 {d.punches.iter().map(|p| {
                     // Only a manual punch still waiting is a request of the user's own: a
@@ -472,13 +472,13 @@ pub fn panel(
                     let withdraw = dto::RequestDto::WithdrawPunch { date: day.date, at: p.at, kind: p.kind };
                     view! {
                         <div class="row">
-                            <span>{format!("{} {}", if p.kind == PunchKind::In { "ورود" } else { "خروج" }, clock(p.at))}{match p.source { dto::PunchSource::Manual => " · دستی", dto::PunchSource::Unlisted => " · دستی، در گزارش سامانه نیست", dto::PunchSource::Mission => " · ماموریت دورکاری", _ => "" }}</span>
+                            <span>{format!("{} {}", if p.kind == PunchKind::In { words::punch::ENTRY } else { words::punch::EXIT }, clock(p.at))}{match p.source { dto::PunchSource::Manual => t::inputs::MANUAL, dto::PunchSource::Unlisted => t::inputs::UNLISTED, dto::PunchSource::Mission => t::inputs::MISSION, _ => "" }}</span>
                             <span class="req-end">
                                 <span class="st"><span class=format!("dot {}", approval_class(p.status))></span>{approval_text(p.status)}</span>
                                 {pending.then(|| view! {
                                     <span class="req-acts">
-                                        <button class="btn sm" type="button" on:click=move |_| editing.set(Some(replace.clone()))>"ویرایش"</button>
-                                        <button class="btn sm danger" type="button" on:click=move |_| { crate::send::confirm("حذف درخواست از سامانه".to_string(), vec![withdraw.clone()]); }>"حذف"</button>
+                                        <button class="btn sm" type="button" on:click=move |_| editing.set(Some(replace.clone()))>{t::inputs::EDIT}</button>
+                                        <button class="btn sm danger" type="button" on:click=move |_| { crate::send::confirm(t::inputs::WITHDRAW_TITLE.to_string(), vec![withdraw.clone()]); }>{t::inputs::WITHDRAW}</button>
                                     </span>
                                 })}
                             </span>
@@ -487,7 +487,7 @@ pub fn panel(
                 }).collect_view()}
                 {d.punches.iter().any(|p| p.source == dto::PunchSource::Unlisted).then(|| view! {
                     <div class="row fold-row unlisted-note" role="status">
-                        <span class="sub">"درخواست این تردد در بایگانی «تأییدشده» است، ولی در گزارش تردد سامانه نیست. شاید سامانه عوضش کرده یا حذفش کرده؛ یک بار خودت در سامانه نگاهش کن. تا وقتی در گزارش نیاید، در انتظار حساب می‌شود."</span>
+                        <span class="sub">{t::inputs::UNLISTED_NOTE}</span>
                     </div>
                 })}
                 {leaves.iter().map(|l| {
@@ -501,18 +501,18 @@ pub fn panel(
                     view! {
                         <div class="row">
                             <span>{match l.kind {
-                                LeaveKind::Hourly { start, end } => format!("مرخصی ساعتی {} تا {}", clock(start), clock(end)),
+                                LeaveKind::Hourly { start, end } => t::inputs::HourlyLeave { start: clock(start), end: clock(end) }.to_string(),
                                 k @ (LeaveKind::Daily | LeaveKind::Sick | LeaveKind::Women | LeaveKind::Unpaid) => {
-                                    format!("مرخصی {}", crate::status::whole_day_name(Some(k)))
+                                    t::inputs::whole_day_leave(crate::status::whole_day_name(Some(k)))
                                 }
-                                LeaveKind::Unknown => "مرخصی نامشخص".into(),
+                                LeaveKind::Unknown => t::inputs::UNKNOWN_LEAVE.into(),
                             }}</span>
                             <span class="req-end">
                                 <span class="st"><span class=format!("dot {}", approval_class(l.status))></span>{approval_text(l.status)}</span>
                                 {pending.then(|| view! {
                                     <span class="req-acts">
-                                        {replace.clone().map(|r| view! { <button class="btn sm" type="button" on:click=move |_| editing.set(Some(r.clone()))>"ویرایش"</button> })}
-                                        <button class="btn sm danger" type="button" on:click=move |_| { crate::send::confirm("حذف درخواست از سامانه".to_string(), vec![withdraw.clone()]); }>"حذف"</button>
+                                        {replace.clone().map(|r| view! { <button class="btn sm" type="button" on:click=move |_| editing.set(Some(r.clone()))>{t::inputs::EDIT}</button> })}
+                                        <button class="btn sm danger" type="button" on:click=move |_| { crate::send::confirm(t::inputs::WITHDRAW_TITLE.to_string(), vec![withdraw.clone()]); }>{t::inputs::WITHDRAW}</button>
                                     </span>
                                 })}
                             </span>
@@ -524,18 +524,22 @@ pub fn panel(
     });
     let has_timeline = !prs.is_empty() || lone.is_some() || !hourly.is_empty();
     let zones = [
-        (pol.float_start, pol.core_start, "شناور".to_string()),
+        (
+            pol.float_start,
+            pol.core_start,
+            t::timeline::FLOAT.to_string(),
+        ),
         (
             pol.core_start,
             pol.core_end,
             if pol.core_double {
-                "ساعت ثابت · کسری دو برابر"
+                t::timeline::CORE_DOUBLE
             } else {
-                "ساعت ثابت"
+                t::timeline::CORE
             }
             .to_string(),
         ),
-        (pol.core_end, pol.float_end, "شناور".to_string()),
+        (pol.core_end, pol.float_end, t::timeline::FLOAT.to_string()),
     ];
     let first_presence = prs.first().map(|p| p.0);
     let last_presence = prs.last().map(|p| p.1);
@@ -543,9 +547,9 @@ pub fn panel(
     view! {
         <section class=format!("day-panel {motion}") aria-label=long_date(day.jalali, day.weekday)>
             <div class="tb">
-                <span class="tbt">"جزئیات روز"</span>
+                <span class="tbt">{t::TITLE}</span>
                 <div class="tbg glass">
-                    <A href=close scroll=false attr:class="tbb" attr:aria-label="بستن جزئیات" attr:title="بستن"><Icon d=ICON_CLOSE/></A>
+                    <A href=close scroll=false attr:class="tbb" attr:aria-label=t::CLOSE_LABEL attr:title=t::CLOSE><Icon d=ICON_CLOSE/></A>
                 </div>
             </div>
             <div class="day-body">
@@ -558,15 +562,11 @@ pub fn panel(
                 {(!issues.is_empty()).then(|| view! {
                     <details class="more" open=crate::app::saved_day_section("issues")
                         on:toggle=remember("issues")>
-                        <summary>"مشکلات"</summary>
+                        <summary>{t::issues::TITLE}</summary>
                         <div class="grp">{issues.into_iter().map(|i| {
                             let text = match (i, day.first_in) {
                                 // Asked 1405/09/25: an entry after the core start needs a leave, whatever else.
-                                (dto::IssueKind::LateEntry, Some(f)) => format!(
-                                    "ورود {} بعد از {} است: این روز مرخصی می‌خواهد.",
-                                    clock(f),
-                                    clock(pol.core_start)
-                                ),
+                                (dto::IssueKind::LateEntry, Some(f)) => t::issues::LateEntry { at: clock(f), core_start: clock(pol.core_start) }.to_string(),
                                 _ => issue_line(i, &day),
                             };
                             view! { <div class="row"><span>{text}</span></div> }
@@ -577,43 +577,43 @@ pub fn panel(
                 {has_timeline.then(|| view! {
                     <details class="more" open=crate::app::saved_day_section("timeline")
                         on:toggle=remember("timeline")>
-                        <summary>{format!("تایم‌لاین {} تا {}", num(lo / 60), num(hi / 60))}</summary>
+                        <summary>{t::timeline::Title { from: num(lo / 60), until: num(hi / 60) }.to_string()}</summary>
                         <div class="grp" style="padding-bottom: 10px">
                             <div class="zones" aria-hidden="true">
                                 {zones.into_iter().map(|(a, b, label)| view! {
                                     <span style=format!("inset-inline-start: {}; width: {}", pos(a), len(a, b))>{label}</span>
                                 }).collect_view()}
                             </div>
-                            <div class="tl" role="img" aria-label="حضور در طول روز">
+                            <div class="tl" role="img" aria-label=t::timeline::LABEL>
                                 <div class="core" style=format!("inset-inline-start: {}; width: {}", pos(pol.core_start), len(pol.core_start, pol.core_end))></div>
                                 // Before the window and after it: time there doesn't count.
                                 {(pol.count_from.0 > lo).then(|| view! {
-                                    <div class="off-window" style=format!("inset-inline-start: 0; width: {}", len(Minutes(lo), pol.count_from)) title=format!("پیش از {} حساب نمی‌شود", clock(pol.count_from))></div>
+                                    <div class="off-window" style=format!("inset-inline-start: 0; width: {}", len(Minutes(lo), pol.count_from)) title=t::timeline::before(clock(pol.count_from))></div>
                                 })}
                                 {(pol.count_until.0 < hi).then(|| view! {
-                                    <div class="off-window" style=format!("inset-inline-start: {}; width: {}", pos(pol.count_until), len(pol.count_until, Minutes(hi))) title=format!("پس از {} حساب نمی‌شود", clock(pol.count_until))></div>
+                                    <div class="off-window" style=format!("inset-inline-start: {}; width: {}", pos(pol.count_until), len(pol.count_until, Minutes(hi))) title=t::timeline::after(clock(pol.count_until))></div>
                                 })}
                                 {prs.iter().enumerate().map(|(n, &(a, b, pending))| view! {
-                                    <div class=if pending { "bar presence unapproved" } else { "bar presence" } style=format!("inset-inline-start: {}; width: {}; --i: {n}", pos(a), len(a, b)) title=if pending { format!("{} تا {} · تأییدنشده، حساب شده", clock(a), clock(b)) } else { format!("{} تا {}", clock(a), clock(b)) }></div>
+                                    <div class=if pending { "bar presence unapproved" } else { "bar presence" } style=format!("inset-inline-start: {}; width: {}; --i: {n}", pos(a), len(a, b)) title=if pending { t::timeline::PresencePending { start: clock(a), end: clock(b) }.to_string() } else { t::timeline::Presence { start: clock(a), end: clock(b) }.to_string() }></div>
                                 }).collect_view()}
                                 {hourly.iter().map(|&(a, b, s)| view! {
-                                    <div class=if s == Approval::Pending { "bar leave unapproved" } else { "bar leave" } style=format!("inset-inline-start: {}; width: {}", pos(a), len(a, b)) title=format!("مرخصی {} تا {}", clock(a), clock(b))></div>
+                                    <div class=if s == Approval::Pending { "bar leave unapproved" } else { "bar leave" } style=format!("inset-inline-start: {}; width: {}", pos(a), len(a, b)) title={t::timeline::Leave { start: clock(a), end: clock(b) }.to_string()}></div>
                                 }).collect_view()}
                                 {(late > Minutes::ZERO).then(|| first_presence.map(|f| view! {
-                                    <div class="bar penalty" style=format!("inset-inline-start: {}; width: {}", pos(pol.core_start), len(pol.core_start, f)) title=format!("تأخیر L {}", span(late))></div>
+                                    <div class="bar penalty" style=format!("inset-inline-start: {}; width: {}", pos(pol.core_start), len(pol.core_start, f)) title=t::timeline::late(span(late))></div>
                                 })).flatten()}
                                 {(early > Minutes::ZERO).then(|| last_presence.map(|l| view! {
-                                    <div class="bar penalty" style=format!("inset-inline-start: {}; width: {}", pos(l), len(l, pol.core_end)) title=format!("زودرفتن E {}", span(early))></div>
+                                    <div class="bar penalty" style=format!("inset-inline-start: {}; width: {}", pos(l), len(l, pol.core_end)) title=t::timeline::early(span(early))></div>
                                 })).flatten()}
-                                {lone.map(|a| view! { <div class="bar missing" style=format!("inset-inline-start: {}; width: 3px", pos(a)) title="تردد بی‌جفت"></div> })}
+                                {lone.map(|a| view! { <div class="bar missing" style=format!("inset-inline-start: {}; width: 3px", pos(a)) title=t::timeline::UNPAIRED></div> })}
                                 <div class="ticks">{ticks.into_iter().map(|h| view! { <span style=format!("inset-inline-start: {}", pos(Minutes::hm(h, 0)))>{num(h)}</span> }).collect_view()}</div>
                             </div>
                             <div class="axis-legend" style="border-top: 1px solid var(--sep)">
-                                <span class="st"><span class="dot presence"></span>"حضور"</span>
-                                <span class="st"><span class="dot leave"></span>"مرخصی ساعتی"</span>
-                                <span class="st"><span class="dot core-deficit"></span>"کسری ساعت ثابت"</span>
-                                <span class="st"><span class="dot unapproved"></span>"تأییدنشده (حساب شده)"</span>
-                                <span class="st"><span class="dot missing"></span>"بی‌جفت"</span>
+                                <span class="st"><span class="dot presence"></span>{t::timeline::legend::PRESENCE}</span>
+                                <span class="st"><span class="dot leave"></span>{t::timeline::legend::HOURLY_LEAVE}</span>
+                                <span class="st"><span class="dot core-deficit"></span>{t::timeline::legend::CORE_DEFICIT}</span>
+                                <span class="st"><span class="dot unapproved"></span>{t::timeline::legend::UNAPPROVED}</span>
+                                <span class="st"><span class="dot missing"></span>{t::timeline::legend::UNPAIRED}</span>
                             </div>
                         </div>
                     </details>
@@ -624,7 +624,7 @@ pub fn panel(
                 {show_calc.then(|| view! {
                     <details class="more" open=crate::app::saved_day_section("calc")
                         on:toggle=remember("calc")>
-                        <summary>"محاسبه"</summary>
+                        <summary>{t::calc::TITLE}</summary>
                         <div class="grp">
                             {calc}
                             {compare}
@@ -639,7 +639,7 @@ pub fn panel(
                     view! {
                         <div class="grp" style="margin-bottom: 8px">
                             <crate::pages::leaves::RequestForm prefill=pf compact=true/>
-                            <div class="row"><button class="btn" type="button" on:click=move |_| editing.set(None)>"بستن"</button></div>
+                            <div class="row"><button class="btn" type="button" on:click=move |_| editing.set(None)>{t::CLOSE}</button></div>
                         </div>
                     }
                 })}
