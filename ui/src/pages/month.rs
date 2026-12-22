@@ -4,17 +4,18 @@
 //! The toolbar switches the calendar between that grid and a sheet: the same days one under
 //! another, a row each like a spreadsheet (asked 1405/09/16), searched and filtered.
 
-use domain::{Date, JalaliDate};
+use domain::{Date, JalaliDate, Minutes};
 use dto::{DayKind, DayState, MonthDto};
 use leptos::prelude::*;
 use leptos_router::components::{A, Outlet};
 use leptos_router::hooks::use_location;
+use text::calendar as words;
 
 use crate::api;
 use crate::app::{Icon, Toolbar, ctx, current_period, fetch, show};
 use crate::format::{
-    WEEK_HEADER, balance, clock, is_jalali_month, jalali_path, month_name, num, period_title,
-    range_text, result_text, span, week_col,
+    Outcome, WEEK_HEADER, balance, clock, is_jalali_month, jalali_path, month_name, num, outcome,
+    period_title, range_text, result_text, span, week_col,
 };
 use crate::pages::leaves::{fold, matches};
 use crate::pages::{date_of, day_href};
@@ -219,7 +220,7 @@ pub fn Month() -> impl IntoView {
             _ => {
                 let motion = if loading_shown.get_value() { "" } else { "enter" };
                 loading_shown.set_value(true);
-                Some(view! { <section class=format!("day-panel {motion}")><div class="day-body"><p class="sub">"در حال بارگذاری…"</p></div></section> }.into_any())
+                Some(view! { <section class=format!("day-panel {motion}")><div class="day-body"><p class="sub">{words::state::LOADING}</p></div></section> }.into_any())
             }
         }
     };
@@ -243,13 +244,13 @@ pub fn Month() -> impl IntoView {
     };
     view! {
         // Excel and the balance are here, on the calendar only, and both open the period shown.
-        <Toolbar title="تقویم".into()>
+        <Toolbar title=words::TITLE.into()>
             <crate::pages::PeriodNav ym=ym base="/month"/>
             <span class="tb-div" aria-hidden="true"></span>
             // The two layouts: the month grid, or the days one under another.
             <button class="tbb" type="button"
-                attr:aria-label=move || if rows.get() { "نمایش خانه‌خانه" } else { "نمایش جدولی" }
-                title=move || if rows.get() { "برگشت به خانه‌های ماه" } else { "روزها را جدولی، یکی زیر دیگری نشان بده" }
+                attr:aria-label=move || if rows.get() { words::layout::GRID } else { words::layout::TABLE }
+                title=move || if rows.get() { words::layout::GRID_TIP } else { words::layout::TABLE_TIP }
                 attr:aria-pressed=move || rows.get().to_string()
                 on:click=move |_| {
                     let on = !rows.get_untracked();
@@ -265,8 +266,8 @@ pub fn Month() -> impl IntoView {
             // The experimental sheets: the period's requests and problems, here instead of on
             // screens of their own (Settings → «آزمایشی»).
             {move || exp.get().requests_in_calendar.then(|| view! {
-                <A href=month_href scroll=false attr:class="tbb" attr:title="درخواست‌های این دوره"
-                    attr:aria-label="درخواست‌های این دوره"
+                <A href=month_href scroll=false attr:class="tbb" attr:title=words::toolbar::REQUESTS
+                    attr:aria-label=words::toolbar::REQUESTS
                     attr:aria-pressed=move || (sheet.get() == Some(Sheet::Requests)).to_string()
                     on:click=move |_| open(Sheet::Requests)>
                     <Icon d=ICON_REQUESTS/>
@@ -275,16 +276,16 @@ pub fn Month() -> impl IntoView {
             {move || exp.get().issues_in_calendar.then(|| view! {
                 <A href=month_href scroll=false attr:class="tbb has-count"
                     attr:title=move || match problems.get() {
-                        (0, _) => "مشکلات این دوره".to_string(),
-                        (n, crit) => format!(
-                            "مشکلات این دوره: {} مشکل. {}",
-                            num(n),
-                            if crit { crate::app::PROBLEMS_CRITICAL } else { crate::app::PROBLEMS_WARN }
-                        ),
+                        (0, _) => words::toolbar::PROBLEMS.to_string(),
+                        (n, crit) => words::toolbar::ProblemsTip {
+                            count: num(n),
+                            note: if crit { crate::app::PROBLEMS_CRITICAL } else { crate::app::PROBLEMS_WARN },
+                        }
+                        .to_string(),
                     }
                     attr:aria-label=move || match problems.get().0 {
-                        0 => "مشکلات این دوره".to_string(),
-                        n => format!("مشکلات این دوره، {} مشکل", num(n)),
+                        0 => words::toolbar::PROBLEMS.to_string(),
+                        n => words::toolbar::problems_label(num(n)),
                     }
                     attr:aria-pressed=move || (sheet.get() == Some(Sheet::Issues)).to_string()
                     on:click=move |_| open(Sheet::Issues)>
@@ -300,10 +301,10 @@ pub fn Month() -> impl IntoView {
             })}
             <span class="tb-div" aria-hidden="true"></span>
             <A href=move || ym.get().map_or_else(|| "/reports".to_string(), |(y, m)| format!("/reports?y={y}&m={m}"))
-                attr:class="tbb" attr:aria-label="گزارش‌ها و اکسل" attr:title="خروجی و ورود اکسل برای این دوره"><Icon d=crate::app::ICON_XLS/></A>
+                attr:class="tbb" attr:aria-label=words::toolbar::REPORTS_LABEL attr:title=words::toolbar::REPORTS_TIP><Icon d=crate::app::ICON_XLS/></A>
             <span class="tb-div" aria-hidden="true"></span>
             <A href=move || ym.get().map_or_else(|| "/balance".to_string(), |(y, m)| format!("/balance/{y}/{m}"))
-                attr:class="tbb" attr:aria-label="تراز و میانگین ورود و خروج" attr:title="تراز و میانگین ورود و خروج این دوره"><Icon d=crate::app::ICON_BAL/></A>
+                attr:class="tbb" attr:aria-label=words::toolbar::BALANCE_LABEL attr:title=words::toolbar::BALANCE_TIP><Icon d=crate::app::ICON_BAL/></A>
         </Toolbar>
         // Opening a day only narrows the calendar: its rows, cells and header stay as they were.
         <div class="body cal-page" class:split=move || selected.get().is_some() || sheet.get().is_some()
@@ -323,57 +324,76 @@ pub fn Month() -> impl IntoView {
     }
 }
 
-/// A cell's note. «۰:۲۴ اضافه‌کار» and «۹:۰۰ کسری» keep their word where the cell is wide and
-/// give it up for a sign (+ or −) where it is narrow (the calendar beside a day's panel), so
-/// nothing ends in "…" half-way through a word.
-fn note_view(note: &str) -> AnyView {
-    let split = note.split_once(' ').and_then(|(v, w)| {
-        let sign = match w {
-            "اضافه‌کار" => "+",
-            "کسری" => "−",
-            _ => return None,
+/// What a cell writes under its hours.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Note {
+    /// A day's result: «۰:۲۴ اضافه‌کار», «۹:۰۰ کسری», «بدون کسری».
+    Result(Minutes),
+    Text(String),
+}
+
+impl Note {
+    /// A result's sign, and the words before its figure, the figure, and the words after it
+    /// (wherever the catalog's text puts them). None for a plain text, or a day that came out even.
+    fn split(&self) -> Option<(&'static str, String, String, String)> {
+        let Note::Result(r) = *self else { return None };
+        let sign = match outcome(r) {
+            Outcome::Overtime => "+",
+            Outcome::Deficit => "−",
+            Outcome::Even => return None,
         };
-        v.starts_with(|c: char| ('۰'..='۹').contains(&c))
-            .then_some((v, w, sign))
-    });
-    match split {
-        Some((v, w, sign)) => view! {
-            <span class="note"><span class="ns">{sign}</span>{v.to_string()}<span class="nw">" "{w.to_string()}</span></span>
-        }
-        .into_any(),
-        None => view! { <span class="note">{note.to_string()}</span> }.into_any(),
+        let (text, figure) = (result_text(r), span(r));
+        let (before, after) = text.split_once(&figure)?;
+        Some((sign, before.to_string(), figure.clone(), after.to_string()))
     }
 }
 
-fn cell_text(d: &dto::DaySummary) -> (String, String) {
+/// A cell's note. A result keeps its word where the cell is wide and gives it up for a sign
+/// (+ or −) where it is narrow (the calendar beside a day's panel), so nothing ends in "…"
+/// half-way through a word.
+fn note_view(note: Note) -> AnyView {
+    let word = |w: String| (!w.is_empty()).then(|| view! { <span class="nw">{w}</span> });
+    match (note.split(), note) {
+        (Some((sign, before, figure, after)), _) => view! {
+            <span class="note"><span class="ns">{sign}</span>{word(before)}{figure}{word(after)}</span>
+        }
+        .into_any(),
+        (None, Note::Result(r)) => view! { <span class="note">{result_text(r)}</span> }.into_any(),
+        (None, Note::Text(t)) => view! { <span class="note">{t}</span> }.into_any(),
+    }
+}
+
+fn cell_text(d: &dto::DaySummary) -> (String, Note) {
+    use words::cell;
+    let text = |t: &str| Note::Text(t.into());
     match d.state {
         // Late with no leave (1405/09/25): counted as absent until one is filed.
         DayState::Complete {
             breakdown: b,
             counted: Some(_),
-        } => (span(b.worked), "مرخصی می‌خواهد".into()),
-        DayState::Complete { breakdown: b, .. } => {
-            (span(b.worked), crate::format::result_text(b.result))
-        }
+        } => (span(b.worked), text(cell::NEEDS_LEAVE)),
+        DayState::Complete { breakdown: b, .. } => (span(b.worked), Note::Result(b.result)),
         // A past problem day: what the balance counts for it until it is fixed.
         DayState::Incomplete {
             counted: Some(c), ..
-        } => ("ناقص".into(), crate::format::result_text(c.result)),
-        DayState::Incomplete { reason, .. } => ("ناقص".into(), day_reason(d, reason).into()),
+        } => (cell::INCOMPLETE.into(), Note::Result(c.result)),
+        DayState::Incomplete { reason, .. } => {
+            (cell::INCOMPLETE.into(), text(day_reason(d, reason)))
+        }
         DayState::DailyLeave => (
-            "مرخصی".into(),
-            crate::status::whole_day_name(d.leave).into(),
+            cell::LEAVE.into(),
+            text(crate::status::whole_day_name(d.leave)),
         ),
-        DayState::InProgress => ("در جریان".into(), String::new()),
+        DayState::InProgress => (cell::IN_PROGRESS.into(), text("")),
         DayState::Off if d.kind == DayKind::Holiday => (
-            "تعطیل".into(),
-            d.holiday
-                .clone()
-                .unwrap_or_else(|| kind_text(d.kind).into()),
+            cell::HOLIDAY.into(),
+            text(d.holiday.as_deref().unwrap_or(kind_text(d.kind))),
         ),
-        DayState::Off => (String::new(), d.holiday.clone().unwrap_or_default()),
-        DayState::Future if d.kind == DayKind::Telework => (String::new(), "دورکاری".into()),
-        _ => (String::new(), String::new()),
+        DayState::Off => (String::new(), text(d.holiday.as_deref().unwrap_or(""))),
+        DayState::Future if d.kind == DayKind::Telework => {
+            (String::new(), text(kind_text(DayKind::Telework)))
+        }
+        _ => (String::new(), text("")),
     }
 }
 
@@ -417,7 +437,7 @@ fn entry_exit(d: &dto::DaySummary) -> Option<(impl IntoView + use<>, String)> {
         DayState::Complete { .. } | DayState::Incomplete { .. } | DayState::InProgress
     );
     if d.first_in.is_none() && d.last_out.is_none() {
-        let text = "بدون ورود و خروج";
+        let text = words::cell::NO_PUNCHES;
         return expected.then(|| {
             (
                 view! { <span class="io"><span class="miss">{text}</span></span> }.into_any(),
@@ -429,14 +449,18 @@ fn entry_exit(d: &dto::DaySummary) -> Option<(impl IntoView + use<>, String)> {
     let (ins, outs) = loose(d);
     let entry = match d.first_in {
         Some(t) => (with_loose(Some(t), &ins, true), ""),
-        None => ("ورود ندارد".to_string(), "miss"),
+        None => (words::cell::NO_ENTRY.to_string(), "miss"),
     };
     let exit = match d.last_out {
         Some(t) => (with_loose(Some(t), &outs, false), ""),
-        None if still_in => ("هنوز نرفته".to_string(), "wait"),
-        None => ("خروج ندارد".to_string(), "miss"),
+        None if still_in => (words::exit::NOT_YET.to_string(), "wait"),
+        None => (words::cell::NO_EXIT.to_string(), "miss"),
     };
-    let label = format!("ورود {} · خروج {}", entry.0, exit.0);
+    let label = words::cell::EntryExit {
+        entry: &entry.0,
+        exit: &exit.0,
+    }
+    .to_string();
     Some((
         view! {
             <span class="io" title=label.clone()>
@@ -485,20 +509,24 @@ fn view(
         })
         .count();
     // Right to left; only the signed balance runs left to right (its minus sign leads).
-    let problems = (problem_days != 0).then(|| format!("{} روز مشکل‌دار · ", num(problem_days)));
+    let problems = (problem_days != 0).then(|| words::header::problems(num(problem_days)));
     let total = balance(m.totals.balance);
-    let sub = format!(
-        "{}{} · {} روز کاری در تراز، {} ناقص",
-        period_title(m.month, m.range),
-        if is_jalali_month(m.range) {
-            String::new()
-        } else {
-            format!(" ({})", range_text(m.range))
-        },
-        num(m.totals.counted_days),
-        num(m.totals.incomplete_days)
-    );
     let jalali = is_jalali_month(m.range);
+    let title = period_title(m.month, m.range);
+    let sub = words::header::Summary {
+        period: if jalali {
+            title
+        } else {
+            words::header::PeriodDates {
+                period: title,
+                dates: range_text(m.range),
+            }
+            .to_string()
+        },
+        counted: num(m.totals.counted_days),
+        incomplete: num(m.totals.incomplete_days),
+    }
+    .to_string();
     // Said under the legend (asked 1405/09/25): an incomplete day isn't fully calculated, and a
     // late day without a leave counts the whole day, so the balance isn't final until they're fixed.
     let incomplete = m.totals.incomplete_days;
@@ -506,18 +534,12 @@ fn view(
     let foot = (incomplete > 0 || late_absent > 0).then(|| {
         let mut parts = Vec::new();
         if incomplete > 0 {
-            parts.push(format!(
-                "{} روز ناقص کامل حساب نشده: فقط جفت‌های کاملش در تراز است، بی‌تأخیر و تعجیل.",
-                num(incomplete)
-            ));
+            parts.push(words::unsettled::incomplete(num(incomplete)));
         }
         if late_absent > 0 {
-            parts.push(format!(
-                "{} روز ورود بعد از ساعت ثابت بی‌مرخصی، تا مرخصی بگیری کل روز کسری است.",
-                num(late_absent)
-            ));
+            parts.push(words::unsettled::late(num(late_absent)));
         }
-        parts.push("تا درستشان کنی، این تراز قطعی نیست.".into());
+        parts.push(words::unsettled::NOT_FINAL.into());
         parts.join(" ")
     });
     // Unfinished days up to today that a punch settles: «ثبت سریع» has something to propose.
@@ -541,7 +563,7 @@ fn view(
         <header class="cal-header">
             <span class="stack" style="gap: 4px; min-width: 0">
                 <span class="sub">{sub}</span>
-                <h1 class="lt">{problems}"تراز "<span class="ltr">{total}</span></h1>
+                <h1 class="lt">{problems}{words::header::BALANCE}<span class="ltr">{total}</span></h1>
             </span>
             {fillable.then(|| view! { <QuickButton period=quick_period/> })}
         </header>
@@ -557,15 +579,15 @@ fn view(
         </div>
         // Under the grid, so it wraps without moving the calendar when the panel narrows it.
         <div class="legend cal-legend">
-            <span class="st"><span class="dot approved"></span>"کامل"</span>
-            <span class="st"><span class="dot rejected"></span>"ردشده"</span>
-            <span class="st"><span class="dot missing"></span>"ناقص"</span>
-            <span class="st"><span class="dot leave"></span>"مرخصی"</span>
-            <span class="st"><span class="dot holiday"></span>"تعطیل"</span>
-            <span class="st"><span class="dot telework"></span>"دورکاری"</span>
-            <span class="st"><span class="dot deficit"></span>"کسری"</span>
-            <span class="st"><span class="dot core-deficit"></span>"کسری ساعت ثابت"</span>
-            <span class="st"><span class="dot noted-mark"></span>"از یادداشت خودت"</span>
+            <span class="st"><span class="dot approved"></span>{words::legend::COMPLETE}</span>
+            <span class="st"><span class="dot rejected"></span>{words::legend::REJECTED}</span>
+            <span class="st"><span class="dot missing"></span>{words::legend::INCOMPLETE}</span>
+            <span class="st"><span class="dot leave"></span>{words::legend::LEAVE}</span>
+            <span class="st"><span class="dot holiday"></span>{words::legend::HOLIDAY}</span>
+            <span class="st"><span class="dot telework"></span>{words::legend::TELEWORK}</span>
+            <span class="st"><span class="dot deficit"></span>{words::legend::DEFICIT}</span>
+            <span class="st"><span class="dot core-deficit"></span>{words::legend::CORE_DEFICIT}</span>
+            <span class="st"><span class="dot noted-mark"></span>{words::legend::NOTED}</span>
         </div>
         {foot.map(|f| view! { <p class="sub cal-note" role="note">{f}</p> })}
     }
@@ -610,14 +632,14 @@ fn grid(
                         <span class="top">
                             <span><span class="num">{num(d.jalali.day)}</span>{(d.jalali.day == 1 && !jalali).then(|| view! { <span class="mon">{month_name(d.jalali.month)}</span> })}</span>
                             <span style="display: flex; gap: 4px">
-                                {d.noted.then(|| view! { <span class="dot noted-mark" title="از یادداشت خودت؛ هنوز در سامانه نیست"></span> })}
-                                {rejected.then(|| view! { <span class="dot rejected" title="درخواست ردشده"></span> })}
+                                {d.noted.then(|| view! { <span class="dot noted-mark" title=words::cell::NOTED_TIP></span> })}
+                                {rejected.then(|| view! { <span class="dot rejected" title=words::cell::REJECTED_TIP></span> })}
                             </span>
                         </span>
                         <span style="display: flex; flex-direction: column; gap: 1px; min-width: 0">
                             <span class="hrs"><span class=format!("dot {cls}")></span><span class="t">{hrs}</span></span>
                             {io}
-                            {note_view(&note)}
+                            {note_view(note)}
                         </span>
                     </A>
                 }
@@ -658,11 +680,11 @@ impl Which {
 /// A finished day's word: the sheet says which side of the target it landed on.
 fn result_status(result: domain::Minutes) -> String {
     if result > domain::Minutes::ZERO {
-        "کسری".into()
+        words::table::status::DEFICIT.into()
     } else if result < domain::Minutes::ZERO {
-        "اضافه‌کار".into()
+        words::table::status::OVERTIME.into()
     } else {
-        "کامل".into()
+        words::table::status::COMPLETE.into()
     }
 }
 
@@ -683,6 +705,7 @@ struct SheetRow {
 }
 
 fn sheet_row(d: &dto::DaySummary) -> SheetRow {
+    use words::table::status;
     let dot = day_class(d);
     // A day that expects punches says which one is missing; a day off or a whole-day leave
     // simply has none to show.
@@ -699,20 +722,20 @@ fn sheet_row(d: &dto::DaySummary) -> SheetRow {
     };
     let (exit, exit_miss) = match d.last_out {
         Some(t) => (with_loose(Some(t), &outs, false), false),
-        None if still_in => ("هنوز نرفته".to_string(), false),
+        None if still_in => (words::exit::NOT_YET.to_string(), false),
         None if !outs.is_empty() => (with_loose(None, &outs, false), false),
         None => ("—".to_string(), expected),
     };
-    let (status, worked, result, note): (String, String, String, String) = match d.state {
+    let (state, worked, result, note): (String, String, String, String) = match d.state {
         // Late with no leave (1405/09/25): its hours, and the whole day in the balance.
         DayState::Complete {
             breakdown: b,
             counted: Some(c),
         } => (
-            "مرخصی می‌خواهد".into(),
+            status::NEEDS_LEAVE.into(),
             span(b.worked),
             result_text(c.result),
-            "ورود بعد از ساعت ثابت بدون مرخصی · در تراز کل روز".into(),
+            words::table::note::NEEDS_LEAVE.into(),
         ),
         DayState::Complete { breakdown: b, .. } => (
             result_status(b.result),
@@ -725,34 +748,35 @@ fn sheet_row(d: &dto::DaySummary) -> SheetRow {
             reason,
             counted: Some(c),
         } => (
-            "ناقص".into(),
+            status::INCOMPLETE.into(),
             span(c.worked),
             result_text(c.result),
-            format!(
-                "{} · {}",
-                day_reason(d, reason),
-                if reason == dto::IncompleteReason::InvalidLeave {
-                    "در تراز بدون این مرخصی"
-                } else {
-                    "در تراز فقط جفت‌های کامل"
-                }
-            ),
+            if reason == dto::IncompleteReason::InvalidLeave {
+                words::table::note::counted_without_leave(day_reason(d, reason))
+            } else {
+                words::table::note::counted_pairs(day_reason(d, reason))
+            },
         ),
         DayState::Incomplete { reason, .. } => (
-            "ناقص".into(),
+            status::INCOMPLETE.into(),
             "—".into(),
             "—".into(),
             day_reason(d, reason).into(),
         ),
         DayState::DailyLeave => (
-            format!("مرخصی {}", crate::status::whole_day_name(d.leave)),
+            status::leave(crate::status::whole_day_name(d.leave)),
             "—".into(),
             "—".into(),
-            format!("مرخصی {}", crate::status::whole_day_name(d.leave)),
+            status::leave(crate::status::whole_day_name(d.leave)),
         ),
-        DayState::InProgress => ("در جریان".into(), "—".into(), "—".into(), String::new()),
+        DayState::InProgress => (
+            status::IN_PROGRESS.into(),
+            "—".into(),
+            "—".into(),
+            String::new(),
+        ),
         DayState::Off if d.kind == DayKind::Holiday => (
-            "تعطیل".into(),
+            status::HOLIDAY.into(),
             "—".into(),
             "—".into(),
             d.holiday
@@ -765,10 +789,13 @@ fn sheet_row(d: &dto::DaySummary) -> SheetRow {
             "—".into(),
             d.holiday.clone().unwrap_or_default(),
         ),
-        DayState::Future if d.kind == DayKind::Telework => {
-            ("دورکاری".into(), "—".into(), "—".into(), String::new())
-        }
-        _ => ("پیش رو".into(), "—".into(), "—".into(), String::new()),
+        DayState::Future if d.kind == DayKind::Telework => (
+            status::TELEWORK.into(),
+            "—".into(),
+            "—".into(),
+            String::new(),
+        ),
+        _ => (status::FUTURE.into(), "—".into(), "—".into(), String::new()),
     };
     let j = d.jalali;
     // Everything the row says, folded so «۱۲», «12» and «۰۸:۳۰» all find it.
@@ -782,7 +809,7 @@ fn sheet_row(d: &dto::DaySummary) -> SheetRow {
         j.day,
         j.month,
         j.day,
-        status,
+        state,
         entry,
         exit,
         worked,
@@ -791,7 +818,7 @@ fn sheet_row(d: &dto::DaySummary) -> SheetRow {
     SheetRow {
         day: d.clone(),
         dot,
-        status,
+        status: state,
         entry,
         entry_miss,
         exit,
@@ -813,6 +840,7 @@ fn sheet(
     query: RwSignal<String>,
     which: RwSignal<Which>,
 ) -> impl IntoView {
+    use words::table::{column, count, empty, filter};
     let total = days.len();
     let rows = StoredValue::new(days.iter().map(sheet_row).collect::<Vec<_>>());
     // The rows shown, in order, as indices into `rows`.
@@ -850,8 +878,8 @@ fn sheet(
             <div class="calsheet-tools">
                 <label class="psearch">
                     <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d=ICON_SEARCH></path></svg>
-                    <input type="search" class="psearch-in" aria-label="جستجو در روزهای دوره"
-                        placeholder="جستجو: ۱۲ آبان، ۰۸:۳۰، تعطیل، کسری، مرخصی…"
+                    <input type="search" class="psearch-in" aria-label=words::table::SEARCH_LABEL
+                        placeholder=words::table::SEARCH
                         prop:value=move || query.get()
                         on:input=move |e| query.set(event_target_value(&e))
                         on:keydown=move |e| if e.key() == "Escape" && !query.get_untracked().is_empty() {
@@ -859,33 +887,33 @@ fn sheet(
                             query.set(String::new());
                         }/>
                     {move || (!query.with(String::is_empty)).then(|| view! {
-                        <button type="button" class="psearch-x" aria-label="پاک کردن جستجو" title="پاک کردن جستجو"
+                        <button type="button" class="psearch-x" aria-label=words::table::CLEAR_SEARCH title=words::table::CLEAR_SEARCH
                             on:click=move |_| query.set(String::new())>
                             <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d=ICON_CLEAR></path></svg>
                         </button>
                     })}
                 </label>
-                <span class="seg wrap" role="group" aria-label="وضعیت روزها">
-                    {seg("همه", Which::All)}{seg("کاری", Which::Work)}{seg("کسری", Which::Deficit)}
-                    {seg("ناقص", Which::Incomplete)}{seg("مرخصی", Which::Leave)}
-                    {seg("تعطیل", Which::Off)}{seg("دورکاری", Which::Telework)}
+                <span class="seg wrap" role="group" aria-label=words::table::filter::LABEL>
+                    {seg(filter::ALL, Which::All)}{seg(filter::WORK, Which::Work)}{seg(filter::DEFICIT, Which::Deficit)}
+                    {seg(filter::INCOMPLETE, Which::Incomplete)}{seg(filter::LEAVE, Which::Leave)}
+                    {seg(filter::OFF, Which::Off)}{seg(filter::TELEWORK, Which::Telework)}
                 </span>
                 <span class="sub calsheet-count" aria-live="polite">{move || {
                     let n = shown.with(Vec::len);
-                    if filtered() { format!("{} روز از {}", num(n as i32), num(total as i32)) }
-                    else { format!("{} روز", num(total as i32)) }
+                    if filtered() { count::Found { shown: num(n as i32), total: num(total as i32) }.to_string() }
+                    else { count::all(num(total as i32)) }
                 }}</span>
             </div>
             <div class="calsheet-box">
                                     <div class="csrow h" aria-hidden="true">
-                    <span class="c-day">"روز"</span>
-                    <span class="c-date">"تاریخ"</span>
-                    <span class="c-st">"وضعیت"</span>
-                    <span class="c-t">"ورود"</span>
-                    <span class="c-t">"خروج"</span>
-                    <span class="c-t c-work">"کارکرد"</span>
-                    <span class="c-res">"نتیجه"</span>
-                    <span class="c-note">"یادداشت"</span>
+                    <span class="c-day">{column::DAY}</span>
+                    <span class="c-date">{column::DATE}</span>
+                    <span class="c-st">{column::STATUS}</span>
+                    <span class="c-t">{column::ENTRY}</span>
+                    <span class="c-t">{column::EXIT}</span>
+                    <span class="c-t c-work">{column::WORKED}</span>
+                    <span class="c-res">{column::RESULT}</span>
+                    <span class="c-note">{column::NOTE}</span>
                 </div>
                 <For each=move || shown.get() key=|i| *i let:i>
                     {{
@@ -936,11 +964,11 @@ fn sheet(
                 {move || shown.with(Vec::is_empty).then(|| view! {
                     <div class="empty-state calsheet-none">
                         <span>{move || if query.with(|q| q.trim().is_empty()) {
-                            "با این فیلترها روزی نیست.".to_string()
+                            empty::FILTERS.to_string()
                         } else {
-                            format!("روزی با «{}» پیدا نشد.", query.get().trim())
+                            empty::search(query.get().trim())
                         }}</span>
-                        <button class="btn sm" type="button" on:click=move |_| clear()>"پاک کردن فیلترها"</button>
+                        <button class="btn sm" type="button" on:click=move |_| clear()>{empty::CLEAR}</button>
                     </div>
                 })}
             </div>
@@ -950,7 +978,8 @@ fn sheet(
 
 #[cfg(test)]
 mod tests {
-    use super::{Shown, shown};
+    use super::{Note, Shown, shown};
+    use domain::Minutes;
 
     #[test]
     fn the_path_says_what_to_show() {
@@ -961,6 +990,25 @@ mod tests {
         assert_eq!(shown("/day/1405/13/40"), Shown::Month(None));
     }
 
+    /// A narrow cell keeps the figure and trades its word for a sign.
+    #[test]
+    fn a_result_splits_around_its_figure() {
+        let part = |n: Note| {
+            n.split()
+                .map(|(sign, before, figure, after)| (sign, format!("{before}|{figure}|{after}")))
+        };
+        assert_eq!(
+            part(Note::Result(Minutes(24))),
+            Some(("−", "|۰:۲۴| کسری".to_string()))
+        );
+        assert_eq!(
+            part(Note::Result(Minutes(-60))),
+            Some(("+", "|۱:۰۰| اضافه‌کار".to_string()))
+        );
+        assert_eq!(part(Note::Result(Minutes::ZERO)), None);
+        assert_eq!(part(Note::Text("۲۲ بهمن".into())), None);
+    }
+
     /// The report of 1405/09/25: a day with an entry the system recorded twice (the second really an
     /// exit) showed only the first in the table. Both entries show now, the exit dashed as missing.
     /// The times are made up.
@@ -968,7 +1016,7 @@ mod tests {
     fn the_table_shows_every_entry_without_an_exit() {
         use super::sheet_row;
         use crate::format::clock;
-        use domain::{Date, Minutes};
+        use domain::Date;
         use dto::{Approval, PunchDto, PunchKind, PunchSource};
         use dto::{DayKind, DayState};
         let d = Date::from_jalali(1405, 7, 12).unwrap();

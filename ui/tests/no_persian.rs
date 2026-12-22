@@ -5,7 +5,13 @@
 
 use std::path::Path;
 
-const MOVED: &[&str] = &["src/status.rs", "src/pages/today.rs", "src/pages/day.rs"];
+const MOVED: &[&str] = &[
+    "src/status.rs",
+    "src/pages/today.rs",
+    "src/pages/day.rs",
+    "src/pages/month.rs",
+    "src/pages/mod.rs",
+];
 
 #[test]
 fn moved_files_keep_no_persian_literals() {

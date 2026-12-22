@@ -3,6 +3,7 @@
 //! negative (`−۳:۴۵`) and overtime as positive. This module is the only place that flips it.
 
 use domain::{Date, DateRange, JalaliDate, Minutes, Weekday};
+use text::common as words;
 
 /// ASCII digits → Persian digits; everything else unchanged.
 pub fn fa(s: &str) -> String {
@@ -63,8 +64,12 @@ pub fn days_hours(m: Minutes, day: Minutes) -> String {
     let (d, rest) = (a / day, Minutes(a % day));
     let text = match (d, rest.0) {
         (0, _) => span(rest),
-        (d, 0) => format!("{} روز", num(d)),
-        (d, _) => format!("{} روز و {}", num(d), span(rest)),
+        (d, 0) => words::duration::days(num(d)),
+        (d, _) => words::duration::DaysAnd {
+            days: num(d),
+            span: span(rest),
+        }
+        .to_string(),
     };
     format!("{sign}{text}")
 }
@@ -103,9 +108,9 @@ pub fn outcome(rules_result: Minutes) -> Outcome {
 /// `۲:۴۰ کسری`, `۱:۰۰ اضافه‌کار`, `بدون کسری`.
 pub fn result_text(rules_result: Minutes) -> String {
     match outcome(rules_result) {
-        Outcome::Deficit => format!("{} کسری", span(rules_result)),
-        Outcome::Overtime => format!("{} اضافه‌کار", span(rules_result)),
-        Outcome::Even => "بدون کسری".into(),
+        Outcome::Deficit => words::result::deficit(span(rules_result)),
+        Outcome::Overtime => words::result::overtime(span(rules_result)),
+        Outcome::Even => words::result::EVEN.into(),
     }
 }
 
@@ -184,9 +189,9 @@ pub fn is_jalali_month(range: DateRange) -> bool {
 /// `ماه` or `دوره`, for "the balance of this …".
 pub fn period_word(range: DateRange) -> &'static str {
     if is_jalali_month(range) {
-        "ماه"
+        words::period::WORD_MONTH
     } else {
-        "دوره"
+        words::period::WORD_PERIOD
     }
 }
 
@@ -196,17 +201,17 @@ pub fn period_title(label: JalaliDate, range: DateRange) -> String {
     if is_jalali_month(range) {
         month_year(label)
     } else {
-        format!("دوره {}", month_year(label))
+        words::period::title(month_year(label))
     }
 }
 
 /// `۲۱ شهریور تا ۲۰ مهر`.
 pub fn range_text(range: DateRange) -> String {
-    format!(
-        "{} تا {}",
-        day_month(range.start.jalali()),
-        day_month(range.end.jalali())
-    )
+    words::date::Range {
+        from: day_month(range.start.jalali()),
+        until: day_month(range.end.jalali()),
+    }
+    .to_string()
 }
 
 /// `یکشنبه ۱۹ مهر ۱۴۰۵`.
@@ -222,12 +227,16 @@ pub fn full_date(j: JalaliDate) -> String {
 /// How far the next birthday is: `امروز`, `فردا`, `۲۵ روز دیگر`, with the age it brings.
 pub fn birthday_text(days: u32, turns: Option<u32>) -> String {
     let when = match days {
-        0 => "امروز".to_string(),
-        1 => "فردا".to_string(),
-        d => format!("{} روز دیگر", num(d)),
+        0 => words::date::TODAY.to_string(),
+        1 => words::date::TOMORROW.to_string(),
+        d => words::date::in_days(num(d)),
     };
     match turns {
-        Some(n) => format!("{when}، {} سالگی", num(n)),
+        Some(n) => words::date::Birthday {
+            when: &when,
+            age: num(n),
+        }
+        .to_string(),
         None => when,
     }
 }
@@ -241,13 +250,13 @@ pub fn jalali_path(j: JalaliDate) -> String {
 pub fn ago(seconds: i64) -> String {
     let s = seconds.max(0);
     if s < 60 {
-        "همین الان".into()
+        words::ago::NOW.into()
     } else if s < 3600 {
-        format!("{} دقیقه پیش", num(s / 60))
+        words::ago::minutes(num(s / 60))
     } else if s < 86_400 {
-        format!("{} ساعت پیش", num(s / 3600))
+        words::ago::hours(num(s / 3600))
     } else {
-        format!("{} روز پیش", num(s / 86_400))
+        words::ago::days(num(s / 86_400))
     }
 }
 

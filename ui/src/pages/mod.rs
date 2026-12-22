@@ -16,6 +16,7 @@ pub mod today;
 use domain::{Date, JalaliDate};
 use leptos::prelude::*;
 use leptos_router::components::A;
+use text::calendar::nav;
 
 use crate::app::{Icon, ctx, current_period};
 use crate::format::month_name;
@@ -43,9 +44,9 @@ pub fn PeriodNav(ym: Memo<Option<(i32, u8)>>, base: &'static str) -> impl IntoVi
                 _ => base.to_string(),
             };
             view! {
-                <A href=format!("{base}/{py}/{pm}") attr:class="tbb" attr:aria-label=format!("ماه قبل، {}", month_name(pm)) attr:title="ماه قبل"><Icon d=ICON_PREV/></A>
-                <A href=today attr:class="tbb">"امروز"</A>
-                <A href=format!("{base}/{ny}/{nm}") attr:class="tbb" attr:aria-label=format!("ماه بعد، {}", month_name(nm)) attr:title="ماه بعد"><Icon d=ICON_NEXT/></A>
+                <A href=format!("{base}/{py}/{pm}") attr:class="tbb" attr:aria-label=nav::previous_label(month_name(pm)) attr:title=nav::PREVIOUS><Icon d=ICON_PREV/></A>
+                <A href=today attr:class="tbb">{nav::TODAY}</A>
+                <A href=format!("{base}/{ny}/{nm}") attr:class="tbb" attr:aria-label=nav::next_label(month_name(nm)) attr:title=nav::NEXT><Icon d=ICON_NEXT/></A>
             }
         })
     }
