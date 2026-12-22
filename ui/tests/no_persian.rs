@@ -10,6 +10,7 @@ const MOVED: &[&str] = &[
     "src/pages/today.rs",
     "src/pages/day.rs",
     "src/pages/month.rs",
+    "src/pages/issues.rs",
     "src/pages/mod.rs",
 ];
 

@@ -581,8 +581,8 @@ fn NavLink(
 }
 
 /// The badges' words for their color (1405/09/25).
-pub const PROBLEMS_CRITICAL: &str = "دست‌کم یکی از این مشکل‌ها حساب را ناقص یا نادرست نگه می‌دارد";
-pub const PROBLEMS_WARN: &str = "فقط هشدارند؛ حساب را عوض نمی‌کنند";
+pub const PROBLEMS_CRITICAL: &str = text::issues::badge::CRITICAL;
+pub const PROBLEMS_WARN: &str = text::issues::badge::WARNING;
 
 /// The period's open problems (a request waiting for approval aside): how many, and whether one
 /// leaves a figure wrong until it is fixed (`IssueKind::critical`). The badges are red for that,

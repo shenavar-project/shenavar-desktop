@@ -6,6 +6,8 @@
 use dto::{IssueDto, IssueKind, IssuesDto, PunchKind, RequestDto};
 use leptos::prelude::*;
 use leptos_router::components::A;
+use text::common;
+use text::issues as words;
 
 use crate::app::{Icon, Toolbar, ctx, current_period, fetch, show_first};
 use crate::format::{clock, day_month, jalali_path, num, period_title, span, weekday_name};
@@ -79,7 +81,10 @@ fn late_leave(
 
 /// `۸:۰۵ و ۱۶:۴۰`.
 fn times(at: &[domain::Minutes]) -> String {
-    at.iter().map(|&m| clock(m)).collect::<Vec<_>>().join(" و ")
+    at.iter()
+        .map(|&m| clock(m))
+        .collect::<Vec<_>>()
+        .join(common::LIST_AND)
 }
 
 /// The filter's three buttons: the Problems screen's toolbar, and the same filter in its panel
@@ -92,10 +97,10 @@ fn filter_tabs(filter: RwSignal<Filter>) -> impl IntoView {
         }
     };
     view! {
-        <span class="tb-tabs" role="group" aria-label="فیلتر">
-            {tab(Filter::All, "همه")}
-            {tab(Filter::Punches, "ترددها")}
-            {tab(Filter::Requests, "درخواست‌ها")}
+        <span class="tb-tabs" role="group" aria-label=words::filter::LABEL>
+            {tab(Filter::All, words::filter::ALL)}
+            {tab(Filter::Punches, words::group::PUNCHES)}
+            {tab(Filter::Requests, words::group::REQUESTS)}
         </span>
     }
 }
@@ -110,7 +115,7 @@ pub fn Issues() -> impl IntoView {
         _ => None,
     });
     view! {
-        <Toolbar title="مشکلات".into() lead=Box::new(move || filter_tabs(filter).into_any())/>
+        <Toolbar title=words::TITLE.into() lead=Box::new(move || filter_tabs(filter).into_any())/>
         <div class="body problems">{show_first(issues, move |x, _| view(x, filter, period))}</div>
     }
 }
@@ -127,13 +132,13 @@ pub fn IssuesPanel(on_close: Callback<()>) -> impl IntoView {
         _ => None,
     });
     view! {
-        <section class="day-panel enter" aria-label="مشکلات">
+        <section class="day-panel enter" aria-label=words::TITLE>
             <div class="tb">
-                <span class="tbt">"مشکلات"</span>
+                <span class="tbt">{words::TITLE}</span>
                 <div class="tbg glass">
                     {filter_tabs(filter)}
                     <span class="tb-div" aria-hidden="true"></span>
-                    <button class="tbb" type="button" aria-label="بستن" title="بستن"
+                    <button class="tbb" type="button" aria-label=text::day::CLOSE title=text::day::CLOSE
                         on:click=move |_| on_close.run(())><Icon d=ICON_X/></button>
                 </div>
             </div>
@@ -153,113 +158,125 @@ struct Look {
 
 fn look(i: &IssueDto, policy: Option<dto::PolicyBounds>) -> Look {
     let d = day_month(i.jalali);
-    let t = |m: Option<domain::Minutes>| m.map(clock).unwrap_or_else(|| "؟".into());
+    let t = |m: Option<domain::Minutes>| m.map_or_else(|| common::UNKNOWN_TIME.into(), clock);
+    let kind = |k: &str| format!("{k} · {d}");
     match i.kind {
         // Which side is missing (asked 1405/09/25: «ورود ثبت نشده» or «خروج ثبت نشده», never «ورود
         // یا خروج»), and until it is fixed the balance counts only the day's whole pairs.
-        IssueKind::UnpairedPunch => match sides(i) {
-            (ins, outs) if outs.is_empty() && ins.len() > 1 => Look {
-                kind: format!("خروج ثبت نشده · {d}"),
-                title: format!("ورود {} هست، خروج نیست", times(&ins)),
-                desc: format!(
-                    "سامانه {} را ورود ثبت کرده، نه خروج. اگر خروج بوده، اصلاحش را در سایت سامانه بخواه؛ خروجی که از شناور بفرستی این روز را کامل نمی‌کند. تا درست شود، فقط جفت‌های کامل این روز در تراز است.",
-                    clock(*ins.last().expect("more than one"))
-                ),
-                icon: ICON_EXIT,
-                tint: "accent",
-            },
-            // Two exits and no entry: one was likely an entry recorded the other way (1405/09/25).
-            (ins, outs) if ins.is_empty() && outs.len() > 1 => Look {
-                kind: format!("ورود ثبت نشده · {d}"),
-                title: format!("خروج {} هست، ورود نیست", times(&outs)),
-                desc: format!(
-                    "سامانه {} را خروج ثبت کرده، نه ورود. اگر ورود بوده، اصلاحش را در سایت سامانه بخواه؛ ورودی که از شناور بفرستی این روز را کامل نمی‌کند. تا درست شود، فقط جفت‌های کامل این روز در تراز است.",
-                    clock(*outs.first().expect("more than one"))
-                ),
-                icon: ICON_ENTRY,
-                tint: "indigo",
-            },
-            (ins, outs) if outs.is_empty() && !ins.is_empty() => Look {
-                kind: format!("خروج ثبت نشده · {d}"),
-                title: format!("خروج {d} ثبت نشده"),
-                desc: format!("ورود {} هست، خروجش نه. تا ثبت شود، فقط جفت‌های کامل این روز در تراز است.", times(&ins)),
-                icon: ICON_EXIT,
-                tint: "accent",
-            },
-            (ins, outs) if ins.is_empty() && !outs.is_empty() => Look {
-                kind: format!("ورود ثبت نشده · {d}"),
-                title: format!("ورود {d} ثبت نشده"),
-                desc: format!("خروج {} هست، ورودش نه. تا ثبت شود، فقط جفت‌های کامل این روز در تراز است.", times(&outs)),
-                icon: ICON_ENTRY,
-                tint: "indigo",
-            },
-            (ins, outs) => Look {
-                kind: format!("ورود و خروج ثبت نشده · {d}"),
-                title: if ins.is_empty() {
-                    format!("یک تردد {d} جفت ندارد")
-                } else {
-                    format!("خروج {} ورود ندارد و ورود {} خروج", times(&outs), times(&ins))
+        IssueKind::UnpairedPunch => {
+            use words::unpaired::{self, Both, BothText};
+            match sides(i) {
+                (ins, outs) if outs.is_empty() && ins.len() > 1 => Look {
+                    kind: kind(common::missing::EXIT),
+                    title: unpaired::entries(times(&ins)),
+                    desc: unpaired::entries_text(clock(*ins.last().expect("more than one"))),
+                    icon: ICON_EXIT,
+                    tint: "accent",
                 },
-                desc: format!(
-                    "از {} تا {} ترددها جفت نمی‌شوند. در جزئیات روز ببین کدام کم است؛ تا درست شود، فقط جفت‌های کامل در تراز است.",
-                    t(i.first_in),
-                    t(i.last_out)
-                ),
-                icon: ICON_EXIT,
-                tint: "accent",
-            },
-        },
+                // Two exits and no entry: one was likely an entry recorded the other way (1405/09/25).
+                (ins, outs) if ins.is_empty() && outs.len() > 1 => Look {
+                    kind: kind(common::missing::ENTRY),
+                    title: unpaired::exits(times(&outs)),
+                    desc: unpaired::exits_text(clock(*outs.first().expect("more than one"))),
+                    icon: ICON_ENTRY,
+                    tint: "indigo",
+                },
+                (ins, outs) if outs.is_empty() && !ins.is_empty() => Look {
+                    kind: kind(common::missing::EXIT),
+                    title: unpaired::no_exit(&d),
+                    desc: unpaired::no_exit_text(times(&ins)),
+                    icon: ICON_EXIT,
+                    tint: "accent",
+                },
+                (ins, outs) if ins.is_empty() && !outs.is_empty() => Look {
+                    kind: kind(common::missing::ENTRY),
+                    title: unpaired::no_entry(&d),
+                    desc: unpaired::no_entry_text(times(&outs)),
+                    icon: ICON_ENTRY,
+                    tint: "indigo",
+                },
+                (ins, outs) => Look {
+                    kind: kind(common::missing::ENTRY_AND_EXIT),
+                    title: if ins.is_empty() {
+                        unpaired::one(&d)
+                    } else {
+                        Both {
+                            exits: times(&outs),
+                            entries: times(&ins),
+                        }
+                        .to_string()
+                    },
+                    desc: BothText {
+                        first: t(i.first_in),
+                        last: t(i.last_out),
+                    }
+                    .to_string(),
+                    icon: ICON_EXIT,
+                    tint: "accent",
+                },
+            }
+        }
         // Asked 1405/09/25: "if we come to the office after 10:00, we should take a day off no
         // matter what"; a leave reaching the entry clears it. While `late_entry_absent`, a past
         // such day counts the whole day until then.
         IssueKind::LateEntry => {
-            let core = policy.map_or_else(|| "۱۰:۰۰".into(), |p| clock(p.core_start));
-            let mut desc = "این روز مرخصی می‌خواهد.".to_string();
+            use words::late;
+            let core = policy.map_or(domain::Minutes::hm(10, 0), |p| p.core_start);
+            let mut desc = vec![late::TEXT.to_string()];
             if let (None, Some(p), Some(entry)) = (late_leave(i, policy), policy, i.first_in)
                 && p.hourly_leave_max > domain::Minutes::ZERO
                 && entry > p.float_start
             {
-                desc.push_str(&format!(
-                    " مرخصی ساعتی از {} تا ورود از سقفش ({}) بلندتر است؛ مرخصی روزانه بگیر.",
-                    clock(p.float_start),
-                    span(p.hourly_leave_max)
-                ));
+                desc.push(
+                    late::OverCap {
+                        from: clock(p.float_start),
+                        max: span(p.hourly_leave_max),
+                    }
+                    .to_string(),
+                );
             }
             if policy.is_some_and(|p| p.late_entry_absent) {
-                desc.push_str(" تا بگیری، در تراز کل روز کسری است.");
+                desc.push(late::COUNTED.into());
             }
             Look {
-                kind: format!("ورود بعد از {core} · {d}"),
-                title: format!("ورود {d} {} بود", t(i.first_in)),
-                desc,
+                kind: kind(&late::kind(clock(core))),
+                title: late::Title {
+                    date: &d,
+                    time: t(i.first_in),
+                }
+                .to_string(),
+                desc: desc.join(" "),
                 icon: crate::app::ICON_TIMER,
                 tint: "core-deficit",
             }
         }
         // Asked 1405/09/25: a break longer than the free gap needs a leave; only a warning.
         IssueKind::LongGap => {
-            let free = policy.map_or_else(|| "۵ دقیقه".into(), |p| format!("{} دقیقه", num(p.gap_free.0)));
-            let spans = i
+            use words::gap;
+            let spans: Vec<String> = i
                 .gaps
                 .iter()
-                .map(|g| format!("{} تا {}", clock(g.start), clock(g.end)))
-                .collect::<Vec<_>>()
-                .join(" و ");
-            let mut desc = format!(
-                "بیرون رفتن بیش از {free} در ساعت شناور مرخصی ساعتی می‌خواهد. حساب روز عوض نمی‌شود؛ این مدت در هر حال از کارکرد کم می‌شود."
-            );
+                .map(|g| {
+                    gap::Span {
+                        start: clock(g.start),
+                        end: clock(g.end),
+                    }
+                    .to_string()
+                })
+                .collect();
+            let mut desc = gap::text(num(policy.map_or(5, |p| p.gap_free.0)));
             if let (Some(p), Some(g)) = (policy, i.gaps.first())
                 && p.hourly_leave_max > domain::Minutes::ZERO
                 && g.end - g.start > p.hourly_leave_max
             {
-                desc.push_str(&format!(" این وقفه از سقف مرخصی ساعتی ({}) بلندتر است.", span(p.hourly_leave_max)));
+                desc = [desc, gap::over_cap(span(p.hourly_leave_max))].join(" ");
             }
             Look {
-                kind: format!("وقفه‌ی بلند · {d}"),
+                kind: kind(gap::KIND),
                 title: if spans.is_empty() {
-                    format!("وقفه‌ی {d} مرخصی ندارد")
+                    gap::title_unknown(&d)
                 } else {
-                    format!("از {spans} بیرون بودی")
+                    gap::title(spans.join(common::LIST_AND))
                 },
                 desc,
                 icon: crate::app::ICON_WAIT,
@@ -267,65 +284,80 @@ fn look(i: &IssueDto, policy: Option<dto::PolicyBounds>) -> Look {
             }
         }
         IssueKind::NoPunches => Look {
-            kind: format!("بدون تردد · {d}"),
-            title: format!("{d} هیچ ترددی ندارد"),
-            desc: "نه ترددی دارد نه مرخصی، پس مثل سامانه کل روز کسری است. سر کار بودی تردد دستی بفرست؛ نبودی، مرخصی روزانه.".into(),
+            kind: kind(common::reason::NO_PUNCHES),
+            title: words::no_punches::title(&d),
+            desc: words::no_punches::TEXT.into(),
             icon: ICON_NONE,
             tint: "missing",
         },
         IssueKind::RemoteNotEntered => Look {
-            kind: format!("دورکاری · {d}"),
-            title: "دورکاری در سامانه ثبت نشده".into(),
-            desc: format!("یادداشت کردی {} تا {}. تا در سامانه ثبت نشود، فقط شناور حسابش می‌کند.", t(i.first_in), t(i.last_out)),
+            kind: kind(common::day_kind::TELEWORK),
+            title: common::issue::REMOTE_NOT_ENTERED.into(),
+            desc: words::remote::Text {
+                entry: t(i.first_in),
+                exit: t(i.last_out),
+            }
+            .to_string(),
             icon: ICON_HOME,
             tint: "telework",
         },
         IssueKind::WorkOnDayOff => Look {
-            kind: format!("کار در روز تعطیل · {d}"),
-            title: format!("{d} تعطیل است و تردد دارد"),
-            desc: "سامانه این را اضافه‌کار حساب می‌کند؛ شناور هنوز آن را در تراز نمی‌آورد.".into(),
+            kind: kind(words::day_off::KIND),
+            title: words::day_off::title(&d),
+            desc: words::day_off::TEXT.into(),
             icon: ICON_OFF,
             tint: "holiday",
         },
-        IssueKind::InvalidLeave => Look {
-            kind: format!("مرخصی نامعتبر · {d}"),
-            title: match (i.leave_start, i.leave_end) {
-                (Some(a), Some(b)) => format!("مرخصی ساعتی {} تا {} حساب نمی‌شود", clock(a), clock(b)),
-                _ => "مرخصی ساعتی حساب نمی‌شود".into(),
-            },
-            desc: format!(
-                "مرخصی صبح از {} تا ورود ({}) حساب می‌شود و مرخصی عصر از خروج تا {}. تا درست نشود، این روز بدون این مرخصی در تراز است.",
-                policy.map_or_else(|| "شروع ساعت شناور".into(), |p| clock(p.float_start)),
-                t(i.first_in),
-                policy.map_or_else(|| "پایان ساعت شناور".into(), |p| clock(p.float_end)),
-            ),
-            icon: ICON_LEAVE,
-            tint: "deficit",
-        },
+        IssueKind::InvalidLeave => {
+            use words::invalid_leave::{self, Text, Title};
+            Look {
+                kind: kind(invalid_leave::KIND),
+                title: match (i.leave_start, i.leave_end) {
+                    (Some(a), Some(b)) => Title {
+                        start: clock(a),
+                        end: clock(b),
+                    }
+                    .to_string(),
+                    _ => invalid_leave::TITLE_UNKNOWN.into(),
+                },
+                desc: Text {
+                    float_start: policy.map_or_else(
+                        || invalid_leave::FLOAT_START.into(),
+                        |p| clock(p.float_start),
+                    ),
+                    entry: t(i.first_in),
+                    float_end: policy
+                        .map_or_else(|| invalid_leave::FLOAT_END.into(), |p| clock(p.float_end)),
+                }
+                .to_string(),
+                icon: ICON_LEAVE,
+                tint: "deficit",
+            }
+        }
         IssueKind::RejectedRequest => Look {
-            kind: format!("درخواست ردشده · {d}"),
-            title: format!("درخواستی برای {d} رد شد"),
-            desc: "در تراز نیامده. اگر هنوز لازم است، دوباره بفرست.".into(),
+            kind: kind(common::issue::REJECTED_REQUEST),
+            title: words::rejected::title(&d),
+            desc: words::rejected::TEXT.into(),
             icon: ICON_X,
             tint: "rejected",
         },
         IssueKind::DuplicateLeave => Look {
-            kind: format!("مرخصی تکراری · {d}"),
-            title: format!("مرخصی {d} دو بار در سامانه ثبت شده"),
-            desc: "وقفه‌ی سامانه گاهی یک مرخصی را دو بار ثبت می‌کند. شناور یک بار حسابش کرده؛ در «درخواست‌های من» یکی را حذف کن تا سامانه هم یکی ببیند.".into(),
+            kind: kind(words::duplicate::KIND),
+            title: words::duplicate::title(&d),
+            desc: words::duplicate::TEXT.into(),
             icon: ICON_LEAVE,
             tint: "pending",
         },
         IssueKind::PendingRequest => Look {
-            kind: format!("در انتظار تأیید · {d}"),
-            title: format!("درخواست {d} هنوز تأیید نشده"),
-            desc: "شناور از همین حالا حسابش کرده؛ فقط تأیید سرپرست مانده.".into(),
+            kind: kind(common::approval::PENDING),
+            title: words::pending::title(&d),
+            desc: words::pending::TEXT.into(),
             icon: ICON_WAIT,
             tint: "pending",
         },
         IssueKind::Unknown => Look {
             kind: d,
-            title: "مورد نامشخص".into(),
+            title: common::issue::UNKNOWN.into(),
             desc: String::new(),
             icon: ICON_LEAVE,
             tint: "none",
@@ -336,6 +368,7 @@ fn look(i: &IssueDto, policy: Option<dto::PolicyBounds>) -> Look {
 /// The issue's one action: a request prefilled for its day, the remote day's times straight to
 /// the confirm dialog, or the day itself.
 fn action(i: &IssueDto, policy: Option<dto::PolicyBounds>) -> impl IntoView + use<> {
+    use words::action as act;
     let date = jalali_path(i.jalali);
     let link = |href: String, label: &'static str, pri: bool| {
         view! { <A href=href attr:class=if pri { "btn pri" } else { "btn" }>{label}</A> }.into_any()
@@ -344,7 +377,7 @@ fn action(i: &IssueDto, policy: Option<dto::PolicyBounds>) -> impl IntoView + us
         // Two entries and no exit: filing an exit wouldn't pair them (the system's entry stays), so
         // the day itself, where its punches are listed.
         IssueKind::UnpairedPunch if matches!(sides(i), (ins, outs) if ins.len() > 1 || (ins.is_empty() && outs.len() > 1)) => {
-            link(day_href(i.jalali), "نمایش روز", false)
+            link(day_href(i.jalali), act::SHOW_DAY, false)
         }
         IssueKind::UnpairedPunch => {
             let dir = match sides(i) {
@@ -352,9 +385,9 @@ fn action(i: &IssueDto, policy: Option<dto::PolicyBounds>) -> impl IntoView + us
                 _ => "out",
             };
             let label = if dir == "in" {
-                "ثبت ورود دستی…"
+                act::ADD_ENTRY
             } else {
-                "ثبت خروج دستی…"
+                act::ADD_EXIT
             };
             link(
                 format!("/requests?kind=punch&date={date}&dir={dir}"),
@@ -364,15 +397,15 @@ fn action(i: &IssueDto, policy: Option<dto::PolicyBounds>) -> impl IntoView + us
         }
         IssueKind::NoPunches => link(
             format!("/requests?kind=daily&date={date}"),
-            "درخواست برای این روز…",
+            act::ASK_FOR_DAY,
             false,
         ),
         IssueKind::RejectedRequest => {
-            link(format!("/requests?date={date}"), "ارسال دوباره…", false)
+            link(format!("/requests?date={date}"), act::SEND_AGAIN, false)
         }
         IssueKind::InvalidLeave => link(
             format!("/requests?kind=hourly&date={date}"),
-            "اصلاح درخواست…",
+            act::FIX_LEAVE,
             false,
         ),
         // The morning leave up to the entry when it fits the cap, else a whole-day leave; the
@@ -386,13 +419,13 @@ fn action(i: &IssueDto, policy: Option<dto::PolicyBounds>) -> impl IntoView + us
                         hm(a),
                         hm(b)
                     ),
-                    "درخواست مرخصی…",
+                    act::ASK_LEAVE,
                     true,
                 )
             }
             None => link(
                 format!("/requests?kind=daily&date={date}"),
-                "درخواست مرخصی…",
+                act::ASK_LEAVE,
                 true,
             ),
         },
@@ -406,11 +439,11 @@ fn action(i: &IssueDto, policy: Option<dto::PolicyBounds>) -> impl IntoView + us
                         hm(g.start),
                         hm(g.end)
                     ),
-                    "درخواست مرخصی…",
+                    act::ASK_LEAVE,
                     true,
                 )
             }
-            None => link(day_href(i.jalali), "نمایش روز", false),
+            None => link(day_href(i.jalali), act::SHOW_DAY, false),
         },
         IssueKind::RemoteNotEntered => match (i.first_in, i.last_out) {
             (Some(a), Some(b)) => {
@@ -419,25 +452,25 @@ fn action(i: &IssueDto, policy: Option<dto::PolicyBounds>) -> impl IntoView + us
                     date: day,
                     at,
                     kind,
-                    note: "دورکاری".into(),
+                    note: common::request::TELEWORK_NOTE.into(),
                 };
                 let reqs = vec![punch(a, PunchKind::In), punch(b, PunchKind::Out)];
                 view! {
                     <button class="btn pri" type="button"
                         on:click=move |_| {
-                            send::confirm("ثبت دورکاری در سامانه", reqs.clone());
+                            send::confirm(text::day::noted::SEND_TITLE, reqs.clone());
                         }>
-                        "ثبت در سامانه…"
+                        {act::SEND}
                     </button>
                 }
                 .into_any()
             }
-            _ => link(day_href(i.jalali), "ثبت در سامانه…", true),
+            _ => link(day_href(i.jalali), act::SEND, true),
         },
         IssueKind::PendingRequest
         | IssueKind::WorkOnDayOff
         | IssueKind::DuplicateLeave
-        | IssueKind::Unknown => link(day_href(i.jalali), "نمایش روز", false),
+        | IssueKind::Unknown => link(day_href(i.jalali), act::SHOW_DAY, false),
     }
 }
 
@@ -450,7 +483,7 @@ fn item(i: IssueDto, n: usize, policy: Option<dto::PolicyBounds>) -> impl IntoVi
     view! {
         <div class="pitem" style=format!("--i: {}", n.min(14))>
             <span class=format!("ptile {}", l.tint) aria-hidden="true"><Icon d=l.icon/></span>
-            <A href=day_href(i.jalali) scroll=false attr:class="pmain" attr:title="جزئیات روز">
+            <A href=day_href(i.jalali) scroll=false attr:class="pmain" attr:title=text::day::TITLE>
                 <span class="pkind">{format!("{weekday} · {}", l.kind)}</span>
                 <span class="pt">{l.title}</span>
                 <span class="pd">{l.desc}</span>
@@ -478,9 +511,9 @@ fn view(
             .filter(|i| i.kind != IssueKind::PendingRequest)
             .count();
     let title = if open == 0 {
-        "مشکلی نیست".to_string()
+        words::header::NONE.to_string()
     } else {
-        format!("{} مورد نیاز به اقدام دارد", num(open))
+        words::header::open(num(open))
     };
     // Days the balance leaves out until they are fixed.
     let mut out: Vec<domain::JalaliDate> = punches
@@ -492,17 +525,21 @@ fn view(
     out.sort_by_key(|j| (j.month, j.day));
     out.dedup();
     let sub = if open == 0 {
-        "همه روزهای این دوره حساب شده‌اند.".to_string()
+        words::header::NONE_SUB.to_string()
     } else if out.is_empty() {
-        "تا این‌ها حل نشوند، تراز دوره کامل نیست.".to_string()
+        words::header::OPEN_SUB.to_string()
     } else {
         let days: Vec<String> = out.iter().map(|j| day_month(*j)).collect();
         let list = match days.as_slice() {
             [one] => one.clone(),
-            [rest @ .., last] => format!("{} و {last}", rest.join("، ")),
+            [rest @ .., last] => words::header::DaysAnd {
+                days: rest.join(common::LIST_COMMA),
+                last,
+            }
+            .to_string(),
             [] => String::new(),
         };
-        format!("تا این‌ها حل نشوند، تراز دوره کامل نیست؛ {list} هنوز حساب نشده.")
+        words::header::open_days_sub(list)
     };
     let fillable = punches.iter().any(|i| {
         matches!(
@@ -534,19 +571,19 @@ fn view(
         {(open == 0 && !has_requests).then(|| view! {
             <div class="pdone">
                 <crate::art::AllClear/>
-                <span class="v">"همه‌چیز مرتب است"</span>
-                <span class="sub">"این دوره تردد ناقص، مرخصی نامعتبر یا درخواست ردشده ندارد."</span>
+                <span class="v">{words::empty::TITLE}</span>
+                <span class="sub">{words::empty::TEXT}</span>
             </div>
         })}
         {has_punches.then(|| view! {
             <section class="pgroup" class:hidden=move || filter.get() == Filter::Requests>
-                <div class="cap">"ترددها"</div>
+                <div class="cap">{words::group::PUNCHES}</div>
                 <div class="grp">{punch_items}</div>
             </section>
         })}
         {has_requests.then(|| view! {
             <section class="pgroup" class:hidden=move || filter.get() == Filter::Punches>
-                <div class="cap">"درخواست‌ها"</div>
+                <div class="cap">{words::group::REQUESTS}</div>
                 <div class="grp">{request_items}</div>
             </section>
         })}
