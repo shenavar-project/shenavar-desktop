@@ -24,7 +24,8 @@ Dependencies are in `Cargo.toml`. Conventions: `thiserror` in libraries, `anyhow
 
 The rules, the adapters, the mock, the cache and `AppCore` live in `shenavar-project/shenavar-core`, checked out here
 as `core/` (a git submodule; split off 1405/09/22, asked: "can we separate the core and use with git submodule?").
-**`core/CLAUDE.md` is the source of truth for every attendance rule, every product decision and the hard rules**;
+**`core/CLAUDE.md` is the source of truth for every attendance rule, the product rules in effect and the hard rules**;
+`core/docs/decisions.md` is the dated log behind them (read a feature's entries before changing it, add new ones there);
 read it before changing what a screen says or counts. This file adds only what is particular to the desktop.
 
 - Clone with `git clone --recurse-submodules`, or `git submodule update --init` after a plain clone.
@@ -82,7 +83,7 @@ core, then record it here), never in the code. Moving screen by screen since 140
 ## Build order
 
 Steps 1–7 (rules, store, mock + adapter, shell and screens, Excel export, real-server alignment) are done; status
-lives in `TODO.md`. Excel import is built too (see the 1405/08/13 decision), and the updater (1405/09/18, `docs/updates.md`).
+lives in `TODO.md`. Excel import is built too (see the 1405/08/13 entry in `core/docs/decisions.md`), and the updater (1405/09/18, `docs/updates.md`).
 Still to build: encrypted backup. Windows
 signing is wired in CI with a self-signed certificate in the repo secrets (`CN=Shenavar, O=Shenavar Project`, made
 1405/09/22 to replace one that named a company, asked: "use anything else"; `docs/signing.md`); macOS

@@ -26,12 +26,10 @@ Build order lives in [CLAUDE.md](CLAUDE.md), the rules in [core/CLAUDE.md](core/
       the files ship inside the build or can be replaced beside `config.toml`. Keep out: the provider's and the mock's
       Persian, which mirror the system's own pages (never reword those). The disclaimer moves verbatim (the user's own
       text, `DISCLAIMER_REVISION` bumps only when its wording changes). Persian digits stay at the UI edge (`format.rs`)
-- [ ] **The simulator ignores the double penalty** (`fixed_shortage_double`, on by default; maybe `core_double` too):
-      with it on in Settings → قوانین, Help's «امتحان کن» doesn't charge a day past the fixed hours double (e.g. in
-      10:03, out 17:00 should be 4:06 short, not 2:06). Find where it drops: `build::simulate_day` (core; its policy is
-      `i.policy` with every weekday a work day) and the Playground's formula rows (`pages::simulator`, the `b.doubled`
-      row). Add a test in `app-core/tests/build.rs` for both switches. `build::simulate` (the welcome slide's slider)
-      goes through the same path
+- [x] **The simulator ignores the double penalty**: not found (1405/10/01). In 10:03, out 17:00 gives 4:06 with
+      `fixed_shortage_double` on, 2:06 with only `core_double`, 2:03 with neither, and the switches reach it from Settings
+      and after a restart; now tested (`app-core/tests/build.rs`, `tests/service.rs`). The headline says «کل روز کسری» for
+      such a day while `late_entry_absent` is on, so the 4:06 is in the formula rows. If it shows again, report the rules set
 
 ## Requested (1405/07/25)
 
@@ -246,4 +244,4 @@ Build order lives in [CLAUDE.md](CLAUDE.md), the rules in [core/CLAUDE.md](core/
 - [ ] Trust the certificate on the office PCs, and check the v0.2.0 Windows build's signatures on Windows
 - [x] Windows portable zip (data beside the exe)
 - [x] Fake the real attendance times in `core/fixtures/` before the repo is shared (1405/09/22: each day's moved
-      alike in both systems' answers, their figures recomputed; `core/CLAUDE.md`)
+      alike in both systems' answers, their figures recomputed; `core/docs/decisions.md`)
