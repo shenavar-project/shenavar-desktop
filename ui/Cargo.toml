@@ -19,3 +19,6 @@ wasm-bindgen-futures = "0.4"
 js-sys = "0.3"
 web-sys = { version = "0.3", features = ["Window", "Document", "Element", "Storage", "HtmlElement", "Location", "Node", "MediaQueryList", "History", "Blob", "File", "FileList", "HtmlInputElement", "Event", "EventTarget", "MouseEvent", "PointerEvent", "KeyboardEvent", "DomRect", "DomTokenList", "NodeList", "HtmlDocument", "HtmlTextAreaElement", "Selection", "EventInit", "Navigator", "CssStyleDeclaration"] }
 console_error_panic_hook = "0.1"
+
+[dev-dependencies]
+text-gen = { path = "../core/crates/text-gen" }

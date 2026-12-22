@@ -6,6 +6,7 @@
 use dto::{UpdateDto, UpdatePhase};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
+use text::update as words;
 
 use crate::api;
 use crate::app::{Icon, ctx};
@@ -111,7 +112,7 @@ fn said(e: &dto::ErrorDto) -> String {
 /// "۱۲٫۴ مگابایت": bytes as megabytes, one decimal, in Persian digits.
 fn mb(bytes: u64) -> String {
     let tenths = bytes * 10 / (1024 * 1024);
-    fa(&format!("{}.{}", tenths / 10, tenths % 10)).replace('.', "٫")
+    fa(&format!("{}.{}", tenths / 10, tenths % 10)).replace('.', words::DECIMAL_MARK)
 }
 
 /// The download's share done, 0–100, when the size is known.
@@ -123,10 +124,14 @@ fn percent(u: &UpdateDto) -> Option<u64> {
 
 fn progress_text(u: &UpdateDto) -> String {
     match u.phase {
-        UpdatePhase::Installing => "در حال نصب…".into(),
+        UpdatePhase::Installing => words::progress::INSTALLING.into(),
         _ => match u.total {
-            Some(t) if t > 0 => format!("{} از {} مگابایت", mb(u.downloaded), mb(t)),
-            _ => format!("{} مگابایت دریافت شد", mb(u.downloaded)),
+            Some(t) if t > 0 => words::progress::DownloadedOf {
+                done: mb(u.downloaded),
+                total: mb(t),
+            }
+            .to_string(),
+            _ => words::progress::received(mb(u.downloaded)),
         },
     }
 }
@@ -154,15 +159,15 @@ pub fn UpdatePill() -> impl IntoView {
         }
         let version = found.version.clone();
         let line = if busy {
-            format!("در حال دریافت نسخه {}", fa(&found.version))
+            words::progress::receiving(fa(&found.version))
         } else {
-            format!("نسخه {} آمده", fa(&found.version))
+            text::today::alerts::update(fa(&found.version))
         };
         let width = percent(&info).unwrap_or(8);
         Some(view! {
             <div class="send-pill upd-pill" class:busy=busy role="status" aria-live="polite">
                 <button class="send-pill-main" type="button" on:click=move |_| u.open.set(true)
-                    title="دیدن تازه‌های نسخه و نصب آن">
+                    title=words::pill::TIP>
                     <span class="upd-badge" aria-hidden="true"><Icon d=ICON_DOWN/></span>
                     <span class="send-pill-t">
                         <span>{line}</span>
@@ -171,12 +176,12 @@ pub fn UpdatePill() -> impl IntoView {
                                 <span class="pill-bar"><span style=format!("width: {width}%")></span></span>
                             }.into_any()
                         } else {
-                            view! { <span class="upd-sub">"تازه‌ها را ببین و نصبش کن"</span> }.into_any()
+                            view! { <span class="upd-sub">{words::pill::TIP_SHORT}</span> }.into_any()
                         }}
                     </span>
                 </button>
                 {(!busy).then(|| view! {
-                    <button class="icon-btn upd-x" type="button" title="بعداً" aria-label="بعداً"
+                    <button class="icon-btn upd-x" type="button" title=text::today::alerts::LATER aria-label=text::today::alerts::LATER
                         on:click=move |_| u.later.set(Some(version.clone()))>
                         <Icon d=ICON_X/>
                     </button>
@@ -228,15 +233,9 @@ pub fn UpdateSheet() -> impl IntoView {
         let busy = matches!(phase, UpdatePhase::Downloading | UpdatePhase::Installing);
         let error = u.error.get().or_else(|| info.error.clone());
         let lead = if info.can_install {
-            format!(
-                "نسخه {} را داری. شناور نسخه تازه را دریافت می‌کند، امضایش را بررسی می‌کند، نصبش می‌کند و دوباره باز می‌شود.",
-                fa(&info.current)
-            )
+            words::sheet::lead(fa(&info.current))
         } else {
-            format!(
-                "نسخه {} را داری و این یکی خودش به‌روز نمی‌شود (مثل نسخه قابل‌حمل ویندوز): نسخه تازه را از همان‌جایی بگیر که این را گرفتی.",
-                fa(&info.current)
-            )
+            words::sheet::lead_manual(fa(&info.current))
         };
         let width = percent(&info);
         Some(view! {
@@ -245,7 +244,7 @@ pub fn UpdateSheet() -> impl IntoView {
                     aria-describedby="upd-lead" tabindex="-1" node_ref=card on:keydown=trap
                     on:click=|e| e.stop_propagation()>
                     <div class="upd-art" aria-hidden="true"><Icon d=ICON_DOWN/></div>
-                    <h2 id="upd-title" class="upd-title">{format!("نسخه {} آمده", fa(&found.version))}</h2>
+                    <h2 id="upd-title" class="upd-title">{text::today::alerts::update(fa(&found.version))}</h2>
                     <p id="upd-lead" class="sub upd-lead">{lead}</p>
                     <div class="upd-notes">
                         {notes.map(|r| view! {
@@ -270,7 +269,7 @@ pub fn UpdateSheet() -> impl IntoView {
                         </div>
                     })}
                     {(info.asks_password && info.can_install && !busy).then(|| view! {
-                        <p class="sub upd-hint">"برای نصب، سیستم رمز ورود رایانه را می‌پرسد."</p>
+                        <p class="sub upd-hint">{words::sheet::PASSWORD}</p>
                     })}
                     {error.map(|e| view! { <p class="upd-error" role="alert">{e}</p> })}
                     <div class="upd-acts">
@@ -286,18 +285,18 @@ pub fn UpdateSheet() -> impl IntoView {
                                         close();
                                     }
                                 }>
-                                    {if busy { "ادامه در پس‌زمینه" } else { "بعداً" }}
+                                    {if busy { text::send::button::BACKGROUND } else { text::today::alerts::LATER }}
                                 </button>
                                 <button class="btn pri" type="button" disabled=busy on:click=move |_| u.install()>
                                     {match phase {
-                                        UpdatePhase::Downloading => "در حال دریافت…",
-                                        UpdatePhase::Installing => "در حال نصب…",
-                                        _ => "به‌روزرسانی و شروع دوباره",
+                                        UpdatePhase::Downloading => words::progress::RECEIVING_SHORT,
+                                        UpdatePhase::Installing => words::progress::INSTALLING,
+                                        _ => words::sheet::RESTART,
                                     }}
                                 </button>
                             }.into_any()
                         } else {
-                            view! { <button class="btn pri" type="button" on:click=move |_| close()>"باشه"</button> }.into_any()
+                            view! { <button class="btn pri" type="button" on:click=move |_| close()>{text::changes::DONE}</button> }.into_any()
                         }}
                     </div>
                 </div>
@@ -315,16 +314,16 @@ pub fn UpdateRows() -> impl IntoView {
     let u = c.updates;
     move || {
         let Some(info) = u.info.get() else {
-            return view! { <div class="row"><span class="sub">"در حال خواندن…"</span></div> }
+            return view! { <div class="row"><span class="sub">{words::settings::LOADING}</span></div> }
                 .into_any();
         };
-        let current = format!("نسخه {}", fa(&info.current));
+        let current = text::settings::sync::version_n(fa(&info.current));
         if !info.enabled {
             return view! {
                 <div class="row">
                     <span class="lbl">
                         <span>{current}</span>
-                        <span class="hint">"این یک ساخته‌ی محلی است و خودش به‌روزرسانی را بررسی نمی‌کند."</span>
+                        <span class="hint">{words::settings::LOCAL_BUILD}</span>
                     </span>
                 </div>
             }
@@ -337,42 +336,34 @@ pub fn UpdateRows() -> impl IntoView {
         );
         // The row's title is the state (the version itself is in the row above, in Settings and About).
         let (title, class) = match &found {
-            Some(f) => (format!("نسخه {} آمده", fa(&f.version)), "upd-state new"),
-            None if info.up_to_date => ("به‌روز است".to_string(), "upd-state ok"),
-            None => (format!("{current} را داری"), ""),
+            Some(f) => (text::today::alerts::update(fa(&f.version)), "upd-state new"),
+            None if info.up_to_date => (words::settings::UP_TO_DATE.to_string(), "upd-state ok"),
+            None => (words::settings::have(current), ""),
         };
         let hint = match &found {
-            Some(_) if info.can_install && info.asks_password => {
-                "دانلودش می‌کند، امضایش را بررسی می‌کند و نصبش می‌کند (رمز ورود رایانه را می‌پرسد)؛ بعد دوباره باز می‌شود."
-            }
-            Some(_) if info.can_install => {
-                "دانلودش می‌کند، امضایش را بررسی می‌کند و نصبش می‌کند؛ بعد دوباره باز می‌شود."
-            }
-            Some(_) => {
-                "این نسخه خودش به‌روز نمی‌شود (مثل نسخه قابل‌حمل): نسخه تازه را از همان‌جایی بگیر که این را گرفتی."
-            }
-            None if info.up_to_date => {
-                "تازه‌ترین نسخه را داری. شناور هر ۶ ساعت یک بار دوباره بررسی می‌کند."
-            }
-            None => "شناور خودش هم هر ۶ ساعت یک بار بررسی می‌کند.",
+            Some(_) if info.can_install && info.asks_password => words::settings::HOW_PASSWORD,
+            Some(_) if info.can_install => words::settings::HOW,
+            Some(_) => words::settings::MANUAL,
+            None if info.up_to_date => words::settings::NEWEST,
+            None => words::settings::AUTO,
         };
         let acts = match (&found, busy) {
             (Some(_), true) => view! {
                 <button class="btn pri" type="button" disabled>
-                    {if info.phase == UpdatePhase::Installing { "در حال نصب…" } else { "در حال دانلود…" }}
+                    {if info.phase == UpdatePhase::Installing { words::progress::INSTALLING } else { words::progress::DOWNLOADING }}
                 </button>
             }
             .into_any(),
             (Some(_), false) => view! {
-                <button class="btn" type="button" on:click=move |_| u.open.set(true)>"تازه‌ها"</button>
+                <button class="btn" type="button" on:click=move |_| u.open.set(true)>{words::settings::NEWS}</button>
                 {info.can_install.then(|| view! {
-                    <button class="btn pri" type="button" on:click=move |_| u.install()>"دانلود و نصب"</button>
+                    <button class="btn pri" type="button" on:click=move |_| u.install()>{words::sheet::INSTALL}</button>
                 })}
             }
             .into_any(),
             (None, _) => view! {
                 <button class="btn" type="button" disabled=move || u.asking.get() on:click=move |_| u.check()>
-                    {move || if u.asking.get() { "در حال بررسی…" } else { "بررسی به‌روزرسانی" }}
+                    {move || if u.asking.get() { text::send::button::CHECKING } else { words::settings::CHECK }}
                 </button>
             }
             .into_any(),
@@ -390,7 +381,7 @@ pub fn UpdateRows() -> impl IntoView {
             {busy.then(|| view! {
                 <div class="row upd-row-progress">
                     <div class="upd-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100"
-                        aria-valuenow=width.map(|w| w.to_string()) aria-label="دانلود به‌روزرسانی">
+                        aria-valuenow=width.map(|w| w.to_string()) aria-label=words::settings::DOWNLOAD>
                         <span class="pill-bar" class:indeterminate=width.is_none()>
                             <span style=format!("width: {}%", width.unwrap_or(30))></span>
                         </span>

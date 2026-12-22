@@ -12,6 +12,7 @@ use leptos::prelude::*;
 use leptos::task::spawn_local;
 use leptos_router::components::A;
 use leptos_router::hooks::use_query_map;
+use text::reports as words;
 
 use crate::app::{Icon, Toolbar, ctx, current_period, show};
 use crate::fields::{Choice, DateInput, NumberInput, Select};
@@ -53,7 +54,7 @@ pub fn Reports() -> impl IntoView {
         }
     });
     view! {
-        <Toolbar title="گزارش‌ها و اکسل".into()/>
+        <Toolbar title=text::calendar::toolbar::REPORTS_LABEL.into()/>
         <div class="body">
             {show(month, header)}
             <div class="reports">
@@ -98,19 +99,23 @@ fn header(m: MonthDto) -> impl IntoView {
     } else {
         format!("{title} ({})", range_text(m.range))
     };
-    let line = format!(
-        "{} روز کاری · {} کارکرد حساب‌شده · تراز ",
-        num(m.totals.counted_days),
-        span(worked)
-    );
+    let line = words::Summary {
+        days: num(m.totals.counted_days),
+        worked: span(worked),
+    }
+    .to_string();
     let averages = match (avg_in, avg_out) {
-        (Some(i), Some(o)) => format!("میانگین ورود {} · میانگین خروج {}", clock(i), clock(o)),
+        (Some(i), Some(o)) => words::Averages {
+            entry: clock(i),
+            exit: clock(o),
+        }
+        .to_string(),
         _ => String::new(),
     };
     view! {
         <header class="stack" style="gap: 4px">
             <span class="sub">{sub}</span>
-            <h1 class="lt">{format!("گزارش {title}")}</h1>
+            <h1 class="lt">{words::title(title)}</h1>
             <p class="sub">{line}<span class="ltr">{balance(m.totals.balance)}</span></p>
             {(!averages.is_empty()).then(|| view! { <p class="sub">{averages}</p> })}
         </header>
@@ -145,15 +150,15 @@ fn Export(shown: Memo<Option<(i32, u8)>>) -> impl IntoView {
             (
                 // Another period than today's (picked in the calendar) is named, not «this».
                 if (y, m) == current {
-                    "این دوره".to_string()
+                    text::requests::balance::THIS_PERIOD.to_string()
                 } else {
-                    format!("دوره {}", crate::format::month_name(m))
+                    text::common::period::title(crate::format::month_name(m))
                 },
                 this,
             ),
-            ("دوره قبل".to_string(), before),
+            (text::fields::PREVIOUS_PERIOD.to_string(), before),
             (
-                format!("سال {}", num(year)),
+                words::range::year(num(year)),
                 DateRange {
                     start: first.start,
                     end: last.end,
@@ -218,11 +223,11 @@ fn Export(shown: Memo<Option<(i32, u8)>>) -> impl IntoView {
         }
     };
     view! {
-        <section class="stack xl-card" style="gap: 10px" aria-label="خروجی اکسل">
-            <div class="cap" style="padding-bottom: 0">"خروجی اکسل"</div>
+        <section class="stack xl-card" style="gap: 10px" aria-label=words::export::TITLE>
+            <div class="cap" style="padding-bottom: 0">{words::export::TITLE}</div>
             <div class="grp">
                 <div class="xl-range">
-                    <span class="seg wrap" role="group" aria-label="بازه">
+                    <span class="seg wrap" role="group" aria-label=words::range::TITLE>
                         {move || presets.get().map(|ps| ps.into_iter().map(|(label, r)| {
                             let on = move || from.get() == field(r.start) && to.get() == field(r.end);
                             view! {
@@ -234,35 +239,35 @@ fn Export(shown: Memo<Option<(i32, u8)>>) -> impl IntoView {
                         }).collect_view())}
                     </span>
                     <div class="xl-dates">
-                        <label class="xl-date"><span class="sub">"از"</span><DateInput id="export-from" value=from/></label>
-                        <label class="xl-date"><span class="sub">"تا"</span><DateInput id="export-to" value=to/></label>
+                        <label class="xl-date"><span class="sub">{text::requests::form::FROM}</span><DateInput id="export-from" value=from/></label>
+                        <label class="xl-date"><span class="sub">{text::requests::form::TO}</span><DateInput id="export-to" value=to/></label>
                     </div>
                 </div>
             </div>
             <div class="grp">
                 <div class="chk static">
                     <span class="chk-text">
-                        <span>"خلاصه"</span>
-                        <span class="sub">"همیشه: میانگین ورود و خروج، کارکرد، کسری، اضافه‌کار و تراز"</span>
+                        <span>{words::export::SUMMARY}</span>
+                        <span class="sub">{words::export::SUMMARY_NOTE}</span>
                     </span>
                 </div>
-                {check("روزها", "برای هر دوره یک برگه: تاریخ میلادی و شمسی، ورود، خروج، کارکرد، اضافه‌کار، کسری، مرخصی و تعطیلی‌ها", |s| s.days, |s, v| s.days = v)}
-                {check("ترددها", "همه ترددهای سامانه با وضعیتشان", |s| s.punches, |s, v| s.punches = v)}
-                {check("درخواست‌ها", "مرخصی‌ها و ترددهای دستی، و تأیید یا رد هر کدام", |s| s.requests, |s, v| s.requests = v)}
-                {check("نمودار تراز", "نتیجه روزها و تراز تا هر روز", |s| s.chart, |s, v| s.chart = v)}
+                {check(words::export::DAYS, words::export::DAYS_NOTE, |s| s.days, |s, v| s.days = v)}
+                {check(text::issues::group::PUNCHES, words::export::PUNCHES_NOTE, |s| s.punches, |s, v| s.punches = v)}
+                {check(text::issues::group::REQUESTS, words::export::REQUESTS_NOTE, |s| s.requests, |s, v| s.requests = v)}
+                {check(words::export::CHART, words::export::CHART_NOTE, |s| s.chart, |s, v| s.chart = v)}
             </div>
             {move || (range().is_none() && !from.get().is_empty()).then(|| view! {
-                <span class="sub" role="alert">"تاریخ‌ها را مثل ۱۴۰۵/۰۷/۰۱ بنویس؛ «از» پیش از «تا» و بازه حداکثر یک سال."</span>
+                <span class="sub" role="alert">{words::range::INVALID}</span>
             })}
             <button class="btn pri lg block" type="button" disabled=move || busy.get() || range().is_none()
                 on:click=export>
                 <Icon d=ICON_DOWNLOAD/>
-                {move || if busy.get() { "در حال ساخت…" } else { "ساخت فایل اکسل" }}
+                {move || if busy.get() { words::export::MAKING } else { words::export::MAKE }}
             </button>
             {move || done.get().map(|r| match r {
                 Ok(e) => view! {
                     <div class="banner info">
-                        <span>"فایل اکسل ذخیره شد: " <span class="ltr">{e.path}</span></span>
+                        <span>{words::export::SAVED} <span class="ltr">{e.path}</span></span>
                     </div>
                 }.into_any(),
                 Err(e) => view! { <div class="banner" role="alert">{api::error_text(&e)}</div> }.into_any(),
@@ -363,32 +368,32 @@ fn SystemReport(asked: Memo<Option<(i32, u8)>>) -> impl IntoView {
         }
     };
     view! {
-        <section class="stack xl-card" style="gap: 10px" aria-label="گزارش سامانه">
-            <div class="cap" style="padding-bottom: 0">"گزارش سامانه"</div>
+        <section class="stack xl-card" style="gap: 10px" aria-label=words::system::TITLE>
+            <div class="cap" style="padding-bottom: 0">{words::system::TITLE}</div>
             <div class="grp">
                 <div class="xl-range">
-                    <span class="sub">"همان گزارش «کارکرد دوره‌ای» که دکمه چاپ سامانه باز می‌کند، اینجا فایل می‌شود. سامانه آن را فقط برای دوره‌های خودش (۲۱ تا ۲۰) دارد."</span>
-                    <span class="seg wrap" role="group" aria-label="دوره">
-                        {choice(Which::This, "این دوره")}
-                        {choice(Which::Before, "دوره قبل")}
-                        {choice(Which::Other, "دوره دیگر")}
+                    <span class="sub">{words::system::INTRO}</span>
+                    <span class="seg wrap" role="group" aria-label=text::common::period::WORD_PERIOD>
+                        {choice(Which::This, text::requests::balance::THIS_PERIOD)}
+                        {choice(Which::Before, text::fields::PREVIOUS_PERIOD)}
+                        {choice(Which::Other, words::system::OTHER_PERIOD)}
                     </span>
                     {move || (which.get() == Which::Other).then(|| view! {
                         <div class="xl-dates">
-                            <label class="xl-date"><span class="sub">"سال"</span>
+                            <label class="xl-date"><span class="sub">{words::system::YEAR}</span>
                                 <NumberInput id="report-year" value=year maxlength=4/>
                             </label>
-                            <label class="xl-date"><span class="sub">"دوره (۱ تا ۱۲)"</span>
+                            <label class="xl-date"><span class="sub">{words::system::PERIOD}</span>
                                 <NumberInput id="report-period" value=period maxlength=2/>
                             </label>
                         </div>
                     })}
                     {move || match covers() {
                         Some(text) => view! { <span class="sub">{text}</span> }.into_any(),
-                        None if which.get() == Which::Other => view! { <span class="sub" role="alert">"سال را مثل ۱۴۰۵ و دوره را از ۱ تا ۱۲ بنویس؛ دوره با ماهی که در آن تمام می‌شود شماره می‌گیرد."</span> }.into_any(),
+                        None if which.get() == Which::Other => view! { <span class="sub" role="alert">{words::system::INVALID}</span> }.into_any(),
                         None => ().into_any(),
                     }}
-                    <span class="seg" role="group" aria-label="نوع فایل">
+                    <span class="seg" role="group" aria-label=words::system::FILE_TYPE>
                         {kind(ReportFormat::Pdf, "PDF")}
                         {kind(ReportFormat::Word, "Word")}
                     </span>
@@ -397,19 +402,19 @@ fn SystemReport(asked: Memo<Option<(i32, u8)>>) -> impl IntoView {
             <button class="btn pri lg block" type="button" disabled=move || busy.get() || wanted().is_none()
                 on:click=save>
                 <Icon d=ICON_DOWNLOAD/>
-                {move || if busy.get() { "در حال گرفتن از سامانه…" } else { "گرفتن گزارش" }}
+                {move || if busy.get() { words::system::GETTING } else { words::system::GET }}
             </button>
             {move || done.get().map(|r| match r {
                 Ok(e) => view! {
                     <div class="banner info">
-                        <span>"گزارش سامانه ذخیره شد: " <span class="ltr">{e.path}</span></span>
+                        <span>{words::system::SAVED} <span class="ltr">{e.path}</span></span>
                     </div>
                 }.into_any(),
                 // The system's own answer is shown too, so a problem report says what it was.
                 Err(e) if e.code == dto::ErrorCode::Server => view! {
                     <div class="banner" role="alert">
                         <span class="stack" style="gap: 4px; min-width: 0">
-                            <span>"سامانه این گزارش را نداد؛ شاید برای این دوره گزارشی ندارد، یا خطا داده. کمی بعد دوباره امتحان کن."</span>
+                            <span>{words::system::REFUSED}</span>
                             <span class="sub ltr" style="font-size: 11px; overflow-wrap: anywhere">{e.message}</span>
                         </span>
                     </div>
@@ -439,28 +444,28 @@ const ROWS_PAGE: usize = 200;
 
 pub fn check_text(c: ImportCheck) -> &'static str {
     match c {
-        ImportCheck::Ok => "درست",
-        ImportCheck::Replaces => "به جای یادداشت قبلی",
-        ImportCheck::NoDate => "تاریخ ندارد",
-        ImportCheck::BadDate => "تاریخ نامعتبر",
-        ImportCheck::BadTime => "ساعت نامعتبر",
-        ImportCheck::NoArrival => "ورود ندارد",
-        ImportCheck::NoDeparture => "خروج ندارد",
-        ImportCheck::DepartureBeforeArrival => "خروج پیش از ورود",
-        ImportCheck::Future => "هنوز نرسیده",
-        ImportCheck::LaterThanNow => "خروج هنوز نرسیده",
-        ImportCheck::Duplicate => "تاریخ تکراری",
-        ImportCheck::NotSynced => "هنوز از سامانه گرفته نشده",
-        ImportCheck::DayOff => "تعطیل",
-        ImportCheck::OfficeDay => "روز حضوری؛ ترددش از سامانه می‌آید",
-        ImportCheck::InSystem => "سامانه تردد یا ماموریت این روز را دارد",
-        ImportCheck::Approved => "در سامانه تأیید شده",
-        ImportCheck::PendingSame => "همین درخواست در انتظار تأیید است",
-        ImportCheck::PendingOther => "درخواستی با ساعت دیگر در انتظار است",
-        ImportCheck::WomenDayTaken => "استعلاجی خانم‌های این دوره گرفته شده",
-        ImportCheck::SickDaysUsed => "استعلاجی امسال از سقفش می‌گذرد",
-        ImportCheck::HourlyLeaveTooLong => "مرخصی ساعتی از سقفش بلندتر است",
-        ImportCheck::Unknown => "نامشخص",
+        ImportCheck::Ok => words::check::OK,
+        ImportCheck::Replaces => words::check::REPLACES_NOTE,
+        ImportCheck::NoDate => words::check::NO_DATE,
+        ImportCheck::BadDate => words::check::BAD_DATE,
+        ImportCheck::BadTime => words::check::BAD_TIME,
+        ImportCheck::NoArrival => text::calendar::cell::NO_ENTRY,
+        ImportCheck::NoDeparture => text::calendar::cell::NO_EXIT,
+        ImportCheck::DepartureBeforeArrival => words::check::EXIT_BEFORE_ENTRY,
+        ImportCheck::Future => text::day::state::FUTURE,
+        ImportCheck::LaterThanNow => words::check::EXIT_LATER,
+        ImportCheck::Duplicate => words::check::DUPLICATE,
+        ImportCheck::NotSynced => text::quick::skipped::NOT_SYNCED,
+        ImportCheck::DayOff => text::calendar::cell::HOLIDAY,
+        ImportCheck::OfficeDay => words::check::OFFICE_DAY,
+        ImportCheck::InSystem => words::check::IN_SYSTEM,
+        ImportCheck::Approved => words::check::APPROVED,
+        ImportCheck::PendingSame => text::send::check::PENDING_SAME,
+        ImportCheck::PendingOther => text::send::check::PENDING_OTHER,
+        ImportCheck::WomenDayTaken => words::check::WOMEN_DAY_TAKEN,
+        ImportCheck::SickDaysUsed => words::check::SICK_DAYS_USED,
+        ImportCheck::HourlyLeaveTooLong => words::check::HOURLY_LEAVE_TOO_LONG,
+        ImportCheck::Unknown => text::common::approval::UNKNOWN,
     }
 }
 
@@ -543,17 +548,28 @@ fn short(s: &str, n: usize) -> String {
 fn send_text(r: &ImportRowDto) -> String {
     let one = |what: &str, why: ImportCheck, pending: Option<Minutes>| match why {
         ImportCheck::Unknown => None,
-        ImportCheck::Ok => Some(format!("{what} ارسال می‌شود")),
-        ImportCheck::PendingOther => Some(format!(
-            "{what} به جای درخواست {} که در انتظار است",
-            pending.map(clock).unwrap_or_default()
-        )),
+        ImportCheck::Ok => Some(words::check::sent(what)),
+        ImportCheck::PendingOther => Some(
+            words::check::ReplacesPending {
+                what,
+                time: pending.map(clock).unwrap_or_default(),
+            }
+            .to_string(),
+        ),
         why => Some(format!("{what}: {}", check_text(why))),
     };
-    let parts: Vec<String> = one("ورود", r.send_in_why, r.pending_in)
-        .into_iter()
-        .chain(one("خروج", r.send_out_why, r.pending_out))
-        .collect();
+    let parts: Vec<String> = one(
+        text::calendar::table::column::ENTRY,
+        r.send_in_why,
+        r.pending_in,
+    )
+    .into_iter()
+    .chain(one(
+        text::calendar::table::column::EXIT,
+        r.send_out_why,
+        r.pending_out,
+    ))
+    .collect();
     if parts.is_empty() {
         check_text(r.send).to_string()
     } else {
@@ -576,7 +592,7 @@ fn hidden_text(hidden: &[dto::ImportHiddenDto], sending: bool) -> String {
     by.iter()
         .map(|(c, n)| format!("{} {}", num(*n), check_text(*c)))
         .collect::<Vec<_>>()
-        .join("، ")
+        .join(text::common::LIST_COMMA)
 }
 
 /// How many of the rows' times are worth a word: approved (a request can't change them, so they
@@ -697,7 +713,7 @@ fn Import() -> impl IntoView {
             );
             // Only what each day lacks: every request must pass its checks (`Batch::strict`).
             send::open(send::Batch {
-                title: "ارسال ترددها از اکسل".into(),
+                title: words::import::DIALOG_TITLE.into(),
                 requests: reqs,
                 after,
                 strict: true,
@@ -720,9 +736,9 @@ fn Import() -> impl IntoView {
             (None, None) => view! {
                 <button class="drop" type="button" on:click=pick>
                     <span class="xlsx" aria-hidden="true"><span>"XLSX"</span></span>
-                    <span class="drop-title">"فایل اکسل ساعت‌ها را انتخاب کن"</span>
-                    <span class="sub">"ستون‌های تاریخ، ورود، خروج و (اگر داری) نوع روز. خروجی خود شناور هم خوانده می‌شود."</span>
-                    <span class="btn pri"><Icon d=ICON_UPLOAD/>"انتخاب فایل…"</span>
+                    <span class="drop-title">{words::import::PICK}</span>
+                    <span class="sub">{words::import::PICK_NOTE}</span>
+                    <span class="btn pri"><Icon d=ICON_UPLOAD/>{words::import::PICK_BUTTON}</span>
                 </button>
             }
             .into_any(),
@@ -733,13 +749,13 @@ fn Import() -> impl IntoView {
                     <span class="grow stack" style="gap: 2px; min-width: 0">
                         <span class="ltr mono" title=file.clone()>{file.clone()}</span>
                         <span class="sub" style="font-size: 12px">{move || if busy.get() {
-                            "در حال خواندن برگه…".to_string()
+                            words::import::READING_SHEET.to_string()
                         } else {
-                            format!("{} برگه دارد؛ کدام خوانده شود؟", num(picked.get_value().map_or(0, |p| p.sheets.len())))
+                            words::import::which_sheet(num(picked.get_value().map_or(0, |p| p.sheets.len())))
                         }}</span>
                     </span>
-                    <button class="btn" type="button" on:click=cancel>"انصراف"</button>
-                    <button class="btn" type="button" on:click=pick><Icon d=ICON_UPLOAD/>"فایل دیگر…"</button>
+                    <button class="btn" type="button" on:click=cancel>{text::calendar::menu::CANCEL}</button>
+                    <button class="btn" type="button" on:click=pick><Icon d=ICON_UPLOAD/>{words::import::OTHER_FILE}</button>
                 </div>
                 {chips}
                 {move || busy.get().then(|| view! { <Skeleton/> })}
@@ -749,7 +765,7 @@ fn Import() -> impl IntoView {
                 {chips}
                 <div class="banner" role="alert">
                     <span>{api::error_text(&e)}</span>
-                    <button class="btn" type="button" on:click=pick><Icon d=ICON_UPLOAD/>"فایل دیگر…"</button>
+                    <button class="btn" type="button" on:click=pick><Icon d=ICON_UPLOAD/>{words::import::OTHER_FILE}</button>
                 </div>
             }
             .into_any(),
@@ -768,18 +784,18 @@ fn Import() -> impl IntoView {
         }
     };
     view! {
-        <section class="stack xl-card" style="gap: 10px" aria-label="ورود از اکسل">
-            <div class="cap" style="padding-bottom: 0">"ورود از اکسل"</div>
+        <section class="stack xl-card" style="gap: 10px" aria-label=words::import::TITLE>
+            <div class="cap" style="padding-bottom: 0">{words::import::TITLE}</div>
             {body}
             {move || done.get().map(|r| match r {
                 Ok(d) => view! {
                     <div class="banner info">
                         <span>
-                            {format!("ساعت‌های {} روز یادداشت شد", num(d.noted))}
-                            {(d.remote_added > 0).then(|| format!("؛ {} روز دورکاری شد", num(d.remote_added)))}
+                            {words::import::noted(num(d.noted))}
+                            {(d.remote_added > 0).then(|| words::import::remote_added(num(d.remote_added)))}
                             "."
                         </span>
-                        <A href="/issues" attr:class="btn">"مشکلات"</A>
+                        <A href="/issues" attr:class="btn">{text::day::issues::TITLE}</A>
                     </div>
                 }.into_any(),
                 Err(e) => view! { <div class="banner" role="alert">{api::error_text(&e)}</div> }.into_any(),
@@ -834,11 +850,11 @@ where
         let sheet = sheet.clone();
         let current = get(&mapping);
         // «بدون ستون» first, then the sheet's columns by their header (or their number).
-        let rows: Vec<Choice> = std::iter::once(Choice::new("", "بدون ستون"))
+        let rows: Vec<Choice> = std::iter::once(Choice::new("", words::import::NO_COLUMN))
             .chain(columns.iter().enumerate().map(|(i, h)| {
                 let n = i as u32;
                 let label = if h.is_empty() {
-                    format!("ستون {}", num(n + 1))
+                    words::import::column(num(n + 1))
                 } else {
                     short(h, 40)
                 };
@@ -849,7 +865,7 @@ where
             <div class="mrow">
                 <span>{label}</span>
                 <span style="color: var(--label3)" aria-hidden="true">"←"</span>
-                <Select id=format!("map-{label}") label=format!("ستون {label}") block=true
+                <Select id=format!("map-{label}") label=words::import::column(label) block=true
                     options=rows
                     value=Signal::derive(move || current.map(|i| i.to_string()).unwrap_or_default())
                     on_change=Callback::new(move |v: String| {
@@ -861,13 +877,13 @@ where
         }
     };
     let total = (p.total_rows as usize).max(p.rows.len());
-    let info = format!(
-        "{} ردیف · {} ستون · برگه {}",
-        num(total),
-        num(p.columns.len()),
-        short(&p.sheet, 40)
-    );
-    let time = |m: Option<Minutes>| m.map_or_else(|| "خالی".to_string(), clock);
+    let info = words::import::Size {
+        rows: num(total),
+        columns: num(p.columns.len()),
+        sheet: short(&p.sheet, 40),
+    }
+    .to_string();
+    let time = |m: Option<Minutes>| m.map_or_else(|| words::import::EMPTY.to_string(), clock);
     let rows = StoredValue::new(p.rows.clone());
     let row_count = p.rows.len();
     // A big sheet renders a page of rows at a time, never all at once.
@@ -890,32 +906,32 @@ where
                 <span class="ltr mono" title=name.clone()>{name.clone()}</span>
                 <span class="sub" style="font-size: 12px">{info}</span>
             </span>
-            <button class="btn" type="button" on:click=act.pick><Icon d=ICON_UPLOAD/>"فایل دیگر…"</button>
+            <button class="btn" type="button" on:click=act.pick><Icon d=ICON_UPLOAD/>{words::import::OTHER_FILE}</button>
         </div>
-        <div class="choices" role="group" aria-label="با ردیف‌ها چه کنیم؟">
-            {choice(Use::Note, ICON_NOTE, "یادداشت در شناور", format!("{} روز · فقط روی همین رایانه، برای امروز و روزهای دورکاری", num(noted)))}
-            {choice(Use::Send, ICON_SEND, "ارسال به سامانه", format!("{} درخواست برای {} روز · ورود و خروج دستی که سامانه ندارد", num(sends), num(send_days)))}
+        <div class="choices" role="group" aria-label=words::import::WHAT_TO_DO>
+            {choice(Use::Note, ICON_NOTE, words::import::NOTE, words::import::note_text(num(noted)))}
+            {choice(Use::Send, ICON_SEND, text::send::server::TO_SYSTEM, words::import::SendText { requests: num(sends), days: num(send_days) }.to_string())}
         </div>
         <div class="grp">
-            <div class="mrow head"><span>"فیلد شناور"</span><span></span><span>"ستون فایل"</span></div>
-            {field("تاریخ", |m| m.date, |m, v| m.date = v)}
-            {field("ورود", |m| m.arrival, |m, v| m.arrival = v)}
-            {field("خروج", |m| m.departure, |m, v| m.departure = v)}
-            {field("نوع روز", |m| m.kind, |m, v| m.kind = v)}
+            <div class="mrow head"><span>{words::import::FIELD}</span><span></span><span>{words::import::FILE_COLUMN}</span></div>
+            {field(text::calendar::table::column::DATE, |m| m.date, |m, v| m.date = v)}
+            {field(text::calendar::table::column::ENTRY, |m| m.arrival, |m, v| m.arrival = v)}
+            {field(text::calendar::table::column::EXIT, |m| m.departure, |m, v| m.departure = v)}
+            {field(words::import::DAY_KIND, |m| m.kind, |m, v| m.kind = v)}
         </div>
         <div class="grp table-box" class:reading=move || busy.get() aria-busy=move || busy.get().to_string()>
             <table class="tbl">
                 <thead><tr>
-                    <th>"ردیف"</th><th>"تاریخ"</th><th>"ورود"</th><th>"خروج"</th><th>"نوع روز"</th>
-                    <th>{move || if mode.get() == Use::Send { "ارسال" } else { "بررسی" }}</th>
+                    <th>{words::import::ROW}</th><th>{text::calendar::table::column::DATE}</th><th>{text::calendar::table::column::ENTRY}</th><th>{text::calendar::table::column::EXIT}</th><th>{words::import::DAY_KIND}</th>
+                    <th>{move || if mode.get() == Use::Send { words::import::SEND } else { words::import::CHECK }}</th>
                 </tr></thead>
                 <tbody>
                     <For each=move || 0..shown.get() key=|i| *i let:i>
                     {{ let r = rows.with_value(|rows| rows[i].clone());
                         let kind = match (r.remote, r.adds_remote) {
-                            (true, true) => "دورکاری (تازه)",
-                            (true, false) => "دورکاری",
-                            (false, _) => "حضوری",
+                            (true, true) => words::import::TELEWORK_NEW,
+                            (true, false) => text::balance::legend::TELEWORK,
+                            (false, _) => text::common::day_kind::WORK,
                         };
                         let (row, jalali, arrival, departure, dated) = (r.row, r.jalali, r.arrival, r.departure, r.date.is_some());
                         let (note_ok, note_text) = (imports(r.check), check_text(r.check));
@@ -948,29 +964,26 @@ where
                 view! {
                     <button class="btn more-rows" type="button"
                         on:click=move |_| shown.update(|n| *n = (*n + ROWS_PAGE).min(row_count))>
-                        {format!("نمایش {} ردیف بعدی", num(left.min(ROWS_PAGE)))}
-                        <span class="sub">{format!("از {}", num(left))}</span>
+                        {words::import::show_more(num(left.min(ROWS_PAGE)))}
+                        <span class="sub">{words::import::more_left(num(left))}</span>
                     </button>
                 }
             })}
             {(hidden_total > 0).then(|| view! {
                 <p class="sub hidden-rows">
-                    {format!("{} ردیف دیگر نشان داده نشد، چون کنار می‌ماند: ", num(hidden_total))}
+                    {words::import::hidden(num(hidden_total))}
                     {move || hidden_text(&hidden, mode.get() == Use::Send)}
                 </p>
             })}
         </div>
         {move || (mode.get() == Use::Send && pending_other > 0).then(|| view! {
             <div class="banner warn" role="status">
-                <span>{format!(
-                    "{} ساعت با درخواستی که در انتظار است فرق دارد. اول درخواست تازه ثبت می‌شود، بعد قبلی حذف می‌شود.",
-                    num(pending_other)
-                )}</span>
+                <span>{words::import::pending_other(num(pending_other))}</span>
             </div>
         })}
         {move || (mode.get() == Use::Send && approved > 0).then(|| view! {
             <div class="banner info" role="status">
-                <span>{format!("{} ساعت در سامانه تأیید شده و دوباره فرستاده نمی‌شود.", num(approved))}</span>
+                <span>{words::import::approved(num(approved))}</span>
             </div>
         })}
         <div class="grp actbar">
@@ -980,35 +993,35 @@ where
                         <label class="chk-inline">
                             <input type="checkbox" prop:checked=move || with_note.get()
                                 on:change=move |e| with_note.set(event_target_checked(&e))/>
-                            "فرستادن توضیح به سامانه"
+                            {text::send::description::TITLE}
                         </label>
-                        <input class="input" type="text" aria-label="توضیح درخواست‌ها" placeholder="مثلاً: دورکاری"
+                        <input class="input" type="text" aria-label=words::import::DESCRIPTIONS placeholder=text::requests::form::NOTE_EXAMPLE
                             disabled=move || !with_note.get() prop:value=move || note.get()
                             on:input=move |e| note.set(event_target_value(&e))/>
                     </span>
                     <span class="actbar-btns">
-                        <button class="btn" type="button" on:click=act.cancel>"انصراف"</button>
+                        <button class="btn" type="button" on:click=act.cancel>{text::calendar::menu::CANCEL}</button>
                         <button class="btn pri" type="button" disabled=move || busy.get() || sends == 0 on:click=act.send>
-                            <Icon d=ICON_SEND/>{format!("بررسی و ارسال {} درخواست…", num(sends))}
+                            <Icon d=ICON_SEND/>{words::import::review(num(sends))}
                         </button>
                     </span>
                 }.into_any()
             } else {
                 view! {
-                    <span class="sub" style="font-size: 12px">{format!("{} ردیف یادداشت می‌شود · {} ردیف نه", num(noted), num(total.saturating_sub(noted)))}</span>
+                    <span class="sub" style="font-size: 12px">{words::import::WillNote { rows: num(noted), left_out: num(total.saturating_sub(noted)) }.to_string()}</span>
                     <span class="actbar-btns">
-                        <button class="btn" type="button" on:click=act.cancel>"انصراف"</button>
+                        <button class="btn" type="button" on:click=act.cancel>{text::calendar::menu::CANCEL}</button>
                         <button class="btn pri" type="button" disabled=move || busy.get() || noted == 0 on:click=act.apply>
-                            <Icon d=ICON_NOTE/>{format!("یادداشت {} روز", num(noted))}
+                            <Icon d=ICON_NOTE/>{words::import::note_button(num(noted))}
                         </button>
                     </span>
                 }.into_any()
             }}
         </div>
         <p class="sub" style="font-size: 12px; margin: 0">{move || if mode.get() == Use::Send {
-            "فقط ورود و خروج‌هایی فرستاده می‌شوند که سامانه برای آن روز ندارد، و فقط برای روزهای کاری تا الان. توضیح فقط با تیک فرستاده می‌شود. پیش از ارسال همه را می‌بینی و تأیید می‌کنی."
+            words::import::SEND_NOTE
         } else {
-            "ساعت‌ها فقط روی همین رایانه یادداشت می‌شوند و به سامانه نمی‌روند؛ برای امروز و روزهای دورکاری، وقتی سامانه ترددی برایشان ندارد. ردیفی که «دورکاری» دارد آن روز را دورکاری می‌کند."
+            words::import::NOTE_NOTE
         }}</p>
     }
 }
@@ -1022,8 +1035,8 @@ fn SheetChips(
     #[prop(into)] on_pick: Callback<String>,
 ) -> impl IntoView {
     view! {
-        <div class="sheet-chips" role="group" aria-label="برگه‌های فایل">
-            <span class="cap" style="padding: 0">"برگه"</span>
+        <div class="sheet-chips" role="group" aria-label=words::import::SHEETS>
+            <span class="cap" style="padding: 0">{words::import::SHEET}</span>
             {sheets.into_iter().enumerate().map(|(i, s)| {
                 let pressed = {
                     let s = s.clone();

@@ -14,6 +14,7 @@ use dto::{LeaveKind, LeavesDto, PunchKind, RequestDto};
 use leptos::prelude::*;
 use leptos_router::components::A;
 use leptos_router::hooks::use_query_map;
+use text::requests as words;
 
 use crate::app::{Icon, Toolbar, ctx, fetch, show, toast};
 use crate::fields::{Choice, ClockInput, DateInput, Select};
@@ -98,29 +99,29 @@ impl Kind {
     /// calls the women's day «بانوان» and tells paid sick leave from unpaid.
     fn label(self, es: bool) -> &'static str {
         match (self, es) {
-            (Kind::Hourly, true) => "استحقاقی ساعتی",
-            (Kind::Hourly, false) => "ساعتی",
-            (Kind::Daily, true) => "استحقاقی روزانه",
-            (Kind::Sick, true) => "استعلاجی با حقوق",
-            (Kind::Sick, false) => "استعلاجی",
-            (Kind::Women, true) => "بانوان",
-            (Kind::Women, false) => "استعلاجی خانم‌ها",
-            (Kind::UnpaidSick, _) => "استعلاجی بدون حقوق",
-            (Kind::Unpaid, _) => "بدون حقوق",
-            (Kind::Mission, _) => "ماموریت دورکاری",
-            _ => "استحقاقی",
+            (Kind::Hourly, true) => words::leave_type::ENTITLED_HOURLY,
+            (Kind::Hourly, false) => words::leave_type::HOURLY,
+            (Kind::Daily, true) => words::leave_type::ENTITLED_DAILY,
+            (Kind::Sick, true) => words::leave_type::SICK_PAID,
+            (Kind::Sick, false) => text::common::whole_day::SICK,
+            (Kind::Women, true) => text::common::whole_day::WOMEN_ES,
+            (Kind::Women, false) => text::common::whole_day::WOMEN,
+            (Kind::UnpaidSick, _) => words::leave_type::SICK_UNPAID,
+            (Kind::Unpaid, _) => text::common::whole_day::UNPAID,
+            (Kind::Mission, _) => words::kind::MISSION,
+            _ => words::leave_type::ENTITLED,
         }
     }
 
     /// What it costs, under its name.
     fn hint(self) -> &'static str {
         match self {
-            Kind::Hourly => "ساعت‌هایش از سهمیه کم می‌شود",
-            Kind::Sick => "سهمیه را کم نمی‌کند؛ سقف سالانه دارد",
-            Kind::Women => "سهمیه را کم نمی‌کند؛ دوره‌ای یک روز",
-            Kind::UnpaidSick | Kind::Unpaid => "سهمیه را کم نمی‌کند؛ این روزها حقوق ندارند",
-            Kind::Mission => "ساعت‌هایش حضور حساب می‌شود",
-            _ => "از سهمیه مرخصی کم می‌شود",
+            Kind::Hourly => words::leave_hint::HOURLY,
+            Kind::Sick => words::leave_hint::SICK,
+            Kind::Women => words::leave_hint::WOMEN,
+            Kind::UnpaidSick | Kind::Unpaid => words::leave_hint::UNPAID,
+            Kind::Mission => words::leave_hint::MISSION,
+            _ => words::leave_hint::DAILY,
         }
     }
 
@@ -204,11 +205,11 @@ impl Chip {
 
     fn label(self) -> &'static str {
         match self {
-            Chip::Punch => "ورود و خروج دستی",
-            Chip::Hourly => "مرخصی ساعتی",
-            Chip::WholeDay => "مرخصی روزانه",
-            Chip::Overtime => "مجوز اضافه‌کار",
-            Chip::Mission => "ماموریت دورکاری",
+            Chip::Punch => text::day::requests::PUNCH,
+            Chip::Hourly => text::day::timeline::legend::HOURLY_LEAVE,
+            Chip::WholeDay => words::kind::DAILY_LEAVE,
+            Chip::Overtime => text::day::requests::OVERTIME,
+            Chip::Mission => words::kind::MISSION,
         }
     }
 }
@@ -416,7 +417,7 @@ impl Replace {
             r
         };
         if new.iter().any(|r| bare(r) == self.was) {
-            return Err("این همان درخواست قبلی است؛ چیزی را عوض کن یا آن را حذف کن");
+            return Err(words::problem::UNCHANGED);
         }
         // A leave or a mission on a system that edits them: the system's own edit, one request
         // changed where it is. Filing a second one for the same days is what the system refuses
@@ -473,14 +474,14 @@ pub fn build(
     today: Date,
     _now: Minutes,
 ) -> Result<Vec<RequestDto>, &'static str> {
-    let date = parse_jalali(&t.date).ok_or("تاریخ را مثل ۱۴۰۵/۰۷/۲۲ بنویس")?;
+    let date = parse_jalali(&t.date).ok_or(words::problem::DATE)?;
     let note = t.note.trim().to_owned();
     let time = |s: &str, what: &'static str| parse_clock(s).map(Minutes).ok_or(what);
     let span = || -> Result<(Minutes, Minutes), &'static str> {
-        let start = time(&t.from, "ساعت شروع را مثل ۱۵:۰۰ بنویس")?;
-        let end = time(&t.to, "ساعت پایان را مثل ۱۷:۰۰ بنویس")?;
+        let start = time(&t.from, words::problem::START)?;
+        let end = time(&t.to, words::problem::END)?;
         if end <= start {
-            return Err("پایان باید بعد از شروع باشد");
+            return Err(words::problem::END_BEFORE_START);
         }
         Ok((start, end))
     };
@@ -493,19 +494,19 @@ pub fn build(
                     time(s, what).map(Some)
                 }
             };
-            let arrival = optional(&t.from, "ساعت ورود را مثل ۰۸:۳۰ بنویس")?;
-            let departure = optional(&t.to, "ساعت خروج را مثل ۱۷:۳۰ بنویس")?;
+            let arrival = optional(&t.from, words::problem::ENTRY)?;
+            let departure = optional(&t.to, words::problem::EXIT)?;
             if arrival.is_none() && departure.is_none() {
-                return Err("ساعت ورود، خروج یا هر دو را بنویس");
+                return Err(words::problem::NO_TIME);
             }
             if let (Some(a), Some(d)) = (arrival, departure)
                 && d <= a
             {
-                return Err("خروج باید بعد از ورود باشد");
+                return Err(words::problem::EXIT_BEFORE_ENTRY);
             }
             // Today's times may be still to come (the exit filed before leaving); another day may not.
             if date > today {
-                return Err("این روز هنوز نرسیده");
+                return Err(words::problem::FUTURE);
             }
             let punch = |at, kind| RequestDto::ManualPunch {
                 date,
@@ -550,12 +551,12 @@ pub fn build(
             let until = if t.until.trim().is_empty() {
                 None
             } else {
-                let u = parse_jalali(&t.until).ok_or("تاریخ پایان را مثل ۱۴۰۵/۰۷/۲۴ بنویس")?;
+                let u = parse_jalali(&t.until).ok_or(words::problem::UNTIL)?;
                 if u < date {
-                    return Err("تاریخ پایان نمی‌تواند پیش از شروع باشد");
+                    return Err(words::problem::UNTIL_BEFORE_DATE);
                 }
                 if u.add_days(-31) > date {
-                    return Err("حداکثر یک ماه را یک‌جا بفرست");
+                    return Err(words::problem::TOO_LONG);
                 }
                 Some(u).filter(|u| *u != date)
             };
@@ -602,11 +603,15 @@ fn preview(kind: Kind, date: &str, until: &str, from: &str, to: &str) -> Option<
             let (a, b) = (parse_clock(from)?, parse_clock(to)?);
             (b > a).then(|| {
                 let what = match kind {
-                    Kind::Hourly => "از سهمیه مرخصی کم می‌شود",
-                    Kind::Mission => "ساعت‌هایش حضور حساب می‌شود",
-                    _ => "در تراز شناور اثری ندارد",
+                    Kind::Hourly => words::leave_hint::DAILY,
+                    Kind::Mission => words::leave_hint::MISSION,
+                    _ => words::effect::NONE,
                 };
-                format!("مدت {} · {what}", span(Minutes(b - a)))
+                words::effect::Length {
+                    span: span(Minutes(b - a)),
+                    what,
+                }
+                .to_string()
             })
         }
         Kind::Daily | Kind::Sick | Kind::Women | Kind::UnpaidSick | Kind::Unpaid => {
@@ -625,15 +630,10 @@ fn preview(kind: Kind, date: &str, until: &str, from: &str, to: &str) -> Option<
                 .count()
             })?;
             Some(match kind {
-                Kind::Sick => format!("{} روز · از سهمیه مرخصی کم نمی‌شود", num(days)),
-                Kind::Women => format!(
-                    "{} روز · از سهمیه مرخصی کم نمی‌شود · هر دوره یک روز",
-                    num(days)
-                ),
-                Kind::UnpaidSick | Kind::Unpaid => {
-                    format!("{} روز · از سهمیه مرخصی کم نمی‌شود · بدون حقوق", num(days))
-                }
-                _ => format!("{} روز · از سهمیه مرخصی کم می‌شود", num(days)),
+                Kind::Sick => words::effect::no_quota(num(days)),
+                Kind::Women => words::effect::no_quota_women(num(days)),
+                Kind::UnpaidSick | Kind::Unpaid => words::effect::no_quota_unpaid(num(days)),
+                _ => words::effect::quota(num(days)),
             })
         }
         Kind::Punch => None,
@@ -658,7 +658,7 @@ fn DayAxis(date: RwSignal<String>, from: RwSignal<String>, to: RwSignal<String>)
         {move || match detail.get() {
             Some(Ok(Some(d))) => axis(d, typed_span(&from.get(), &to.get())).into_any(),
             Some(Err(e)) => view! {
-                <div class="row"><span class="sub">{format!("محور تردد نیامد: {}", crate::api::error_text(&e))}</span></div>
+                <div class="row"><span class="sub">{words::timeline::failed(crate::api::error_text(&e))}</span></div>
             }.into_any(),
             _ => ().into_any(),
         }}
@@ -722,35 +722,35 @@ fn axis(d: dto::DayDetailDto, typed: Option<(Minutes, Minutes)>) -> impl IntoVie
     let empty = pairs.is_empty() && lone.is_none() && hourly.is_empty();
     view! {
         <div class="axis">
-            <div class="cap">"محور تردد این روز"</div>
+            <div class="cap">{words::timeline::TITLE}</div>
             <div class="grp" style="padding-bottom: 10px">
-                <div class="tl" role="img" aria-label="تردد این روز">
+                <div class="tl" role="img" aria-label=words::timeline::LABEL>
                     <div class="core" style=format!("inset-inline-start: {}; width: {}", pos(pol.core_start), len(pol.core_start, pol.core_end))></div>
                     {pairs.into_iter().enumerate().map(|(n, (a, b, pending))| view! {
                         <div class=if pending { "bar presence unapproved" } else { "bar presence" }
                             style=format!("inset-inline-start: {}; width: {}; --i: {n}", pos(a), len(a, b))
-                            title=format!("{} تا {}{}", clock(a), clock(b), if pending { " · تأییدنشده" } else { "" })></div>
+                            title=words::timeline::Stay { start: clock(a), end: clock(b), note: if pending { words::timeline::STAY_PENDING } else { "" } }.to_string()></div>
                     }).collect_view()}
                     {hourly.into_iter().map(|(a, b, pending)| view! {
                         <div class=if pending { "bar leave unapproved" } else { "bar leave" }
                             style=format!("inset-inline-start: {}; width: {}", pos(a), len(a, b))
-                            title=format!("مرخصی ساعتی {} تا {}", clock(a), clock(b))></div>
+                            title=text::day::inputs::HourlyLeave { start: clock(a), end: clock(b) }.to_string()></div>
                     }).collect_view()}
                     {typed.map(|(a, b)| view! {
                         <div class="bar request" style=format!("inset-inline-start: {}; width: {}", pos(a), len(a, b))
-                            title=format!("درخواست تو: {} تا {}", clock(a), clock(b))></div>
+                            title=words::timeline::Asked { start: clock(a), end: clock(b) }.to_string()></div>
                     })}
                     {lone.map(|a| view! {
-                        <div class="bar missing" style=format!("inset-inline-start: {}; width: 3px", pos(a)) title="تردد بی‌جفت"></div>
+                        <div class="bar missing" style=format!("inset-inline-start: {}; width: 3px", pos(a)) title=text::common::reason::UNPAIRED_PUNCH></div>
                     })}
                     <div class="ticks">{ticks.into_iter().map(|h| view! { <span style=format!("inset-inline-start: {}", pos(Minutes::hm(h, 0)))>{num(h)}</span> }).collect_view()}</div>
                 </div>
                 <div class="axis-legend">
-                    {empty.then(|| view! { <span class="sub">"سامانه برای این روز ترددی ندارد."</span> })}
-                    <span class="st"><span class="dot presence"></span>"حضور"</span>
-                    <span class="st"><span class="dot leave"></span>"مرخصی ساعتی"</span>
-                    <span class="st"><span class="dot accent"></span>"ساعت درخواست"</span>
-                    <span class="st"><span class="dot unapproved"></span>"تأییدنشده"</span>
+                    {empty.then(|| view! { <span class="sub">{words::timeline::EMPTY}</span> })}
+                    <span class="st"><span class="dot presence"></span>{text::day::timeline::legend::PRESENCE}</span>
+                    <span class="st"><span class="dot leave"></span>{text::day::timeline::legend::HOURLY_LEAVE}</span>
+                    <span class="st"><span class="dot accent"></span>{words::timeline::LEGEND_ASKED}</span>
+                    <span class="st"><span class="dot unapproved"></span>{words::timeline::LEGEND_PENDING}</span>
                 </div>
             </div>
         </div>
@@ -770,11 +770,11 @@ pub fn Requests() -> impl IntoView {
     let c = ctx();
     let q = use_query_map();
     view! {
-        <Toolbar title="درخواست‌ها".into()>
-            <A href="/requests/list" attr:class="tbb" attr:title="فهرست درخواست‌های این دوره"
-                attr:aria-label="فهرست درخواست‌های این دوره">
+        <Toolbar title=words::TITLE.into()>
+            <A href="/requests/list" attr:class="tbb" attr:title=words::MINE_TIP
+                attr:aria-label=words::MINE_TIP>
                 <Icon d=ICON_LIST/>
-                <span class="tbb-label">"فهرست درخواست‌ها"</span>
+                <span class="tbb-label">{words::MINE_LIST}</span>
                 {move || {
                     let n = c.queue.with(Vec::len);
                     (n > 0).then(|| view! { <span class="badge">{num(n)}</span> })
@@ -796,15 +796,15 @@ pub fn Requests() -> impl IntoView {
 pub fn RequestList() -> impl IntoView {
     let list = fetch(api::leaves);
     view! {
-        <Toolbar title="درخواست‌های من".into()>
-            <A href="/requests" attr:class="tbb has-count" attr:title="درخواست تازه" attr:aria-label=move || {
+        <Toolbar title=words::MINE.into()>
+            <A href="/requests" attr:class="tbb has-count" attr:title=words::NEW_REQUEST attr:aria-label=move || {
                 match crate::send::queued(ctx()) {
-                    0 => "درخواست تازه".to_string(),
-                    n => format!("درخواست تازه، {} درخواست در صف", num(n)),
+                    0 => words::NEW_REQUEST.to_string(),
+                    n => words::new_queued(num(n)),
                 }
             }>
                 <Icon d=ICON_PLUS/>
-                <span class="tbb-label">"درخواست تازه"</span>
+                <span class="tbb-label">{words::NEW_REQUEST}</span>
                 // The queue is on the form's page: its count rides on the button that goes there.
                 {move || match crate::send::queued(ctx()) {
                     0 => None,
@@ -822,11 +822,11 @@ pub fn RequestList() -> impl IntoView {
 pub fn RequestsPanel(on_close: Callback<()>) -> impl IntoView {
     let list = fetch(api::leaves);
     view! {
-        <section class="day-panel enter" aria-label="درخواست‌های این دوره">
+        <section class="day-panel enter" aria-label=text::calendar::toolbar::REQUESTS>
             <div class="tb">
-                <span class="tbt">"درخواست‌های من"</span>
+                <span class="tbt">{words::MINE}</span>
                 <div class="tbg glass">
-                    <button class="tbb" type="button" aria-label="بستن" title="بستن"
+                    <button class="tbb" type="button" aria-label=text::day::CLOSE title=text::day::CLOSE
                         on:click=move |_| on_close.run(())><Icon d=ICON_X/></button>
                 </div>
             </div>
@@ -858,9 +858,9 @@ pub fn Queue() -> impl IntoView {
                     return;
                 }
                 let title = if all.len() == 1 {
-                    "ارسال درخواست".to_string()
+                    words::form::TITLE.to_string()
                 } else {
-                    format!("ارسال صف · {} درخواست", num(all.len()))
+                    words::form::send_queue(num(all.len()))
                 };
                 // The queue empties when sending starts, not when the dialog opens: a canceled
                 // send leaves it as it was.
@@ -885,11 +885,11 @@ pub fn Queue() -> impl IntoView {
                             <span class="grow">
                                 <span class="v">{label}</span>
                                 {(many > 1).then(|| view! {
-                                    <span class="sub">{format!("{} درخواست با هم", num(many))}</span>
+                                    <span class="sub">{words::queue::many(num(many))}</span>
                                 })}
                             </span>
-                            <button class="ibtn" type="button" aria-label="برداشتن از صف"
-                                title="برداشتن از صف"
+                            <button class="ibtn" type="button" aria-label=words::queue::REMOVE
+                                title=words::queue::REMOVE
                                 on:click=move |_| c.queue.update(|q| {
                                     if i < q.len() {
                                         q.remove(i);
@@ -904,17 +904,17 @@ pub fn Queue() -> impl IntoView {
             view! {
                 <section class="queue">
                     <div class="cap qcap">
-                        <span>{format!("در صف ارسال · {}", num(n))}</span>
-                        <span class="sub">"هر وقت خواستی همه را یک‌جا بفرست."</span>
+                        <span>{words::queue::title(num(n))}</span>
+                        <span class="sub">{words::queue::TEXT}</span>
                     </div>
                     <div class="grp qlist">{rows}</div>
                     <div class="row qfoot">
-                        <span class="sub">{format!("{} درخواست در انتظار ارسال است.", num(n))}</span>
+                        <span class="sub">{words::queue::waiting(num(n))}</span>
                         <span class="acts">
-                            <button class="btn" type="button" on:click=clear>"خالی کردن صف"</button>
+                            <button class="btn" type="button" on:click=clear>{words::queue::CLEAR}</button>
                             <button class="btn pri" type="button" on:click=send_all
                                 disabled=move || !send::can_open(c)>
-                                {format!("ارسال صف ({})", num(n))}
+                                {words::queue::send(num(n))}
                             </button>
                         </span>
                     </div>
@@ -1082,9 +1082,9 @@ pub fn RequestForm(prefill: Prefill, #[prop(optional)] compact: bool) -> impl In
             Ok((reqs, after)) => {
                 error.set(None);
                 let title = if editing.get_untracked().is_some() {
-                    "ویرایش درخواست در سامانه"
+                    words::form::SEND_EDIT
                 } else {
-                    "ارسال درخواست به سامانه"
+                    words::form::SEND
                 };
                 send::confirm_after(title, reqs, after);
             }
@@ -1108,10 +1108,7 @@ pub fn RequestForm(prefill: Prefill, #[prop(optional)] compact: bool) -> impl In
                 c.queue.update(|q| {
                     q.extend(reqs.into_iter().map(|r| send::Queued { requests: vec![r] }))
                 });
-                toast(format!(
-                    "به صف اضافه شد · {} در انتظار ارسال",
-                    num(c.queue.with(Vec::len))
-                ));
+                toast(words::queue::added(num(c.queue.with(Vec::len))));
             }
             Err(e) => error.set(Some(e)),
         }
@@ -1125,24 +1122,21 @@ pub fn RequestForm(prefill: Prefill, #[prop(optional)] compact: bool) -> impl In
     view! {
         {(!compact).then(|| view! {
             <header class="stack" style="gap: 4px">
-                <h1 class="lt">{move || if editing.get().is_some() { "ویرایش درخواست" } else { "درخواست تازه" }}</h1>
-                <p class="sub">"از همین‌جا به سامانه می‌فرستی. پیش از ارسال، دقیقاً می‌بینی چه می‌رود و خودت تأییدش می‌کنی."</p>
+                <h1 class="lt">{move || if editing.get().is_some() { words::form::EDIT_TITLE } else { words::NEW_REQUEST }}</h1>
+                <p class="sub">{words::form::INTRO}</p>
             </header>
         })}
         {move || editing.get().map(|r| {
             view! {
                 <div class="banner info">
-                    <span>{format!(
-                        "به جای «{}». اول درخواست تازه ثبت می‌شود، بعد قبلی حذف می‌شود.",
-                        crate::status::request_text(&r.was)
-                    )}</span>
-                    <button class="btn" type="button" on:click=cancel>"انصراف از ویرایش"</button>
+                    <span>{words::form::replaces(crate::status::request_text(&r.was))}</span>
+                    <button class="btn" type="button" on:click=cancel>{words::form::CANCEL_EDIT}</button>
                 </div>
             }
         })}
         <form class="grp" on:submit=review>
             <div class="row">
-                <span class="seg wrap" role="group" aria-label="نوع درخواست">
+                <span class="seg wrap" role="group" aria-label=words::form::KIND>
                     {move || chips.get().into_iter().map(|chip| view! {
                         <button type="button" class="seg-in" aria-pressed=move || (Chip::of(kind.get()) == chip).to_string()
                             on:click=move |_| {
@@ -1162,14 +1156,14 @@ pub fn RequestForm(prefill: Prefill, #[prop(optional)] compact: bool) -> impl In
                 if type_options.get().is_empty() {
                     view! {
                         <div class="row fold-row">
-                            <span class="sub">"سامانه‌ی جدید برای حساب تو نوع مرخصی‌ای تعریف نکرده؛ از کارگزینی بپرس."</span>
+                            <span class="sub">{words::form::NO_LEAVE_TYPES}</span>
                         </div>
                     }.into_any()
                 } else {
                     view! {
                         <div class="row fold-row">
-                            <label for="req-type">"نوع مرخصی"</label>
-                            <Select id="req-type" label="نوع مرخصی" width="220px"
+                            <label for="req-type">{words::form::LEAVE_TYPE}</label>
+                            <Select id="req-type" label=words::form::LEAVE_TYPE width="220px"
                                 options=type_options
                                 value=Signal::derive(move || kind.get().param().to_string())
                                 on_change=Callback::new(move |v: String| {
@@ -1184,55 +1178,55 @@ pub fn RequestForm(prefill: Prefill, #[prop(optional)] compact: bool) -> impl In
                 }
             })}
             <div class="row">
-                <label for="req-date">{move || if kind.get().whole_days() { "از تاریخ" } else { "تاریخ" }}</label>
-                {day("req-date", date, "۱۴۰۵/۰۷/۲۲")}
+                <label for="req-date">{move || if kind.get().whole_days() { words::form::FROM_DATE } else { text::calendar::table::column::DATE }}</label>
+                {day("req-date", date, words::form::DATE_EXAMPLE)}
             </div>
             {move || match kind.get() {
                 Kind::Punch => view! {
-                    <div class="row"><label for="req-from">"ورود"</label>{time("req-from", from, "۰۸:۳۰")}</div>
-                    <div class="row"><label for="req-to">"خروج"</label>{time("req-to", to, "۱۷:۳۰")}</div>
-                    <div class="row"><span class="sub">"یکی از دو ساعت کافی است؛ برای روز دورکاری هر دو را بنویس."</span></div>
+                    <div class="row"><label for="req-from">{text::calendar::table::column::ENTRY}</label>{time("req-from", from, words::form::ENTRY_EXAMPLE)}</div>
+                    <div class="row"><label for="req-to">{text::calendar::table::column::EXIT}</label>{time("req-to", to, words::form::EXIT_EXAMPLE)}</div>
+                    <div class="row"><span class="sub">{words::form::ONE_TIME_IS_ENOUGH}</span></div>
                 }.into_any(),
                 Kind::Hourly | Kind::Overtime | Kind::Mission => view! {
                     <div class="row">
-                        <label for="req-from">{move || if kind.get() == Kind::Mission { "شروع ماموریت" } else { "از ساعت" }}</label>
-                        {time("req-from", from, "۱۵:۰۰")}
+                        <label for="req-from">{move || if kind.get() == Kind::Mission { words::form::MISSION_START } else { words::form::FROM_TIME }}</label>
+                        {time("req-from", from, words::form::START_EXAMPLE)}
                     </div>
                     <div class="row">
-                        <label for="req-to">{move || if kind.get() == Kind::Mission { "پایان ماموریت" } else { "تا ساعت" }}</label>
-                        {time("req-to", to, "۱۷:۰۰")}
+                        <label for="req-to">{move || if kind.get() == Kind::Mission { words::form::MISSION_END } else { words::form::TO_TIME }}</label>
+                        {time("req-to", to, words::form::END_EXAMPLE)}
                     </div>
                 }.into_any(),
                 Kind::Daily | Kind::Sick | Kind::Women | Kind::UnpaidSick | Kind::Unpaid => view! {
                     <div class="row">
-                        <label for="req-until">"تا تاریخ " <span class="sub">"(اگر بیش از یک روز است)"</span></label>
-                        {day("req-until", until, "۱۴۰۵/۰۷/۲۴")}
+                        <label for="req-until">{words::form::TO_DATE} <span class="sub">{words::form::TO_DATE_NOTE}</span></label>
+                        {day("req-until", until, words::form::TO_DATE_EXAMPLE)}
                     </div>
                 }.into_any(),
             }}
             {move || matches!(kind.get(), Kind::Sick | Kind::UnpaidSick).then(|| view! {
-                <div class="row fold-row"><span class="sub">"مدرک پزشکی را طبق روال اداره بده."</span></div>
+                <div class="row fold-row"><span class="sub">{words::form::SICK_DOCUMENT}</span></div>
             })}
             {move || (kind.get() == Kind::Overtime && !matches!(c.status.get(), Some(Ok(s)) if s.can_overtime)).then(|| view! {
-                <div class="row fold-row"><span class="diff">"سامانه جدید هنوز مجوز اضافه‌کار را از شناور نمی‌گیرد؛ آن را در خود سامانه ثبت کن."</span></div>
+                <div class="row fold-row"><span class="diff">{words::form::NO_OVERTIME_ES}</span></div>
             })}
             {move || (kind.get() == Kind::Women).then(|| view! {
-                <div class="row fold-row"><span class="sub">"اگر این دوره گرفته باشی، پیش از ارسال هشدار می‌بینی."</span></div>
+                <div class="row fold-row"><span class="sub">{words::form::WOMEN_WARNING}</span></div>
             })}
             // Asked 1405/09/25: an hourly leave is at most `hourly_leave_max`; longer is only warned of.
             {move || {
                 let cap = hourly_cap.get().filter(|c| *c > Minutes::ZERO)?;
                 let (a, b) = (parse_clock(&from.get())?, parse_clock(&to.get())?);
                 (kind.get() == Kind::Hourly && Minutes(b - a) > cap).then(|| view! {
-                    <div class="row fold-row"><span class="diff">{format!("مرخصی ساعتی بیشتر از {} است؛ سامانه شاید نپذیرد. برای این مدت مرخصی روزانه بگیر.", span(cap))}</span></div>
+                    <div class="row fold-row"><span class="diff">{words::form::over_cap(span(cap))}</span></div>
                 })
             }}
             {move || (kind.get() == Kind::Overtime).then(|| view! {
-                <div class="row"><span class="sub">"مجوز اضافه‌کار در تراز شناور اثری ندارد؛ با وضعیتش در فهرست زیر می‌آید."</span></div>
+                <div class="row"><span class="sub">{words::form::OVERTIME_NOTE}</span></div>
             })}
             <div class="row">
-                <label for="req-note">"توضیح"</label>
-                <input id="req-note" class="input" style="min-width: 0; width: 260px" placeholder="مثلاً: دورکاری"
+                <label for="req-note">{words::form::NOTE}</label>
+                <input id="req-note" class="input" style="min-width: 0; width: 260px" placeholder=words::form::NOTE_EXAMPLE
                     prop:value=move || note.get() on:input=move |e| note.set(event_target_value(&e))/>
             </div>
             {move || preview(kind.get(), &date.get(), &until.get(), &from.get(), &to.get()).map(|p| view! {
@@ -1244,13 +1238,13 @@ pub fn RequestForm(prefill: Prefill, #[prop(optional)] compact: bool) -> impl In
             {move || (!on_whole_day.get() && !compact).then(|| view! { <DayAxis date=date from=from to=to/> })}
             {move || error.get().map(|e| view! { <div class="row"><span class="diff">{e}</span></div> })}
             <div class="row req-send">
-                <span class="sub">"«افزودن به صف» درخواست را نگه می‌دارد تا چند درخواست را با هم بفرستی؛ «بررسی و ارسال» همان حالا می‌فرستد. هر درخواست تا تأیید سرپرست در انتظار می‌ماند."</span>
+                <span class="sub">{words::form::QUEUE_NOTE}</span>
                 <span class="acts">
                     {move || (!has_edit.get()).then(|| view! {
-                        <button class="btn" type="button" on:click=move |_| enqueue.run(())>"افزودن به صف"</button>
+                        <button class="btn" type="button" on:click=move |_| enqueue.run(())>{words::form::ADD_TO_QUEUE}</button>
                     })}
                     <button class="btn pri" type="submit" disabled=move || !send::can_open(c)>
-                        {move || if has_edit.get() { "بررسی و ارسال ویرایش" } else { "بررسی و ارسال…" }}
+                        {move || if has_edit.get() { words::form::REVIEW_EDIT } else { words::form::REVIEW }}
                     </button>
                 </span>
             </div>
@@ -1276,25 +1270,25 @@ fn limits_view(m: dto::LeaveLimitsDto) -> impl IntoView {
         view! {
             <div class="limit" style=format!("--i: {i}")>
                 <span class="sub">{title}</span>
-                <span class="v">{format!("{} از {}", num(used), num(allowed))}</span>
+                <span class="v">{words::limits::Used { used: num(used), allowed: num(allowed) }.to_string()}</span>
                 <span class="meter" class:over=over aria-hidden="true"><span style=format!("width: {pct:.1}%")></span></span>
-                <span class="s">{if over { "از سقف گذشته؛ سامانه شاید نپذیرد".to_string() } else if left == 0 { "سقفش پر است".to_string() } else { note }}</span>
+                <span class="s">{if over { words::limits::OVER.to_string() } else if left == 0 { words::limits::FULL.to_string() } else { note }}</span>
             </div>
         }
     };
     let y = m.year.start.jalali().year;
     view! {
         <section>
-            <div class="cap">"سقف مرخصی‌های خاص"</div>
+            <div class="cap">{words::limits::TITLE}</div>
             <div class="grp metrics limits" style=if women { "grid-template-columns: repeat(2, minmax(0, 1fr))" } else { "grid-template-columns: minmax(0, 1fr)" }>
                 {meter(
-                    format!("استعلاجی سال {}", num(y)),
+                    words::limits::sick(num(y)),
                     m.sick_used,
                     m.sick_allowed,
                     if m.year_known {
-                        format!("{} روز دیگر مانده", num(m.sick_allowed.saturating_sub(m.sick_used)))
+                        words::limits::left(num(m.sick_allowed.saturating_sub(m.sick_used)))
                     } else {
-                        "فقط آنچه شناور تا حالا دیده؛ بعد از همگام‌سازی کامل می‌شود".to_string()
+                        words::limits::ONLY_SEEN.to_string()
                     },
                     0,
                 )}
@@ -1302,7 +1296,7 @@ fn limits_view(m: dto::LeaveLimitsDto) -> impl IntoView {
                     format!("{women_name} · {}", month_year(m.period.end.jalali())),
                     m.women_used,
                     m.women_allowed,
-                    if m.women_used == 0 { "هنوز در این دوره نگرفته‌ای".to_string() } else { "این دوره گرفته‌ای".to_string() },
+                    if m.women_used == 0 { words::limits::WOMEN_FREE.to_string() } else { words::limits::WOMEN_TAKEN.to_string() },
                     1,
                 ))}
             </div>
@@ -1312,11 +1306,11 @@ fn limits_view(m: dto::LeaveLimitsDto) -> impl IntoView {
 
 fn view(l: LeavesDto) -> impl IntoView {
     let day = l.daily_leave;
-    let used = format!(
-        "استفاده‌شده در {}: {} (طبق شناور)",
-        period_title(l.range.end.jalali(), l.range),
-        days_hours(l.used, day)
-    );
+    let used = words::limits::WomenUsed {
+        range: period_title(l.range.end.jalali(), l.range),
+        day: days_hours(l.used, day),
+    }
+    .to_string();
     let status = |a: dto::Approval| {
         view! { <span class="st"><span class=format!("dot {}", approval_class(a))></span>{approval_text(a)}</span> }
     };
@@ -1324,11 +1318,11 @@ fn view(l: LeavesDto) -> impl IntoView {
     let actions_with = |edit: Option<String>, withdraw: RequestDto, title: String| {
         view! {
             <span class="req-acts">
-                {edit.map(|href| view! { <A href=href attr:class="btn sm">"ویرایش"</A> })}
+                {edit.map(|href| view! { <A href=href attr:class="btn sm">{text::day::inputs::EDIT}</A> })}
                 <button class="btn sm danger" type="button"
                     on:click=move |_| {
                         send::confirm(title.clone(), vec![withdraw.clone()]);
-                    }>"حذف"</button>
+                    }>{text::day::inputs::WITHDRAW}</button>
             </span>
         }
     };
@@ -1347,47 +1341,47 @@ fn view(l: LeavesDto) -> impl IntoView {
     }
     view! {
         <section>
-            <div class="cap">"مانده مرخصی استحقاقی"</div>
+            <div class="cap">{words::balance::TITLE}</div>
             <div class="grp metrics" style="grid-template-columns: repeat(3, minmax(0, 1fr))">
                 {match l.balance {
                     Some(b) => view! {
-                        <div><span class="sub">"تا پایان سال"</span><span class="v">{days_hours(b.to_end_of_year, day)}</span><span class="s">{format!("{} ساعت · طبق سامانه", span(b.to_end_of_year))}</span></div>
-                        <div><span class="sub">"تا پایان دوره قبل"</span><span class="v">{days_hours(b.to_end_of_last_period, day)}</span><span class="s">"طبق سامانه"</span></div>
+                        <div><span class="sub">{words::balance::TO_YEAR_END}</span><span class="v">{days_hours(b.to_end_of_year, day)}</span><span class="s">{words::balance::to_year_end_note(span(b.to_end_of_year))}</span></div>
+                        <div><span class="sub">{words::balance::TO_LAST_PERIOD}</span><span class="v">{days_hours(b.to_end_of_last_period, day)}</span><span class="s">{words::balance::BY_SYSTEM}</span></div>
                     }.into_any(),
                     None => view! {
-                        <div style="grid-column: span 2"><span class="sub">"مانده"</span><span class="v">"–"</span><span class="s">"هنوز از سامانه نیامده"</span></div>
+                        <div style="grid-column: span 2"><span class="sub">{words::balance::LEFT}</span><span class="v">"–"</span><span class="s">{words::balance::UNKNOWN}</span></div>
                     }.into_any(),
                 }}
-                <div><span class="sub">"این دوره"</span><span class="v">{days_hours(l.used, day)}</span><span class="s">{format!("هر روز = {} ساعت", span(day))}</span></div>
+                <div><span class="sub">{words::balance::THIS_PERIOD}</span><span class="v">{days_hours(l.used, day)}</span><span class="s">{words::balance::day_is(span(day))}</span></div>
             </div>
             <p class="sub" style="padding: 6px 4px 0">{used}</p>
         </section>
         {l.limits.map(limits_view)}
         <section>
-            <div class="cap">"مرخصی‌ها"</div>
+            <div class="cap">{words::lists::LEAVES}</div>
             <div class="grp">
-                <div class="lrow h"><span>"نوع"</span><span>"تاریخ"</span><span>"مدت"</span><span>"وضعیت"</span></div>
-                {leaves_empty.then(|| view! { <div class="empty-state"><crate::art::Tray/>"این دوره مرخصی نداری."</div> })}
+                <div class="lrow h"><span>{words::lists::KIND}</span><span>{text::calendar::table::column::DATE}</span><span>{words::lists::LENGTH}</span><span>{text::calendar::table::column::STATUS}</span></div>
+                {leaves_empty.then(|| view! { <div class="empty-state"><crate::art::Tray/>{words::lists::NO_LEAVES}</div> })}
                 {groups.into_iter().map(|g| {
                     let first = g[0].clone();
                     let last = g.last().cloned().unwrap_or_else(|| first.clone());
                     let days = g.len();
                     let until = (days > 1).then_some(last.date);
                     let kind_name = match first.kind {
-                        LeaveKind::Hourly { .. } => "ساعتی",
+                        LeaveKind::Hourly { .. } => words::leave_type::HOURLY,
                         k @ (LeaveKind::Daily | LeaveKind::Sick | LeaveKind::Women | LeaveKind::Unpaid) => {
                             crate::status::whole_day_name(Some(k))
                         }
-                        LeaveKind::Unknown => "نامشخص",
+                        LeaveKind::Unknown => text::common::approval::UNKNOWN,
                     };
                     let when = match first.kind {
-                        LeaveKind::Hourly { start, end } => format!("{} · {} تا {}", day_month(first.jalali), clock(start), clock(end)),
-                        _ if days > 1 => format!("{} تا {}", day_month(first.jalali), day_month(last.jalali)),
+                        LeaveKind::Hourly { start, end } => words::lists::OnHours { date: day_month(first.jalali), start: clock(start), end: clock(end) }.to_string(),
+                        _ if days > 1 => text::common::date::Range { from: day_month(first.jalali), until: day_month(last.jalali) }.to_string(),
                         _ => day_month(first.jalali),
                     };
                     let dur = match first.kind {
                         LeaveKind::Hourly { start, end } => span(end - start),
-                        _ => format!("{} روز", num(days)),
+                        _ => words::lists::days(num(days)),
                     };
                     let pending = first.status == dto::Approval::Pending;
                     let base = first.id.split('@').next().unwrap_or(&first.id).to_string();
@@ -1405,9 +1399,9 @@ fn view(l: LeavesDto) -> impl IntoView {
                     let withdraw = RequestDto::WithdrawLeave { id: base, date: first.date, until };
                     let whole_row = days > 1;
                     let label = if whole_row {
-                        format!("حذف مرخصی {kind_name} {} تا {}، هر {} روز با هم", day_month(first.jalali), day_month(last.jalali), num(days))
+                        words::lists::WithdrawLeave { kind: kind_name, from: day_month(first.jalali), until: day_month(last.jalali), days: num(days) }.to_string()
                     } else {
-                        "حذف درخواست از سامانه".to_string()
+                        text::day::inputs::WITHDRAW_TITLE.to_string()
                     };
                     view! {
                         <div class="lrow">
@@ -1427,7 +1421,7 @@ fn view(l: LeavesDto) -> impl IntoView {
         // Telework missions (the new system): editable/deleted while pending (1405/09/09).
         {(!l.missions.is_empty()).then(|| view! {
             <section class="mission-list">
-                <div class="cap">"ماموریت‌های دورکاری"</div>
+                <div class="cap">{words::lists::MISSIONS}</div>
                 <div class="grp">
                     {l.missions.into_iter().map(|m| {
                         let pending = m.status == dto::Approval::Pending;
@@ -1444,12 +1438,12 @@ fn view(l: LeavesDto) -> impl IntoView {
                         let withdraw = RequestDto::WithdrawMission { date: m.date, start: m.start, end: m.end };
                         view! {
                             <div class="lrow">
-                                <span>"ماموریت دورکاری"</span>
-                                <A href=day_href(m.jalali)>{format!("{} · {} تا {}", day_month(m.jalali), clock(m.start), clock(m.end))}</A>
+                                <span>{words::kind::MISSION}</span>
+                                <A href=day_href(m.jalali)>{words::lists::OnHours { date: day_month(m.jalali), start: clock(m.start), end: clock(m.end) }.to_string()}</A>
                                 <span>{span(m.end - m.start)}</span>
                                 <span class="req-end">
                                     {status(m.status)}
-                                    {pending.then(|| actions_with(edit, withdraw, "حذف ماموریت از سامانه".to_string()))}
+                                    {pending.then(|| actions_with(edit, withdraw, words::lists::WITHDRAW_MISSION_TITLE.to_string()))}
                                 </span>
                             </div>
                         }
@@ -1458,13 +1452,13 @@ fn view(l: LeavesDto) -> impl IntoView {
             </section>
         })}
         <section>
-            <div class="cap">"مجوزهای اضافه‌کار"</div>
+            <div class="cap">{words::lists::OVERTIME}</div>
             <div class="grp">
-                {overtime_empty.then(|| view! { <div class="empty-state"><crate::art::Tray/>"این دوره مجوز اضافه‌کار نداری."</div> })}
+                {overtime_empty.then(|| view! { <div class="empty-state"><crate::art::Tray/>{words::lists::NO_OVERTIME}</div> })}
                 {l.overtime.into_iter().map(|o| view! {
                     <div class="lrow">
-                        <span>"اضافه‌کار"</span>
-                        <A href=day_href(o.jalali)>{format!("{} · {} تا {}", day_month(o.jalali), clock(o.start), clock(o.end))}</A>
+                        <span>{text::calendar::table::status::OVERTIME}</span>
+                        <A href=day_href(o.jalali)>{words::lists::OnHours { date: day_month(o.jalali), start: clock(o.start), end: clock(o.end) }.to_string()}</A>
                         <span>{span(o.end - o.start)}</span>
                         {status(o.status)}
                     </div>
@@ -1508,9 +1502,9 @@ fn haystack(p: &dto::PunchRequestDto) -> String {
     fold(&format!(
         "{} {} {} {}/{:02}/{:02} {:02}/{:02} {}/{} {:02}:{:02} {}:{:02} {}",
         if p.kind == PunchKind::In {
-            "ورود"
+            text::calendar::table::column::ENTRY
         } else {
-            "خروج"
+            text::calendar::table::column::EXIT
         },
         crate::format::weekday_name(p.date.weekday()),
         day_month(j),
@@ -1615,22 +1609,22 @@ fn PunchList(items: Vec<dto::PunchRequestDto>) -> impl IntoView {
     view! {
         <section class="plist">
             <div class="cap plist-cap">
-                <span>"ورود و خروج دستی"</span>
+                <span>{text::day::requests::PUNCH}</span>
                 {(total > 0).then(|| view! {
                     <span class="sub plist-count" aria-live="polite">{move || {
                         let n = shown.with(Vec::len);
-                        if filtered() { format!("{} از {}", num(n), num(total)) } else { format!("{} درخواست", num(total)) }
+                        if filtered() { words::limits::Used { used: num(n), allowed: num(total) }.to_string() } else { words::punches::count(num(total)) }
                     }}</span>
                 })}
             </div>
             <div class="grp plist-box">
-                {(total == 0).then(|| view! { <div class="empty-state"><crate::art::Tray/>"این دوره ورود یا خروج دستی نفرستاده‌ای."</div> })}
+                {(total == 0).then(|| view! { <div class="empty-state"><crate::art::Tray/>{words::punches::EMPTY}</div> })}
                 {(total > 0).then(|| view! {
                     <div class="plist-tools">
                         <label class="psearch">
                             <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d=ICON_SEARCH></path></svg>
-                            <input type="search" class="psearch-in" aria-label="جستجو در ورود و خروج‌ها"
-                                placeholder="جستجو: ۱۲ آبان، ۰۸:۳۰، خروج، ردشده…"
+                            <input type="search" class="psearch-in" aria-label=words::punches::SEARCH
+                                placeholder=words::punches::SEARCH_HINT
                                 prop:value=move || query.get()
                                 on:input=move |e| query.set(event_target_value(&e))
                                 on:keydown=move |e| if e.key() == "Escape" && !query.get_untracked().is_empty() {
@@ -1638,24 +1632,24 @@ fn PunchList(items: Vec<dto::PunchRequestDto>) -> impl IntoView {
                                     query.set(String::new());
                                 }/>
                             {move || (!query.with(String::is_empty)).then(|| view! {
-                                <button type="button" class="psearch-x" aria-label="پاک کردن جستجو" title="پاک کردن جستجو"
+                                <button type="button" class="psearch-x" aria-label=text::calendar::table::CLEAR_SEARCH title=text::calendar::table::CLEAR_SEARCH
                                     on:click=move |_| query.set(String::new())>
                                     <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d=ICON_CLEAR></path></svg>
                                 </button>
                             })}
                         </label>
-                        <span class="seg" role="group" aria-label="نوع">
-                            {seg("همه", Which::All)}{seg("ورود", Which::In)}{seg("خروج", Which::Out)}
+                        <span class="seg" role="group" aria-label=words::lists::KIND>
+                            {seg(text::calendar::table::filter::ALL, Which::All)}{seg(text::calendar::table::column::ENTRY, Which::In)}{seg(text::calendar::table::column::EXIT, Which::Out)}
                         </span>
-                        <span class="pchips" role="group" aria-label="وضعیت">
-                            {chip("همه", None, total)}
-                            {(pending > 0).then(|| chip("در انتظار", Some(dto::Approval::Pending), pending))}
-                            {(approved > 0).then(|| chip("تأییدشده", Some(dto::Approval::Approved), approved))}
-                            {(rejected > 0).then(|| chip("ردشده", Some(dto::Approval::Rejected), rejected))}
+                        <span class="pchips" role="group" aria-label=text::calendar::table::column::STATUS>
+                            {chip(text::calendar::table::filter::ALL, None, total)}
+                            {(pending > 0).then(|| chip(words::form::WAITING, Some(dto::Approval::Pending), pending))}
+                            {(approved > 0).then(|| chip(text::common::approval::APPROVED, Some(dto::Approval::Approved), approved))}
+                            {(rejected > 0).then(|| chip(words::punches::REJECTED, Some(dto::Approval::Rejected), rejected))}
                         </span>
                     </div>
                     <div class="prow h" aria-hidden="true">
-                        <span>"نوع"</span><span>"روز"</span><span>"ساعت"</span><span>"وضعیت"</span><span></span>
+                        <span>{words::lists::KIND}</span><span>{text::calendar::table::column::DAY}</span><span>{words::punches::TIME}</span><span>{text::calendar::table::column::STATUS}</span><span></span>
                     </div>
                     <div class="prows" role="list">
                         <For each=move || shown.get() key=|i| *i let:i>
@@ -1682,7 +1676,7 @@ fn PunchList(items: Vec<dto::PunchRequestDto>) -> impl IntoView {
                                         class:odd=move || place.with(|a| a[i].is_some_and(|n| n % 2 == 1))>
                                         <span class="pkind" class:out=!entry>
                                             <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d=if entry { ICON_IN } else { ICON_OUT }></path></svg>
-                                            {if entry { "ورود" } else { "خروج" }}
+                                            {if entry { text::calendar::table::column::ENTRY } else { text::calendar::table::column::EXIT }}
                                         </span>
                                         <A href=day_href(p.jalali) attr:class="pday">
                                             <span class="pwd">{crate::format::weekday_name(p.date.weekday())}</span>
@@ -1690,15 +1684,15 @@ fn PunchList(items: Vec<dto::PunchRequestDto>) -> impl IntoView {
                                         </A>
                                         <span class="ptime">{clock(p.at)}</span>
                                         <span class="st"><span class=format!("dot {}", approval_class(p.status))></span>{approval_text(p.status)}
-                                            {unlisted.then(|| view! { <span class="unlisted-chip" title="در بایگانی «تأییدشده» است ولی در گزارش تردد سامانه نیست؛ شاید سامانه تغییرش داده یا حذفش کرده">"در گزارش نیست"</span> })}
+                                            {unlisted.then(|| view! { <span class="unlisted-chip" title=words::punches::NOT_IN_REPORT_TIP>{words::punches::NOT_IN_REPORT}</span> })}
                                         </span>
                                         <span class="req-acts">
                                             {pending.then(|| view! {
-                                                <A href=edit attr:class="btn sm">"ویرایش"</A>
+                                                <A href=edit attr:class="btn sm">{text::day::inputs::EDIT}</A>
                                                 <button class="btn sm danger" type="button"
                                                     on:click=move |_| {
-                                                        send::confirm("حذف درخواست از سامانه", vec![withdraw.clone()]);
-                                                    }>"حذف"</button>
+                                                        send::confirm(text::day::inputs::WITHDRAW_TITLE, vec![withdraw.clone()]);
+                                                    }>{text::day::inputs::WITHDRAW}</button>
                                             })}
                                         </span>
                                     </div>
@@ -1709,11 +1703,11 @@ fn PunchList(items: Vec<dto::PunchRequestDto>) -> impl IntoView {
                     {move || shown.with(Vec::is_empty).then(|| view! {
                         <div class="empty-state plist-none">
                             <span>{move || if query.with(|q| q.trim().is_empty()) {
-                                "با این فیلترها چیزی نیست.".to_string()
+                                words::punches::NO_MATCH.to_string()
                             } else {
-                                format!("چیزی با «{}» پیدا نشد.", query.get().trim())
+                                words::punches::not_found(query.get().trim())
                             }}</span>
-                            <button class="btn sm" type="button" on:click=move |_| clear()>"پاک کردن فیلترها"</button>
+                            <button class="btn sm" type="button" on:click=move |_| clear()>{text::calendar::table::empty::CLEAR}</button>
                         </div>
                     })}
                 })}

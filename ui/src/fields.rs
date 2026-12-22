@@ -4,6 +4,7 @@
 
 use domain::{Date, JalaliDate, Weekday};
 use leptos::prelude::*;
+use text::fields as words;
 use wasm_bindgen::JsCast;
 
 use crate::app::{Icon, ctx};
@@ -266,25 +267,25 @@ pub fn DateInput(
             <input id=id class="input ltr" type="text" inputmode="numeric" autocomplete="off" placeholder=placeholder
                 prop:value=move || value.get() on:input=move |e| value.set(event_target_value(&e))/>
             <button node_ref=btn class="tbb datef-btn" type="button" aria-haspopup="dialog" aria-expanded=move || open.get().to_string()
-                aria-label="انتخاب از تقویم" title="انتخاب از تقویم" on:click=toggle>
+                aria-label=words::PICK_DATE title=words::PICK_DATE on:click=toggle>
                 <Icon d=ICON_CAL/>
             </button>
             <Show when=move || open.get()>
-                <div node_ref=picker popover="manual" class="picker glass" role="dialog" aria-label="تقویم">
+                <div node_ref=picker popover="manual" class="picker glass" role="dialog" aria-label=text::calendar::TITLE>
                     <div class="picker-head">
-                        <button class="tbb" type="button" aria-label=move || if start_day() == 1 { "ماه قبل" } else { "دوره قبل" } on:click=move |_| step(-1)><Icon d=ICON_PREV/></button>
+                        <button class="tbb" type="button" aria-label=move || if start_day() == 1 { text::calendar::nav::PREVIOUS } else { words::PREVIOUS_PERIOD } on:click=move |_| step(-1)><Icon d=ICON_PREV/></button>
                         <span class="picker-title">
                             <span>{move || title.get().0}</span>
                             {move || title.get().1.map(|s| view! { <span class="picker-sub">{s}</span> })}
                         </span>
-                        <button class="tbb" type="button" aria-label=move || if start_day() == 1 { "ماه بعد" } else { "دوره بعد" } on:click=move |_| step(1)><Icon d=ICON_NEXT/></button>
+                        <button class="tbb" type="button" aria-label=move || if start_day() == 1 { text::calendar::nav::NEXT } else { words::NEXT_PERIOD } on:click=move |_| step(1)><Icon d=ICON_NEXT/></button>
                     </div>
                     <div class="picker-grid">
                         {WEEK_HEADER.iter().map(|w| view! { <span class="picker-wd" title=*w>{w.chars().next().map(String::from)}</span> }).collect_view()}
                         {month}
                     </div>
                     {move || today().map(|t| view! {
-                        <button class="btn picker-today" type="button" on:click=move |_| pick(t)>"امروز"</button>
+                        <button class="btn picker-today" type="button" on:click=move |_| pick(t)>{text::calendar::nav::TODAY}</button>
                     })}
                 </div>
             </Show>

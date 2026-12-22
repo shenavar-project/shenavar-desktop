@@ -1,6 +1,7 @@
 //! «تغییرات»: CHANGELOG.md, newest first, as built into this version.
 
 use leptos::prelude::*;
+use text::changes as words;
 
 use crate::app::Toolbar;
 use crate::changelog::{Release, TEXT, parse};
@@ -9,14 +10,14 @@ use crate::format::fa;
 #[component]
 pub fn Changes() -> impl IntoView {
     view! {
-        <Toolbar title="تغییرات".into()/>
+        <Toolbar title=text::settings::sync::CHANGES.into()/>
         <div class="body">
             <header class="stack" style="gap: 4px">
-                <h1 class="lt">"تغییرات"</h1>
-                <p class="sub">"آنچه در هر نسخه شناور تازه شده یا درست شده است."</p>
+                <h1 class="lt">{text::settings::sync::CHANGES}</h1>
+                <p class="sub">{words::LEAD}</p>
                 {(!crate::tour::NEWS.is_empty()).then(|| view! {
                     <div><button class="btn" type="button" on:click=|_| crate::tour::open(crate::tour::Kind::News)>
-                        "دیدن تازه‌ها"
+                        {words::SEE_NEWS}
                     </button></div>
                 })}
             </header>

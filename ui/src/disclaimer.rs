@@ -9,6 +9,7 @@
 //! seconds").
 
 use std::time::Duration;
+use text::disclaimer as words;
 
 use leptos::prelude::*;
 use leptos::task::spawn_local;
@@ -21,7 +22,7 @@ use crate::app::{Icon, ctx, toast};
 pub const WAIT: u32 = 10;
 
 /// The text's title, over the points (and over them in «درباره»).
-pub const TITLE: &str = "پیش از استفاده از اطلاعات و محاسبات";
+pub const TITLE: &str = words::TITLE;
 
 /// A shield with a check: "read this before you rely on it".
 pub const ICON_SHIELD: &str =
@@ -31,26 +32,14 @@ pub const ICON_SHIELD: &str =
 /// text instead"), in its formal register. The phone's `lib/ui/disclaimer.dart` says the same, but for the
 /// last point's way to report (the phone has no flag button).
 pub const POINTS: &[(&str, &str)] = &[
+    (words::point::INDEPENDENT_TITLE, words::point::INDEPENDENT),
+    (words::point::ERRORS_TITLE, words::point::ERRORS),
+    (words::point::REFERENCE_TITLE, words::point::REFERENCE),
     (
-        "مستقل و غیررسمی",
-        "شناور یک ابزار مستقل و غیررسمی است و جایگزین سامانه‌ی رسمی حضور و غیاب شرکت محسوب نمی‌شود. این برنامه به زیرساخت سامانه یا فرآیندهای تأیید منابع انسانی وابسته نیست و صرفاً با دریافت اطلاعات تردد و مرخصی از سامانه و اعمال قوانین تعریف‌شده در تنظیمات خود، محاسبات را انجام می‌دهد.",
+        words::point::RESPONSIBILITY_TITLE,
+        words::point::RESPONSIBILITY,
     ),
-    (
-        "احتمال وجود خطا",
-        "با توجه به احتمال تأخیر در دریافت اطلاعات، تغییر قوانین و محدودیت‌های محاسباتی، ممکن است نتایج ارائه‌شده توسط شناور با اطلاعات یا محاسبات سامانه‌ی رسمی مغایرت داشته باشد یا حاوی خطا باشد.",
-    ),
-    (
-        "سامانه‌ی رسمی، مرجع نهایی است",
-        "سامانه‌ی رسمی حضور و غیاب شرکت و تأیید منابع انسانی، تنها مراجع معتبر برای ثبت و تأیید سوابق و محاسبات اداری هستند. توصیه می‌شود اطلاعات تردد، مرخصی و کارکرد خود را همواره از طریق سامانه‌ی رسمی بررسی کنید. در صورت وجود هرگونه مغایرت، اطلاعات سامانه‌ی رسمی ملاک عمل خواهد بود.",
-    ),
-    (
-        "مسئولیت بررسی و تصمیم‌گیری",
-        "اطلاعات و نتایج محاسبات شناور صرفاً با هدف اطلاع‌رسانی و تسهیل بررسی ارائه می‌شوند و نباید بدون بررسی و اطمینان از صحت آن‌ها مبنای تصمیم‌گیری یا اقدام اداری قرار گیرند. مسئولیت بررسی نتایج و تصمیم‌گیری بر عهده‌ی کاربر است. همچنین، تمامی درخواست‌ها پیش از ارسال توسط کاربر قابل مشاهده و بررسی هستند و تأیید یا رد نهایی آن‌ها بر عهده‌ی سامانه‌ی رسمی و مراجع ذی‌صلاح شرکت خواهد بود.",
-    ),
-    (
-        "گزارش خطا و مغایرت",
-        "در صورت مشاهده‌ی هرگونه خطا، مغایرت یا عملکرد غیرمنتظره، لطفاً از طریق دکمه‌ی پرچم در بالای صفحه و گزینه‌ی «گزارش مشکل»، موضوع را شرح دهید و فایل گزارش مربوطه را برای توسعه‌دهنده‌ی شناور ارسال کنید. گزارش‌های شما به شناسایی و رفع مشکلات و بهبود عملکرد برنامه کمک خواهند کرد.",
-    ),
+    (words::point::REPORT_TITLE, words::point::REPORT),
 ];
 
 /// The points, as a list (the gate's body, and «درباره»).
@@ -133,14 +122,14 @@ pub fn Gate() -> impl IntoView {
                     <form class="disc" aria-labelledby="disc-title" on:submit=|e| e.prevent_default()>
                         <header class="disc-head">
                             <span class="disc-icon no" aria-hidden="true"><Icon d=ICON_SHIELD/></span>
-                            <h1 class="lt" id="disc-title">"بدون پذیرفتن نمی‌شود"</h1>
-                            <p class="sub">"تا این متن را نپذیری، شناور باز نمی‌شود: چیزی همگام نمی‌کند و یادآوری نمی‌فرستد."</p>
+                            <h1 class="lt" id="disc-title">{words::declined::TITLE}</h1>
+                            <p class="sub">{words::declined::TEXT}</p>
                         </header>
                         <div class="acts" style="justify-content: flex-end">
-                            <button class="btn" type="button" on:click=move |_| declined.set(false)>"خواندن دوباره"</button>
+                            <button class="btn" type="button" on:click=move |_| declined.set(false)>{words::declined::AGAIN}</button>
                             <button class="btn pri" type="button" on:click=move |_| spawn_local(async {
                                 let _ = api::quit().await;
-                            })>"بستن شناور"</button>
+                            })>{words::declined::CLOSE}</button>
                         </div>
                     </form>
                 }.into_any()
@@ -159,7 +148,7 @@ pub fn Gate() -> impl IntoView {
                         </div>
                         // Said once for a screen reader, not every second.
                         <p class="sub disc-wait" aria-live="polite">{move || if left.get() > 0 {
-                            format!("با حوصله بخوانش؛ «می‌پذیرم» بعد از {} ثانیه باز می‌شود.", crate::format::num(WAIT as usize))
+                            words::accept::wait(crate::format::num(WAIT as usize))
                         } else {
                             String::new()
                         }}</p>
@@ -167,27 +156,27 @@ pub fn Gate() -> impl IntoView {
                             <label class="chk">
                                 <input type="checkbox" prop:checked=move || read.get()
                                     on:change=move |e| read.set(event_target_checked(&e))/>
-                                <span>"خواندم و می‌پذیرم"</span>
+                                <span>{words::accept::READ}</span>
                             </label>
                         </div>
                         <div class="acts" style="justify-content: flex-end">
-                            <button class="btn" type="button" on:click=move |_| declined.set(true)>"نمی‌پذیرم"</button>
+                            <button class="btn" type="button" on:click=move |_| declined.set(true)>{words::accept::DECLINE}</button>
                             // The fill under the label grows a step a second; at the end it goes
                             // and the button pops, ready.
                             <button type="submit"
                                 class=move || { if left.get() > 0 { "btn pri disc-accept waiting" } else { "btn pri disc-accept ready" } }
                                 style=move || format!("--p: {}", (WAIT - left.get()) as f32 / WAIT as f32)
-                                title=move || { (left.get() > 0).then(|| format!("بعد از {} ثانیه", crate::format::num(left.get() as usize))) }
+                                title=move || { (left.get() > 0).then(|| words::accept::button_wait(crate::format::num(left.get() as usize))) }
                                 disabled=move || { !read.get() || busy.get() || left.get() > 0 }>
                                 {move || if busy.get() {
-                                    view! { <span class="spin light" aria-hidden="true"></span>"یک لحظه…" }.into_any()
+                                    view! { <span class="spin light" aria-hidden="true"></span>{words::accept::BUSY} }.into_any()
                                 } else if left.get() > 0 {
                                     view! {
-                                        <span>"می‌پذیرم"</span>
+                                        <span>{words::accept::BUTTON}</span>
                                         <span class="disc-count" aria-hidden="true">{crate::format::num(left.get() as usize)}</span>
                                     }.into_any()
                                 } else {
-                                    "می‌پذیرم".into_any()
+                                    words::accept::BUTTON.into_any()
                                 }}
                             </button>
                         </div>

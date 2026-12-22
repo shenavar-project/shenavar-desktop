@@ -5,6 +5,7 @@
 //! empty ring when it doesn't, red with «مزاحم نشو» (Shenavar's switch or the computer's own).
 
 use std::time::Duration;
+use text::profile as words;
 
 use dto::{ProfileDto, StatusDto};
 use leptos::prelude::*;
@@ -41,9 +42,9 @@ impl Presence {
     /// For the tooltip and a screen reader.
     pub fn words(self) -> &'static str {
         match self {
-            Presence::Online => "به سامانه وصلی",
-            Presence::Offline => "به سامانه وصل نیستی",
-            Presence::Quiet => "مزاحم نشو روشن است",
+            Presence::Online => words::presence::ONLINE,
+            Presence::Offline => words::presence::OFFLINE,
+            Presence::Quiet => words::presence::QUIET,
         }
     }
 
@@ -59,13 +60,13 @@ impl Presence {
 /// Under «مزاحم نشو»: what the dot says now, and why.
 fn presence_note(s: &StatusDto, device_quiet: bool) -> &'static str {
     if s.do_not_disturb {
-        "اعلان‌های شناور نمی‌آیند."
+        words::presence::QUIET_NOTE
     } else if device_quiet {
-        "مزاحم نشوی سیستم روشن است."
+        words::presence::QUIET_SYSTEM
     } else if Presence::of(s, false) == Presence::Online {
-        "به سامانه وصلی."
+        words::presence::ONLINE_NOTE
     } else {
-        "به سامانه وصل نیستی؛ فقط از شبکه‌ی اداره جواب می‌دهد."
+        words::presence::OFFLINE_NOTE
     }
 }
 
@@ -167,17 +168,14 @@ pub fn Who() -> impl IntoView {
             .full_name
             .clone()
             .or(s.username.clone())
-            .unwrap_or_else(|| "مهمان".into()),
+            .unwrap_or_else(|| words::card::GUEST.into()),
         _ => String::new(),
     };
     let state = move || match c.status.get() {
-        Some(Ok(s)) if !s.logged_in => "وارد نشده · داده‌های قبلی".to_string(),
+        Some(Ok(s)) if !s.logged_in => words::card::SIGNED_OUT.to_string(),
         Some(Ok(s)) => match s.last_sync {
-            Some(t) => format!(
-                "همگام‌شده {}",
-                format::ago((js_sys::Date::now() / 1000.0) as i64 - t)
-            ),
-            None => "هنوز همگام نشده".into(),
+            Some(t) => words::card::synced(format::ago((js_sys::Date::now() / 1000.0) as i64 - t)),
+            None => text::common::sync::NEVER.into(),
         },
         _ => String::new(),
     };
@@ -229,14 +227,14 @@ pub fn Who() -> impl IntoView {
         <Show when=move || matches!(c.status.get(), Some(Ok(_)))>
             <div class="who-wrap" node_ref=wrap>
                 <Show when=move || open.get()>
-                    <div class="profile glass" role="dialog" aria-label="مشخصات من">
+                    <div class="profile glass" role="dialog" aria-label=words::card::TITLE>
                         <div class="grp pf-dnd">
                             <div class="row">
                                 <span class="pf-dnd-l">
                                     <span class="pf-dot">{dot}</span>
-                                    <span class="lbl"><span>"مزاحم نشو"</span><span class="hint">{note}</span></span>
+                                    <span class="lbl"><span>{text::settings::alerts::DO_NOT_DISTURB}</span><span class="hint">{note}</span></span>
                                 </span>
-                                <Switch on=Signal::derive(quiet_on) label="مزاحم نشو" set=move |on| set_do_not_disturb(c, on)/>
+                                <Switch on=Signal::derive(quiet_on) label=text::settings::alerts::DO_NOT_DISTURB set=move |on| set_do_not_disturb(c, on)/>
                             </div>
                         </div>
                         {move || match profile.get() {
@@ -248,7 +246,7 @@ pub fn Who() -> impl IntoView {
                 </Show>
                 <button type="button" class="who" aria-haspopup="dialog"
                     aria-expanded=move || open.get().to_string()
-                    title=move || format!("مشخصات من · {}", presence.get().words())
+                    title=move || words::card::title_with(presence.get().words())
                     on:click=move |_| open.update(|o| *o = !*o)>
                     <span class="avatar" class:party=party>{move || initials(&name())}{dot}</span>
                     <span class="who-t">
@@ -323,7 +321,7 @@ fn card(p: ProfileDto, fallback_name: String) -> impl IntoView {
     let birth = p.birth_date.map(|b| {
         view! {
             <div class="row">
-                <span class="k">"تاریخ تولد"</span>
+                <span class="k">{text::settings::account::BIRTH_DATE}</span>
                 <span class="pf-birth">
                     <span>{full_date(b)}</span>
                     {p.days_to_birthday.map(|d| view! { <span class="s">{birthday_text(d, p.turns)}</span> })}
@@ -342,14 +340,14 @@ fn card(p: ProfileDto, fallback_name: String) -> impl IntoView {
             <span class="avatar lg" class:party=mine>{initials(&name)}</span>
             <span class="pf-id">
                 <span class="pf-name">{name}</span>
-                {p.personnel_no.clone().map(|n| view! { <span class="s">"شماره پرسنلی " {format::fa(&n)}</span> })}
+                {p.personnel_no.clone().map(|n| view! { <span class="s">{words::card::PERSONNEL_NO} {format::fa(&n)}</span> })}
             </span>
         </div>
         {mine.then(|| view! {
             <div class="pf-party"><Icon d=ICON_CAKE/>
                 <span>{match p.turns {
-                    Some(n) => format!("تولدت مبارک! {} ساله شدی.", num(n)),
-                    None => "تولدت مبارک!".into(),
+                    Some(n) => words::card::birthday_age(num(n)),
+                    None => text::today::alerts::BIRTHDAY.into(),
                 }}</span>
             </div>
         })}
@@ -357,25 +355,25 @@ fn card(p: ProfileDto, fallback_name: String) -> impl IntoView {
             view! {
                 {has_rows.then(|| view! {
                     <div class="grp">
-                        {row("پست سازمانی", p.job_title.clone())}
-                        {row("چارت سازمانی", p.org_chart.clone())}
-                        {row("گروه کاری", p.work_group.clone())}
-                        {row("قسمت", p.part.clone())}
+                        {row(text::settings::account::POST, p.job_title.clone())}
+                        {row(words::card::CHART, p.org_chart.clone())}
+                        {row(text::settings::account::WORK_GROUP, p.work_group.clone())}
+                        {row(text::settings::account::PART, p.part.clone())}
                         {birth}
                     </div>
                 })}
                 {has_contact.then(|| view! {
                     <div class="grp">
-                        {ltr("شماره تماس", p.phone.as_deref().map(format::fa))}
-                        {ltr("پست الکترونیکی", p.email.clone())}
+                        {ltr(text::settings::account::TELEPHONE, p.phone.as_deref().map(format::fa))}
+                        {ltr(text::settings::account::EMAIL, p.email.clone())}
                     </div>
                 })}
             }.into_any()
         } else {
-            view! { <p class="sub">"مشخصات پس از همگام‌سازی اینجا می‌آید."</p> }.into_any()
+            view! { <p class="sub">{words::card::EMPTY}</p> }.into_any()
         }}
         {(!others.is_empty()).then(|| view! {
-            <div class="pf-cap">"تولد همکاران، امروز"</div>
+            <div class="pf-cap">{words::card::COLLEAGUES_TODAY}</div>
             <div class="grp">
                 {others.into_iter().map(|n| view! {
                     <div class="row pf-bday"><Icon d=ICON_CAKE/><span class="grow">{n}</span></div>
@@ -383,15 +381,15 @@ fn card(p: ProfileDto, fallback_name: String) -> impl IntoView {
             </div>
         })}
         {(!p.upcoming_birthdays.is_empty()).then(|| view! {
-            <div class="pf-cap">"تولدهای نزدیک"</div>
+            <div class="pf-cap">{words::card::COMING}</div>
             <div class="grp">
                 {p.upcoming_birthdays.iter().map(|b| view! {
                     <div class="row pf-bday"><Icon d=ICON_CAKE/><span class="grow">{b.name.clone()}</span>
-                        <span class="s">{if b.days == 1 { "فردا".to_string() } else { format!("{} روز دیگر", num(b.days)) }}</span></div>
+                        <span class="s">{if b.days == 1 { text::common::date::TOMORROW.to_string() } else { text::common::date::in_days(num(b.days)) }}</span></div>
                 }).collect_view()}
             </div>
         })}
-        <p class="pf-src">"از سامانه، آخرین همگام‌سازی"</p>
+        <p class="pf-src">{words::card::SOURCE}</p>
     }
 }
 
@@ -411,7 +409,7 @@ pub fn Occasions() -> impl IntoView {
             <div class="occasion" role="status">
                 <Icon d=ICON_STAR/>
                 <span class="stack" style="gap: 2px">
-                    <span class="sub" style="font-size: 12px">"مناسبت امروز، طبق سامانه"</span>
+                    <span class="sub" style="font-size: 12px">{text::today::alerts::OCCASION}</span>
                     {p.occasions_today.into_iter().map(|o| view! { <strong>{o}</strong> }).collect_view()}
                 </span>
             </div>
@@ -431,24 +429,28 @@ pub fn Birthdays() -> impl IntoView {
         };
         let others = colleagues(&p);
         let mine = mine_today(&p).then(|| match p.turns {
-            Some(n) => format!("تولدت مبارک! {} ساله شدی.", num(n)),
-            None => "تولدت مبارک!".into(),
+            Some(n) => words::card::birthday_age(num(n)),
+            None => text::today::alerts::BIRTHDAY.into(),
         });
         let theirs = (!others.is_empty())
-            .then(|| format!("امروز تولد {} است؛ تبریک یادت نرود.", others.join("، ")));
+            .then(|| words::birthday::today(others.join(text::common::LIST_COMMA)));
         let ahead: Vec<String> = p
             .upcoming_birthdays
             .iter()
             .map(|b| {
                 let when = match b.days {
-                    1 => "فردا".to_string(),
-                    d => format!(
-                        "{} روز دیگر، {}",
-                        num(d),
-                        format::long_date(b.jalali, b.date.weekday())
-                    ),
+                    1 => text::common::date::TOMORROW.to_string(),
+                    d => words::birthday::InDaysOn {
+                        days: num(d),
+                        day: format::long_date(b.jalali, b.date.weekday()),
+                    }
+                    .to_string(),
                 };
-                format!("تولد {}: {when}", b.name)
+                words::birthday::Ahead {
+                    name: &b.name,
+                    when,
+                }
+                .to_string()
             })
             .collect();
         if mine.is_none() && theirs.is_none() && ahead.is_empty() {
@@ -467,7 +469,7 @@ pub fn Birthdays() -> impl IntoView {
         view! {
             <div class="bday" class:party-link=can role=if can { "button" } else { "status" }
                 tabindex=can.then_some("0")
-                aria-description=can.then_some("جشن را دوباره ببین")
+                aria-description=can.then_some(words::birthday::AGAIN)
                 on:click=move |_| open()
                 on:keydown=move |e: web_sys::KeyboardEvent| {
                     if matches!(e.key().as_str(), "Enter" | " ") {

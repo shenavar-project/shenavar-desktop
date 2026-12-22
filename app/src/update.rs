@@ -125,21 +125,17 @@ fn message(e: &tauri_plugin_updater::Error, installing: bool) -> String {
     use tauri_plugin_updater::Error as E;
     match e {
         E::Reqwest(_) | E::Network(_) => if installing {
-            "دریافت نسخه تازه نیمه‌کاره ماند. اینترنت را بررسی کن و دوباره امتحان کن."
+            text::update::failed::BROKEN
         } else {
-            "به سرور نسخه‌ها نرسیدم. اینترنت را بررسی کن و دوباره امتحان کن."
+            text::update::error::OFFLINE
         }
         .into(),
         E::Minisign(_) | E::Base64(_) | E::SignatureUtf8(_) => {
-            "امضای نسخه تازه با امضای شناور نخواند، برای همین نصبش نکردم. به سازنده خبر بده.".into()
+            text::update::failed::SIGNATURE.into()
         }
-        E::PackageInstallFailed => {
-            "نصب انجام نشد: رمز رایانه پرسیده نشد یا پذیرفته نشد. دوباره امتحان کن.".into()
-        }
-        _ if installing => {
-            "نصب نسخه تازه انجام نشد. دوباره امتحان کن یا نسخه را دستی نصب کن.".into()
-        }
-        _ => "بررسی به‌روزرسانی انجام نشد. بعداً دوباره امتحان کن.".into(),
+        E::PackageInstallFailed => text::update::failed::PASSWORD.into(),
+        _ if installing => text::update::failed::INSTALL.into(),
+        _ => text::update::failed::CHECK.into(),
     }
 }
 
@@ -223,11 +219,8 @@ pub async fn run(app: AppHandle) {
             match shell.app.mark_update_notified(&version).await {
                 Ok(true) => crate::reminder::notify(
                     &app,
-                    "نسخه تازه شناور آمده",
-                    &format!(
-                        "نسخه {} آماده نصب است؛ شناور را باز کن.",
-                        crate::reminder::fa(&version)
-                    ),
+                    text::notice::new_version::TITLE,
+                    &text::notice::new_version::text(crate::reminder::fa(&version)),
                 ),
                 Ok(false) => {}
                 Err(e) => tracing::warn!(error = %e, "update notice not kept"),
@@ -264,7 +257,7 @@ pub async fn update_install(app: AppHandle) -> Result<(), ErrorDto> {
     let update = {
         let mut inner = me.lock();
         if !install_kind(me.portable, inner.found.as_ref()).0 {
-            return Err(refuse("این نسخه از شناور خودش به‌روز نمی‌شود."));
+            return Err(refuse(text::update::failed::NO_SELF_UPDATE));
         }
         if matches!(
             inner.phase,
@@ -273,7 +266,7 @@ pub async fn update_install(app: AppHandle) -> Result<(), ErrorDto> {
             return Ok(());
         }
         let Some(update) = inner.found.clone() else {
-            return Err(refuse("نسخه تازه‌ای پیدا نشده است."));
+            return Err(refuse(text::update::failed::NOTHING_FOUND));
         };
         inner.phase = UpdatePhase::Downloading;
         inner.downloaded = 0;

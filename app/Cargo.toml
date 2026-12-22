@@ -16,6 +16,7 @@ sound = { path = "../crates/sound" }
 base64 = "0.22"
 domain.workspace = true
 dto.workspace = true
+text.workspace = true
 provider.workspace = true
 store.workspace = true
 tauri = { version = "2", features = ["tray-icon"] }

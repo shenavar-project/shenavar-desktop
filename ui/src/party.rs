@@ -6,6 +6,7 @@
 
 use leptos::prelude::*;
 use leptos::task::spawn_local;
+use text::party as words;
 use wasm_bindgen::JsCast;
 
 use crate::api;
@@ -63,8 +64,7 @@ pub fn mark(shown: &str, today: &str, flag: char) -> String {
 
 /// The greeting the user can send a colleague, signed with their name when known.
 pub fn greeting(name: &str, me: Option<&str>) -> String {
-    let mut text =
-        format!("تولدت مبارک {name} عزیز! 🎂\nسالی پر از سلامتی، شادی و موفقیت برایت آرزو می‌کنم.");
+    let mut text = words::card::greeting(name);
     if let Some(me) = me.filter(|m| !m.trim().is_empty()) {
         text.push('\n');
         text.push_str(me.trim());
@@ -473,7 +473,7 @@ pub fn Party() -> impl IntoView {
                         std::time::Duration::from_millis(1800),
                     );
                 }
-                Err(_) => crate::app::toast_to(toast, "کپی نشد؛ متن را انتخاب کن و Ctrl+C بزن."),
+                Err(_) => crate::app::toast_to(toast, words::card::COPY_FAILED),
             }
         });
     };
@@ -484,16 +484,16 @@ pub fn Party() -> impl IntoView {
         let card_view = match open {
             Open::Mine { name, turns } => {
                 let title = match name.as_deref().map(title_name) {
-                    Some(n) => format!("تولدت مبارک، {n}!"),
-                    None => "تولدت مبارک!".to_string(),
+                    Some(n) => words::own::title(n),
+                    None => text::today::alerts::BIRTHDAY.to_string(),
                 };
                 let words: Vec<String> = title.split(' ').map(String::from).collect();
                 let age = match turns {
-                    Some(n) => format!("{} ساله شدی؛ امسال پر از روزهای خوب باشد.", num(n)),
-                    None => "امسال پر از روزهای خوب باشد.".to_string(),
+                    Some(n) => words::own::wish_age(num(n)),
+                    None => words::own::WISH.to_string(),
                 };
                 view! {
-                    <button class="party-cake-btn" type="button" aria-label="فوت کردن شمع‌ها"
+                    <button class="party-cake-btn" type="button" aria-label=words::own::BLOW_LABEL
                         on:click=move |_| blow()>
                         {cake(turns, blown)}
                     </button>
@@ -505,26 +505,26 @@ pub fn Party() -> impl IntoView {
                     <p class="party-sub">{age}</p>
                     <p class="party-hint" aria-live="polite">
                         {move || if blown.get() {
-                            view! { <span class="party-wish">"آرزویت برآورده شود!"</span> }.into_any()
+                            view! { <span class="party-wish">{words::own::BLOWN}</span> }.into_any()
                         } else {
-                            view! { <span>"آرزو کن و شمع‌ها را فوت کن."</span> }.into_any()
+                            view! { <span>{words::own::BLOW_NOTE}</span> }.into_any()
                         }}
                     </p>
                     <div class="party-actions">
                         <Show when=move || !blown.get()>
-                            <button class="btn" type="button" on:click=move |_| blow()>"فوت کن"</button>
+                            <button class="btn" type="button" on:click=move |_| blow()>{words::own::BLOW}</button>
                         </Show>
-                        <button class="btn pri" type="button" on:click=move |_| close()>"ممنون!"</button>
+                        <button class="btn pri" type="button" on:click=move |_| close()>{words::own::THANKS}</button>
                     </div>
                 }
                 .into_any()
             }
             Open::Theirs { names, me } => {
-                let who = names.join("، ");
+                let who = names.join(text::common::LIST_COMMA);
                 view! {
                     <div class="party-gift" aria-hidden="true"><Icon d=crate::profile::ICON_CAKE/></div>
-                    <h2 id="party-title" class="party-title small">{format!("امروز تولد {who} است")}</h2>
-                    <p class="party-sub">"از طرف خودت تبریک بگو؛ پیامش آماده است. کپی کن و هر جا گفت‌وگو می‌کنی بفرست."</p>
+                    <h2 id="party-title" class="party-title small">{words::card::title(who)}</h2>
+                    <p class="party-sub">{words::card::NOTE}</p>
                     <div class="party-msgs">
                         {names.into_iter().enumerate().map(|(i, n)| {
                             let text = greeting(&n, me.as_deref());
@@ -534,14 +534,14 @@ pub fn Party() -> impl IntoView {
                                     <p>{shown_text}</p>
                                     <button class="btn" type="button" class:done=move || copied.get() == Some(i)
                                         on:click=move |_| copy(i, text.clone())>
-                                        {move || if copied.get() == Some(i) { "کپی شد" } else { "کپی پیام" }}
+                                        {move || if copied.get() == Some(i) { words::card::COPIED } else { words::card::COPY }}
                                     </button>
                                 </div>
                             }
                         }).collect_view()}
                     </div>
                     <div class="party-actions">
-                        <button class="btn pri" type="button" on:click=move |_| close()>"بستن"</button>
+                        <button class="btn pri" type="button" on:click=move |_| close()>{text::day::CLOSE}</button>
                     </div>
                 }
                 .into_any()

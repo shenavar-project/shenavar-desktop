@@ -20,6 +20,7 @@ use domain::{Date, Minutes};
 use dto::{DayState, ErrorCode, ImportCheck, PunchKind, RequestDto, RequestPreviewDto};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
+use text::send as words;
 
 use crate::api;
 use crate::app::{Icon, ctx};
@@ -90,7 +91,7 @@ impl Queued {
             .iter()
             .map(request_text)
             .collect::<Vec<_>>()
-            .join("، ")
+            .join(text::common::LIST_COMMA)
     }
 }
 
@@ -128,10 +129,7 @@ pub fn open_in(c: crate::app::Ctx, batch: Batch) -> bool {
     }
     // Say what the system can't do here, not after the dialog failed.
     if matches!(c.status.get_untracked(), Some(Ok(s)) if !s.can_submit) {
-        crate::app::toast_to(
-            c.toast,
-            "این سامانه هنوز درخواست از شناور نمی‌گیرد؛ درخواست را در خود سامانه ثبت کن",
-        );
+        crate::app::toast_to(c.toast, words::refused::CANNOT_SUBMIT);
         return false;
     }
     // A withdrawal, or an edit (a new request, then the old one withdrawn), needs a system that
@@ -139,10 +137,7 @@ pub fn open_in(c: crate::app::Ctx, batch: Batch) -> bool {
     if batch.requests.iter().any(is_withdrawal)
         && matches!(c.status.get_untracked(), Some(Ok(s)) if !s.can_withdraw)
     {
-        crate::app::toast_to(
-            c.toast,
-            "سامانه جدید هنوز درخواست را از شناور پس نمی‌گیرد؛ برای حذف یا ویرایش، در خود سامانه انجامش بده",
-        );
+        crate::app::toast_to(c.toast, words::refused::CANNOT_WITHDRAW);
         return false;
     }
     let open = c.send.get_untracked().is_some();
@@ -157,10 +152,7 @@ pub fn open_in(c: crate::app::Ctx, batch: Batch) -> bool {
         c.send.set(Some(batch));
         true
     } else if away {
-        crate::app::toast_to(
-            c.toast,
-            "ارسال قبلی هنوز در پس‌زمینه است؛ از دکمه پایین صفحه ببینش",
-        );
+        crate::app::toast_to(c.toast, words::refused::STILL_SENDING);
         false
     } else {
         // A dialog is already in front being filled in.
@@ -432,15 +424,9 @@ fn plan(rows: &[Row]) -> Result<Plan, (usize, &'static str)> {
                 };
                 let mission = d.as_mission();
                 let (from, to) = if mission {
-                    (
-                        "شروع ماموریت را مثل ۰۸:۳۰ بنویس",
-                        "پایان ماموریت را مثل ۱۷:۰۰ بنویس",
-                    )
+                    (words::problem::MISSION_START, words::problem::MISSION_END)
                 } else {
-                    (
-                        "ساعت ورود را مثل ۰۸:۳۰ بنویس",
-                        "ساعت خروج را مثل ۱۷:۰۰ بنویس",
-                    )
+                    (text::requests::problem::ENTRY, words::problem::EXIT)
                 };
                 let entry = read(d.entry, from)?;
                 let exit = read(d.exit, to)?;
@@ -450,9 +436,9 @@ fn plan(rows: &[Row]) -> Result<Plan, (usize, &'static str)> {
                     return Err((
                         r,
                         if mission {
-                            "پایان ماموریت باید بعد از شروعش باشد"
+                            words::problem::MISSION_ORDER
                         } else {
-                            "خروج باید بعد از ورود باشد"
+                            text::requests::problem::EXIT_BEFORE_ENTRY
                         },
                     ));
                 }
@@ -532,33 +518,31 @@ fn is_withdrawal(r: &RequestDto) -> bool {
 /// Why a request can't go, as the preview says (`dto::RequestPreviewDto::checks`).
 fn check_text(c: ImportCheck) -> &'static str {
     match c {
-        ImportCheck::Approved => "این ساعت در سامانه تأیید شده است",
-        ImportCheck::InSystem => "سامانه برای این روز تردد یا ماموریت دارد",
-        ImportCheck::PendingSame => "همین درخواست در انتظار تأیید است",
-        ImportCheck::PendingOther => "درخواستی با ساعت دیگر در انتظار است",
-        ImportCheck::DayOff => "روز تعطیل است",
-        ImportCheck::WomenDayTaken => {
-            "استعلاجی خانم‌های این دوره پیش‌تر گرفته شده؛ سامانه شاید نپذیرد"
-        }
-        ImportCheck::SickDaysUsed => "استعلاجی امسال از سقفش می‌گذرد؛ سامانه شاید نپذیرد",
-        ImportCheck::HourlyLeaveTooLong => "مرخصی ساعتی از سقفش بلندتر است؛ سامانه شاید نپذیرد",
-        ImportCheck::Future => "این روز هنوز نرسیده",
-        ImportCheck::LaterThanNow => "این ساعت هنوز نرسیده",
-        ImportCheck::NotSynced => "این روز هنوز از سامانه گرفته نشده",
-        ImportCheck::Duplicate => "این روز دو بار آمده",
-        ImportCheck::DepartureBeforeArrival => "خروج باید بعد از ورود باشد",
+        ImportCheck::Approved => words::check::APPROVED,
+        ImportCheck::InSystem => words::check::IN_SYSTEM,
+        ImportCheck::PendingSame => words::check::PENDING_SAME,
+        ImportCheck::PendingOther => words::check::PENDING_OTHER,
+        ImportCheck::DayOff => words::check::DAY_OFF,
+        ImportCheck::WomenDayTaken => words::check::WOMEN_DAY_TAKEN,
+        ImportCheck::SickDaysUsed => words::check::SICK_DAYS_USED,
+        ImportCheck::HourlyLeaveTooLong => words::check::HOURLY_LEAVE_TOO_LONG,
+        ImportCheck::Future => text::requests::problem::FUTURE,
+        ImportCheck::LaterThanNow => words::check::LATER_THAN_NOW,
+        ImportCheck::NotSynced => words::check::NOT_SYNCED,
+        ImportCheck::Duplicate => words::check::DUPLICATE,
+        ImportCheck::DepartureBeforeArrival => text::requests::problem::EXIT_BEFORE_ENTRY,
         _ => "",
     }
 }
 
 fn slot_word(s: Slot) -> &'static str {
     match s {
-        Slot::Entry => "ورود",
-        Slot::Exit => "خروج",
-        Slot::EntryOld => "حذف ورود قبلی",
-        Slot::ExitOld => "حذف خروج قبلی",
-        Slot::Leave => "مرخصی",
-        Slot::Mission => "ماموریت",
+        Slot::Entry => text::calendar::table::column::ENTRY,
+        Slot::Exit => text::calendar::table::column::EXIT,
+        Slot::EntryOld => words::row::WITHDRAW_ENTRY,
+        Slot::ExitOld => words::row::WITHDRAW_EXIT,
+        Slot::Leave => text::calendar::cell::LEAVE,
+        Slot::Mission => words::row::MISSION,
         Slot::Fixed(_) => "",
     }
 }
@@ -572,35 +556,35 @@ fn day_name(d: Date) -> (String, String) {
 fn status_view(s: Option<State>, withdraws: bool) -> AnyView {
     match s {
         None | Some(State::Waiting) => {
-            view! { <span class="st sst"><span class="dot ready"></span>"آماده"</span> }.into_any()
+            view! { <span class="st sst"><span class="dot ready"></span>{words::result::READY}</span> }.into_any()
         }
         Some(State::Sending) => view! {
-            <span class="st sst"><span class="spin" aria-hidden="true"></span>"در حال ارسال…"</span>
+            <span class="st sst"><span class="spin" aria-hidden="true"></span>{words::result::SENDING}</span>
         }
         .into_any(),
         Some(State::Sent(_)) if withdraws => view! {
-            <span class="st sst ok"><span class="dot approved"></span>"حذف شد"</span>
+            <span class="st sst ok"><span class="dot approved"></span>{words::result::WITHDRAWN}</span>
         }
         .into_any(),
         Some(State::Sent(id)) => view! {
-            <span class="st sst ok"><span class="tick"><Icon d=ICON_CHECK/></span>"ثبت شد"
-                <span class="sub">{format!(" · برگه {}", format::fa(&id))}</span></span>
+            <span class="st sst ok"><span class="tick"><Icon d=ICON_CHECK/></span>{words::result::FILED}
+                <span class="sub">{words::result::sheet(format::fa(&id))}</span></span>
         }
         .into_any(),
         Some(State::Skipped) => {
-            view! { <span class="st sst"><span class="dot none-ring"></span>"فرستاده نشد"</span> }
+            view! { <span class="st sst"><span class="dot none-ring"></span>{words::result::NOT_SENT}</span> }
                 .into_any()
         }
         Some(State::Failed {
             unconfirmed: true, ..
-        }) => view! { <span class="st sst unk"><span class="dot pending"></span>"نامعلوم"</span> }
+        }) => view! { <span class="st sst unk"><span class="dot pending"></span>{words::result::UNKNOWN}</span> }
             .into_any(),
         Some(State::Failed { .. }) if withdraws => {
-            view! { <span class="st sst bad"><span class="dot rejected"></span>"حذف نشد"</span> }
+            view! { <span class="st sst bad"><span class="dot rejected"></span>{words::result::NOT_WITHDRAWN}</span> }
                 .into_any()
         }
         Some(State::Failed { .. }) => {
-            view! { <span class="st sst bad"><span class="dot rejected"></span>"ثبت نشد"</span> }
+            view! { <span class="st sst bad"><span class="dot rejected"></span>{words::result::NOT_FILED}</span> }
                 .into_any()
         }
     }
@@ -824,25 +808,25 @@ pub fn SendDialog() -> impl IntoView {
                 move || {
                     let (n, _, ok, bad, unk) = counts();
                     if busy.get() {
-                        "در حال ارسال…".to_string()
+                        words::result::SENDING.to_string()
                     } else if n > 0 && ok == n {
                         if n == 1 {
-                            "درخواست ثبت شد".into()
+                            words::done::ONE_FILED.into()
                         } else {
-                            format!("{} درخواست ثبت شد", format::num(n))
+                            words::done::filed(format::num(n))
                         }
                     } else if n > 0 {
                         let mut parts = Vec::new();
                         if ok > 0 {
-                            parts.push(format!("{} ثبت شد", format::num(ok)));
+                            parts.push(words::done::ok(format::num(ok)));
                         }
                         if bad > 0 {
-                            parts.push(format!("{} ثبت نشد", format::num(bad)));
+                            parts.push(words::done::bad(format::num(bad)));
                         }
                         if unk > 0 {
-                            parts.push(format!("{} نامعلوم", format::num(unk)));
+                            parts.push(words::done::unclear(format::num(unk)));
                         }
-                        parts.join("، ")
+                        parts.join(text::common::LIST_COMMA)
                     } else {
                         t.clone()
                     }
@@ -850,20 +834,20 @@ pub fn SendDialog() -> impl IntoView {
             };
             let intro = move || {
                 if started() {
-                    "وضعیت درخواست‌ها را در «فهرست درخواست‌ها» هم می‌بینی. تا تأیید نشده‌اند، از همان‌جا ویرایش یا حذفشان کن.".to_string()
+                    words::done::WHERE_TO_LOOK.to_string()
                 } else {
                     let n = total();
                     let what = if n == 1 {
-                        "یک درخواست".to_string()
+                        words::intro::ONE.to_string()
                     } else {
-                        format!("{} درخواست", format::num(n))
+                        words::intro::requests(format::num(n))
                     };
                     let edit = if editable {
-                        " پیش از ارسال، ساعتی را عوض کن، روزی را مرخصی کن یا کنار بگذار."
+                        words::intro::EDIT_HINT
                     } else {
                         ""
                     };
-                    format!("{what} به سامانه می‌رود و منتظر تأیید سرپرست می‌ماند.{edit}")
+                    words::intro::Text { what, edit }.to_string()
                 }
             };
 
@@ -882,7 +866,7 @@ pub fn SendDialog() -> impl IntoView {
                 Some(view! {
                     <div class="snote warn" role="status">
                         <Icon d=ICON_WARN/>
-                        <span>{format!("معلوم نیست «{}» ثبت شد یا نه. پیش از ارسال دوباره، در سامانه نگاه کن تا دو بار ثبت نشود.", request_text(&p.requests[k]))}</span>
+                        <span>{words::warning::unclear(request_text(&p.requests[k]))}</span>
                     </div>
                 })
             };
@@ -901,7 +885,7 @@ pub fn SendDialog() -> impl IntoView {
                         .checks
                         .iter()
                         .any(|c| *c != ImportCheck::Ok)
-                        .then(|| "ردیف‌های قرمز را درست کن یا کنار بگذار".to_string()),
+                        .then(|| words::warning::FIX_RED.to_string()),
                     Some((q, Err(e))) if q == p => Some(api::error_text(&e)),
                     _ => Some(String::new()),
                 }
@@ -960,31 +944,31 @@ pub fn SendDialog() -> impl IntoView {
                         <div class=if local { "srv test" } else { "srv real" }>
                             <Icon d=ICON_SERVER/>
                             <span class="srv-t">
-                                <span class="srv-n"><span class="dot"></span>{if local { "سرور آزمایشی" } else { "سامانه حضور و غیاب" }}</span>
+                                <span class="srv-n"><span class="dot"></span>{if local { words::server::TEST } else { words::server::SYSTEM }}</span>
                                 <span class="ltr srv-a">{base_url.clone()}</span>
                             </span>
-                            {local.then(|| view! { <span class="srv-note">"برای امتحان است؛ چیزی به سامانه نمی‌رود"</span> })}
+                            {local.then(|| view! { <span class="srv-note">{words::server::TEST_NOTE}</span> })}
                         </div>
 
                         {warning.map(|w| view! { <div class="snote warn" role="status"><Icon d=ICON_WARN/><span>{w}</span></div> })}
 
                         <div>
                             <div class="cap">
-                                <span>{move || if started() { "نتیجه".to_string() } else if editable { format!("{} روز", format::num(days())) } else { "درخواست‌ها".to_string() }}</span>
-                                <span class="sub" style="font-size: 12px">{move || format!("{} درخواست", format::num(total()))}</span>
+                                <span>{move || if started() { text::calendar::table::column::RESULT.to_string() } else if editable { text::common::duration::days(format::num(days())) } else { text::issues::group::REQUESTS.to_string() }}</span>
+                                <span class="sub" style="font-size: 12px">{move || words::intro::requests(format::num(total()))}</span>
                             </div>
                             {(missions > 0).then(|| view! {
                                 <div class="smission" class:on=move || mission.get() class:hidden=started>
                                     <span class="smission-ico" aria-hidden="true"><Icon d=ICON_MISSION/></span>
                                     <span class="stack grow" style="gap: 2px">
-                                        <span class="v">"ارسال دورکاری به‌صورت ماموریت"</span>
+                                        <span class="v">{words::remote::AS_MISSION}</span>
                                         <span class="sub">{move || if mission.get() {
-                                            if missions == 1 { "روز دورکاری یک درخواست ماموریت می‌شود، به جای ورود و خروج".to_string() } else { format!("{} روز دورکاری، هر کدام یک درخواست ماموریت به جای ورود و خروج", format::num(missions)) }
+                                            if missions == 1 { words::remote::ONE_DAY.to_string() } else { words::remote::days(format::num(missions)) }
                                         } else {
-                                            "ورود و خروج روزهای دورکاری جدا فرستاده می‌شوند".to_string()
+                                            words::remote::OFF.to_string()
                                         }}</span>
                                     </span>
-                                    <Switch on=Signal::derive(move || mission.get()) label="ارسال دورکاری به‌صورت ماموریت"
+                                    <Switch on=Signal::derive(move || mission.get()) label=words::remote::AS_MISSION
                                         set=Callback::new(move |on| mission.set(on)) disabled=Signal::derive(started)/>
                                 </div>
                             })}
@@ -995,7 +979,7 @@ pub fn SendDialog() -> impl IntoView {
 
                         {(!left_out.is_empty()).then(|| view! {
                             <details class="more sleft">
-                                <summary>{format!("روزهایی که کنار ماند ({})", format::num(left_out.len()))}</summary>
+                                <summary>{words::section::left_out(format::num(left_out.len()))}</summary>
                                 <div class="grp">
                                     {left_out.iter().map(|l| view! { <div class="row"><span class="sub">{l.clone()}</span></div> }).collect_view()}
                                 </div>
@@ -1007,41 +991,41 @@ pub fn SendDialog() -> impl IntoView {
                         <div class="acts" style="justify-content: flex-end; align-items: center">
                             {move || invalid().filter(|why| !started() && !why.is_empty()).map(|why| view! { <span class="diff sinv" style="margin-inline-end: auto">{why}</span> })}
                             {move || (checking() && invalid().is_none_or(|w| w.is_empty())).then(|| view! {
-                                <span class="st scheck" style="margin-inline-end: auto"><span class="spin" aria-hidden="true"></span>"در حال بررسی با سامانه…"</span>
+                                <span class="st scheck" style="margin-inline-end: auto"><span class="spin" aria-hidden="true"></span>{words::button::CHECKING_SYSTEM}</span>
                             })}
                             {move || if done() {
                                 view! {
                                     <Show when=move || resend() != 0>
                                         <button class="btn" type="button" style="margin-inline-end: auto"
-                                            title="فقط آن‌هایی که به سامانه نرسیدند"
+                                            title=words::button::RESEND_NOTE
                                             on:click=move |_| send(None, true)>
-                                            {move || if resend() == 1 { "ارسال دوباره".to_string() } else { format!("ارسال دوباره ({})", format::num(resend())) }}
+                                            {move || if resend() == 1 { words::button::RESEND.to_string() } else { words::button::resend_n(format::num(resend())) }}
                                         </button>
                                     </Show>
-                                    <button class="btn pri" type="button" on:click=move |_| close()>"بستن"</button>
+                                    <button class="btn pri" type="button" on:click=move |_| close()>{text::day::CLOSE}</button>
                                 }.into_any()
                             } else {
                                 view! {
                                     {move || if busy.get() {
                                         // The sending goes on; the window is free meanwhile.
                                         view! {
-                                            <button class="btn away-btn" type="button" title="ارسال ادامه پیدا می‌کند؛ نتیجه را پایین صفحه می‌بینی"
+                                            <button class="btn away-btn" type="button" title=words::button::BACKGROUND_NOTE
                                                 on:click=move |_| away()>
-                                                <Icon d=ICON_AWAY/>"ادامه در پس‌زمینه"
+                                                <Icon d=ICON_AWAY/>{words::button::BACKGROUND}
                                             </button>
                                         }.into_any()
                                     } else {
-                                        view! { <button class="btn" type="button" on:click=move |_| close()>"انصراف"</button> }.into_any()
+                                        view! { <button class="btn" type="button" on:click=move |_| close()>{text::calendar::menu::CANCEL}</button> }.into_any()
                                     }}
                                     <button class="btn pri send-btn" type="button"
                                         disabled=move || busy.get() || invalid().is_some() || planned.get().map_or(true, |p| p.requests.is_empty())
                                         on:click=move |_| send(planned.get_untracked().ok(), false)>
                                         {move || if busy.get() {
-                                            view! { <span class="spin light" aria-hidden="true"></span>"در حال ارسال…" }.into_any()
+                                            view! { <span class="spin light" aria-hidden="true"></span>{words::result::SENDING} }.into_any()
                                         } else if strict && checking() {
-                                            view! { <span class="spin light" aria-hidden="true"></span>"در حال بررسی…" }.into_any()
+                                            view! { <span class="spin light" aria-hidden="true"></span>{words::button::CHECKING} }.into_any()
                                         } else {
-                                            view! { <Icon d=ICON_SEND/>{if total() == 1 { "ارسال درخواست".to_string() } else { format!("ارسال {} درخواست", format::num(total())) }} }.into_any()
+                                            view! { <Icon d=ICON_SEND/>{if total() == 1 { text::requests::form::TITLE.to_string() } else { words::button::send_n(format::num(total())) }} }.into_any()
                                         }}
                                     </button>
                                 }.into_any()
@@ -1065,7 +1049,7 @@ pub fn SendDialog() -> impl IntoView {
             let label = move || {
                 let (done, n) = progress();
                 if busy.get() {
-                    format!("در حال ارسال {} از {}", format::num((done + 1).min(n)), format::num(n))
+                    words::button::Sending { n: format::num((done + 1).min(n)), total: format::num(n) }.to_string()
                 } else {
                     done_text(&states.get()).0
                 }
@@ -1076,7 +1060,7 @@ pub fn SendDialog() -> impl IntoView {
             };
             view! {
                 <div class="send-pill" class:done=move || !busy.get() class:ok=all_ok role="status" aria-live="polite">
-                    <button class="send-pill-main" type="button" on:click=move |_| back() title="دیدن درخواست‌ها">
+                    <button class="send-pill-main" type="button" on:click=move |_| back() title=words::button::SEE_REQUESTS>
                         {move || if busy.get() {
                             view! { <span class="spin" aria-hidden="true"></span> }.into_any()
                         } else {
@@ -1091,11 +1075,11 @@ pub fn SendDialog() -> impl IntoView {
                         {move || if busy.get() {
                             view! { <span class="pill-eye" aria-hidden="true"><Icon d=ICON_EYE/></span> }.into_any()
                         } else {
-                            view! { <span class="sub">"نتیجه"</span> }.into_any()
+                            view! { <span class="sub">{text::calendar::table::column::RESULT}</span> }.into_any()
                         }}
                     </button>
                     <Show when=move || !busy.get()>
-                        <button class="ibtn" type="button" aria-label="بستن" on:click=move |_| close()><Icon d=ICON_X/></button>
+                        <button class="ibtn" type="button" aria-label=text::day::CLOSE on:click=move |_| close()><Icon d=ICON_X/></button>
                     </Show>
                 </div>
             }
@@ -1131,9 +1115,9 @@ pub fn QueuePill() -> impl IntoView {
                     return;
                 }
                 let title = if all.len() == 1 {
-                    "ارسال درخواست".to_string()
+                    text::requests::form::TITLE.to_string()
                 } else {
-                    format!("ارسال صف · {} درخواست", format::num(all.len()))
+                    text::requests::form::send_queue(format::num(all.len()))
                 };
                 open(Batch {
                     title,
@@ -1146,11 +1130,11 @@ pub fn QueuePill() -> impl IntoView {
             view! {
                 <div class="send-pill queue-pill" role="status" aria-live="polite">
                     <button class="send-pill-main" type="button" on:click=send_all
-                        title="باز کردن پنجرهٔ ارسال" disabled=move || !can_open(c)>
+                        title=words::queue_pill::OPEN disabled=move || !can_open(c)>
                         <span class="badge-queue" aria-hidden="true"><Icon d=ICON_UP/></span>
                         <span class="send-pill-t">
-                            <span>{format!("{} در صف · {} درخواست", format::num(n_items), format::num(n_reqs))}</span>
-                            <span class="sub" style="font-size: 12px">"برای ارسال همه، اینجا بزن"</span>
+                            <span>{words::queue_pill::Title { items: format::num(n_items), requests: format::num(n_reqs) }.to_string()}</span>
+                            <span class="sub" style="font-size: 12px">{words::queue_pill::TEXT}</span>
                         </span>
                     </button>
                 </div>
@@ -1182,25 +1166,25 @@ fn done_text(states: &[State]) -> (String, String) {
     let bad = n - ok - unknown;
     if ok == n {
         let title = if n == 1 {
-            "درخواست ثبت شد".to_string()
+            words::done::ONE_FILED.to_string()
         } else {
-            format!("{} درخواست ثبت شد", format::num(n))
+            words::done::filed(format::num(n))
         };
-        (title, "همه به سامانه رسید و منتظر تأیید سرپرست است.".into())
+        (title, words::done::ALL_WAITING.into())
     } else {
         let mut parts = Vec::new();
         if ok > 0 {
-            parts.push(format!("{} ثبت شد", format::num(ok)));
+            parts.push(words::done::ok(format::num(ok)));
         }
         if bad > 0 {
-            parts.push(format!("{} ثبت نشد", format::num(bad)));
+            parts.push(words::done::bad(format::num(bad)));
         }
         if unknown > 0 {
-            parts.push(format!("{} نامعلوم", format::num(unknown)));
+            parts.push(words::done::unclear(format::num(unknown)));
         }
         (
-            parts.join("، "),
-            "شناور را باز کن و نتیجه هر درخواست را ببین؛ آن‌هایی که نرسیدند را از همان‌جا دوباره بفرست.".into(),
+            parts.join(text::common::LIST_COMMA),
+            words::done::OPEN_APP.into(),
         )
     }
 }
@@ -1299,18 +1283,18 @@ fn result_view(state: Option<DayState>) -> AnyView {
             } else {
                 "approved"
             };
-            let core = (b.late > Minutes::ZERO || b.early > Minutes::ZERO).then(|| " · کسری ساعت ثابت دو برابر حساب می‌شود".to_string());
+            let core = (b.late > Minutes::ZERO || b.early > Minutes::ZERO).then(|| words::after::CORE_DOUBLE.to_string());
             view! {
-                <span class="st sres"><span class=format!("dot {cls}")></span>{format!("پس از ارسال: {}", result_text(b.result))}{core}</span>
+                <span class="st sres"><span class=format!("dot {cls}")></span>{words::after::result(result_text(b.result))}{core}</span>
             }
             .into_any()
         }
         Some(DayState::DailyLeave) => view! {
-            <span class="st sres"><span class="dot leave"></span>"پس از ارسال: مرخصی روزانه"</span>
+            <span class="st sres"><span class="dot leave"></span>{words::after::DAILY_LEAVE}</span>
         }
         .into_any(),
         Some(DayState::Incomplete { reason, .. }) => view! {
-            <span class="st sres"><span class="dot missing"></span>{format!("پس از ارسال هم ناقص: {}", reason_text(reason))}</span>
+            <span class="st sres"><span class="dot missing"></span>{words::after::incomplete(reason_text(reason))}</span>
         }
         .into_any(),
         _ => ().into_any(),
@@ -1339,15 +1323,15 @@ fn row_view(r: usize, row: Row, x: RowCtx) -> impl IntoView {
                     let for_id = id.clone();
                     // A mission's ends, when the day goes as one.
                     let word = move || match (as_mission(), kind) {
-                        (true, "in") => "شروع ماموریت",
-                        (true, _) => "پایان ماموریت",
+                        (true, "in") => text::requests::form::MISSION_START,
+                        (true, _) => text::requests::form::MISSION_END,
                         _ => what,
                     };
                     view! {
                         <label class="sfield" for=for_id>
                             <span class="sub sword">{word}</span>
-                            <ClockInput id=id value=p.text placeholder="۰۸:۳۰" disabled=x.started label=format!("{what} {dm}", dm = day_month(date.jalali()))/>
-                            {p.replaces.map(|was| view! { <span class="sub sold">{format!("به جای {} در انتظار", clock(was))}</span> })}
+                            <ClockInput id=id value=p.text placeholder=text::requests::form::ENTRY_EXAMPLE disabled=x.started label=format!("{what} {dm}", dm = day_month(date.jalali()))/>
+                            {p.replaces.map(|was| view! { <span class="sub sold">{words::row::replaces(clock(was))}</span> })}
                         </label>
                     }
                 })
@@ -1366,9 +1350,15 @@ fn row_view(r: usize, row: Row, x: RowCtx) -> impl IntoView {
                             (RequestDto::WithdrawPunch { at, .. }, _) => {
                                 format!("{} {}", slot_word(slot), clock(*at))
                             }
-                            (RequestDto::DailyLeave { .. }, _) => "مرخصی روزانه".to_string(),
+                            (RequestDto::DailyLeave { .. }, _) => {
+                                text::requests::kind::DAILY_LEAVE.to_string()
+                            }
                             (RequestDto::Mission { start, end, .. }, _) => {
-                                format!("ماموریت دورکاری {} تا {}", clock(*start), clock(*end))
+                                words::row::MissionHours {
+                                    start: clock(*start),
+                                    end: clock(*end),
+                                }
+                                .to_string()
                             }
                             _ => request_text(&req),
                         };
@@ -1393,19 +1383,19 @@ fn row_view(r: usize, row: Row, x: RowCtx) -> impl IntoView {
                         <span class="when"><span class="wd">{wd}</span><span class="dm">{dm}</span></span>
                         <span class="srow-mid">
                             {d.hint.clone().map(|h| view! { <span class="sub shint">{h}</span> })}
-                            {(!d.note.is_empty()).then(|| view! { <span class="sub shint">{format!("توضیح: {}", d.note)}</span> })}
+                            {(!d.note.is_empty()).then(|| view! { <span class="sub shint">{words::row::note(d.note)}</span> })}
                         </span>
                         {move || if x.started.get() {
                             ().into_any()
                         } else if removed.get() {
                             view! {
                                 <button class="btn sm" type="button" on:click=move |_| removed.set(false)>
-                                    <Icon d=ICON_UNDO/>"برگرداندن"
+                                    <Icon d=ICON_UNDO/>{words::row::PUT_BACK}
                                 </button>
                             }.into_any()
                         } else {
                             view! {
-                                <button class="ibtn" type="button" title="کنار گذاشتن این روز" aria-label=format!("کنار گذاشتن {}", day_month(date.jalali()))
+                                <button class="ibtn" type="button" title=words::row::LEAVE_OUT aria-label=words::row::leave_out_date(day_month(date.jalali()))
                                     on:click=move |_| removed.set(true)>
                                     <Icon d=ICON_X/>
                                 </button>
@@ -1413,29 +1403,29 @@ fn row_view(r: usize, row: Row, x: RowCtx) -> impl IntoView {
                         }}
                     </div>
                     {move || if removed.get() {
-                        view! { <div class="srow-body"><span class="sub">"فرستاده نمی‌شود"</span></div> }.into_any()
+                        view! { <div class="srow-body"><span class="sub">{words::row::LEFT_OUT}</span></div> }.into_any()
                     } else if x.started.get() {
                         view! { <div class="srow-body sparts">{fixed_text}</div> }.into_any()
                     } else {
-                        let entry = field(entry_part, "ورود", "in");
-                        let exit = field(exit_part, "خروج", "out");
+                        let entry = field(entry_part, text::calendar::table::column::ENTRY, "in");
+                        let exit = field(exit_part, text::calendar::table::column::EXIT, "out");
                         view! {
                             <div class="srow-body">
                                 {can_leave.then(|| view! {
-                                    <span class="seg sseg" role="group" aria-label="نوع درخواست">
+                                    <span class="seg sseg" role="group" aria-label=text::requests::form::KIND>
                                         // A remote day going as a mission (the dialog's switch) says so here.
                                         <button type="button" class:mis=as_mission aria-pressed=move || (!leave.get()).to_string() on:click=move |_| leave.set(false)>
                                             {move || if as_mission() {
-                                                view! { <span class="mis-in"><Icon d=ICON_MISSION/>"ماموریت"</span> }.into_any()
+                                                view! { <span class="mis-in"><Icon d=ICON_MISSION/>{words::row::MISSION}</span> }.into_any()
                                             } else {
-                                                view! { <span>"ورود و خروج"</span> }.into_any()
+                                                view! { <span>{words::row::PUNCHES}</span> }.into_any()
                                             }}
                                         </button>
-                                        <button type="button" aria-pressed=move || leave.get().to_string() on:click=move |_| leave.set(true)>"مرخصی روزانه"</button>
+                                        <button type="button" aria-pressed=move || leave.get().to_string() on:click=move |_| leave.set(true)>{text::requests::kind::DAILY_LEAVE}</button>
                                     </span>
                                 })}
                                 <span class="sfields" class:hidden=move || leave.get() && can_leave>{entry}{exit}</span>
-                                <span class="sub sleave" class:hidden=move || !(leave.get() && can_leave)>"یک روز از سهمیه مرخصی کم می‌شود"</span>
+                                <span class="sub sleave" class:hidden=move || !(leave.get() && can_leave)>{words::row::COSTS_A_DAY}</span>
                             </div>
                         }.into_any()
                     }}
@@ -1475,8 +1465,8 @@ fn row_view(r: usize, row: Row, x: RowCtx) -> impl IntoView {
                         <div class="sline">
                             <span class="stack" style="gap: 2px">
                                 <span class="v">{text}</span>
-                                {(!note.is_empty()).then(|| view! { <span class="sub" style="font-size: 12px">{format!("توضیح: {note}")}</span> })}
-                                {waits.then(|| view! { <span class="sub" style="font-size: 12px">"فقط پس از ثبت درخواست تازه"</span> })}
+                                {(!note.is_empty()).then(|| view! { <span class="sub" style="font-size: 12px">{words::row::note(note)}</span> })}
+                                {waits.then(|| view! { <span class="sub" style="font-size: 12px">{words::row::AFTER_NEW}</span> })}
                                 {move || match state() {
                                     Some(State::Failed { text, .. }) => view! { <span class="diff" style="font-size: 12px">{text}</span> }.into_any(),
                                     _ => ().into_any(),
@@ -1525,7 +1515,7 @@ fn balance_view(
             };
             view! {
                 <div class="sbal-row">
-                    <span class="k">{format!("تراز {}", period_title(p.month, p.range))}</span>
+                    <span class="k">{words::balance::title(period_title(p.month, p.range))}</span>
                     <span class="sbal-v">
                         <span class="ltr was">{balance(p.before)}</span>
                         <Icon d=ICON_ARROW/>
@@ -1540,7 +1530,7 @@ fn balance_view(
     }
     view! {
         <div class="grp sbal" class:dim=started>
-            <span class="cap" style="padding: 0">{if started { "تراز، اگر همه ثبت شود" } else { "تراز دوره پس از ارسال" }}</span>
+            <span class="cap" style="padding: 0">{if started { words::balance::IF_ALL } else { words::balance::LABEL }}</span>
             {lines}
         </div>
     }

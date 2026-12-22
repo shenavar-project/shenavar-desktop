@@ -18,14 +18,11 @@ Build order lives in [CLAUDE.md](CLAUDE.md), the rules in [core/CLAUDE.md](core/
       edges), the title, checkbox and buttons stay. Checked offscreen in WebKitGTK at 960×640/820/1000, both title bars
 - [ ] The login (`/setup`, the same `.setup-win` layout) may scroll under our title bar the same way in a short
       window: check it
-- [ ] **Every text through i18n** (asked: "use i18n for all texts, because I want to revise it"): move the copy out of the
-      code into one place the user can edit and revise, keyed by id. About 1,960 Persian literals in `ui/src`, 160 in
-      `app/src` (tray, notifications, dialogs), 30 in the core's `app-core` and 4 in `mobile-ffi`. Decide first: the
-      format (Fluent `.ftl`, a TOML/JSON table, or a Rust module of constants), whether the core's lines go in the same
-      catalogue or the core keeps its own (the phone shares the core; its own copy is in `shenavar-mobile`), and whether
-      the files ship inside the build or can be replaced beside `config.toml`. Keep out: the provider's and the mock's
-      Persian, which mirror the system's own pages (never reword those). The disclaimer moves verbatim (the user's own
-      text, `DISCLAIMER_REVISION` bumps only when its wording changes). Persian digits stay at the UI edge (`format.rs`)
+- [x] **Every text through i18n** (asked: "use i18n for all texts, because I want to revise it"): done 1405/10/01. Every
+      text of both apps, the tray, the notifications, the Excel file and the core's own messages is in
+      `core/text/*.toml`, a file per screen; `core/docs/superpowers/specs/2026-12-21-text-catalog-design.md`
+- [ ] The phone's native texts (home-screen widgets, icon shortcuts, the Android notification channel: about 60 in Swift,
+      Kotlin and `res/`) are still in their own files: the catalog writes no Swift, Kotlin or Android resources
 - [x] **The simulator ignores the double penalty**: not found (1405/10/01). In 10:03, out 17:00 gives 4:06 with
       `fixed_shortage_double` on, 2:06 with only `core_double`, 2:03 with neither, and the switches reach it from Settings
       and after a restart; now tested (`app-core/tests/build.rs`, `tests/service.rs`). The headline says «کل روز کسری» for

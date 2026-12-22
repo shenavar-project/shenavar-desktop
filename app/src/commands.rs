@@ -78,7 +78,7 @@ impl Shell {
                 .ok_or_else(|| ErrorDto {
                     version: dto::DTO_VERSION,
                     code: dto::ErrorCode::BadRequest,
-                    message: "فایل دیگر باز نیست؛ دوباره انتخابش کن".into(),
+                    message: text::files::problem::GONE.into(),
                 }),
             None => Ok(Arc::new(bytes.unwrap_or_default())),
         }
@@ -540,8 +540,8 @@ pub async fn pick_sound(app: AppHandle, s: State<'_, Shell>) -> Res<Option<Statu
     let mut dialog = app
         .dialog()
         .file()
-        .set_title("انتخاب صدای اعلان")
-        .add_filter("فایل صدا", &SOUND_EXTENSIONS);
+        .set_title(text::files::dialog::PICK_SOUND)
+        .add_filter(text::files::dialog::SOUND, &SOUND_EXTENSIONS);
     if let Some(dir) = dirs_music() {
         dialog = dialog.set_directory(dir);
     }
@@ -571,26 +571,20 @@ pub async fn pick_sound(app: AppHandle, s: State<'_, Shell>) -> Res<Option<Statu
     let file = tokio::task::spawn_blocking(
         move || -> Result<Result<String, &'static str>, std::io::Error> {
             if std::fs::metadata(&path)?.len() > sound::MAX_IMPORT_BYTES as u64 {
-                return Ok(Err(
-                    "فایل از ۲۰ مگابایت بزرگ‌تر است؛ فایل کوتاه‌تری انتخاب کن",
-                ));
+                return Ok(Err(text::files::problem::SOUND_TOO_BIG));
             }
             let bytes = std::fs::read(&path)?;
             let wav = match sound::import(&bytes, extension.as_deref()) {
                 Ok(w) => w,
                 Err(sound::ImportError::Silent) => {
-                    return Ok(Err("این فایل صدایی ندارد؛ فایل دیگری انتخاب کن"));
+                    return Ok(Err(text::files::problem::NO_SOUND));
                 }
                 Err(sound::ImportError::TooBig) => {
-                    return Ok(Err(
-                        "فایل از ۲۰ مگابایت بزرگ‌تر است؛ فایل کوتاه‌تری انتخاب کن",
-                    ));
+                    return Ok(Err(text::files::problem::SOUND_TOO_BIG));
                 }
                 Err(sound::ImportError::Unreadable(e)) => {
                     tracing::warn!(error = %e, "sound file not read");
-                    return Ok(Err(
-                        "این فایل خوانده نشد؛ یک فایل MP3، WAV، OGG یا FLAC انتخاب کن",
-                    ));
+                    return Ok(Err(text::files::problem::SOUND_UNREAD));
                 }
             };
             let file = sound::custom_name(&wav);
@@ -696,7 +690,7 @@ pub async fn note_now(app: AppHandle, s: State<'_, Shell>, arrival: bool) -> Res
         return Ok(NotedNowDto {
             version: dto::DTO_VERSION,
             noted: false,
-            text: "اول متن شناور را بخوان و بپذیر.".into(),
+            text: text::errors::phone_note::ACCEPT_FIRST.into(),
         });
     }
     let kind = if arrival {
@@ -904,14 +898,14 @@ struct SaveAs {
 }
 
 const SAVE_REPORT: SaveAs = SaveAs {
-    title: "ذخیره گزارش مشکل",
-    label: "فایل zip",
+    title: text::files::dialog::SAVE_REPORT,
+    label: text::files::dialog::ZIP,
     extension: "zip",
 };
 
 const SAVE_EXCEL: SaveAs = SaveAs {
-    title: "ذخیره فایل اکسل",
-    label: "فایل اکسل (xlsx)",
+    title: text::files::dialog::SAVE_EXCEL,
+    label: text::files::dialog::EXCEL_XLSX,
     extension: "xlsx",
 };
 
@@ -1043,13 +1037,13 @@ pub async fn save_period_report(
     let name = app_core::service::report_file(year, period, format);
     let what = match format {
         dto::ReportFormat::Pdf => SaveAs {
-            title: "ذخیره گزارش سامانه",
-            label: "فایل پی‌دی‌اف (pdf)",
+            title: text::files::dialog::SAVE_SYSTEM_REPORT,
+            label: text::files::dialog::PDF,
             extension: "pdf",
         },
         dto::ReportFormat::Word => SaveAs {
-            title: "ذخیره گزارش سامانه",
-            label: "فایل ورد (docx)",
+            title: text::files::dialog::SAVE_SYSTEM_REPORT,
+            label: text::files::dialog::WORD,
             extension: "docx",
         },
     };
@@ -1085,9 +1079,9 @@ pub async fn pick_excel(app: AppHandle, s: State<'_, Shell>) -> Res<Option<dto::
     let mut dialog = app
         .dialog()
         .file()
-        .set_title("انتخاب فایل اکسل")
+        .set_title(text::files::dialog::PICK_EXCEL)
         .set_directory(dir)
-        .add_filter("فایل اکسل", &EXCEL_EXTENSIONS);
+        .add_filter(text::files::dialog::EXCEL, &EXCEL_EXTENSIONS);
     if let Some(window) = app.get_webview_window("main") {
         dialog = dialog.set_parent(&window);
     }
@@ -1106,9 +1100,7 @@ pub async fn pick_excel(app: AppHandle, s: State<'_, Shell>) -> Res<Option<dto::
         message: message.into(),
     };
     if !is_excel_name(&path) {
-        return Err(bad(
-            "این فایل اکسل نیست؛ فایلی با پسوند xlsx، xls، xlsb یا ods انتخاب کن",
-        ));
+        return Err(bad(text::files::problem::NOT_EXCEL));
     }
     let name = path
         .file_name()
@@ -1123,12 +1115,12 @@ pub async fn pick_excel(app: AppHandle, s: State<'_, Shell>) -> Res<Option<dto::
     .await
     .map_err(|e| internal(e.to_string()))?
     .map_err(|e| internal(format!("reading the file: {e}")))?
-    .map_err(|()| bad("فایل از ۱۰ مگابایت بزرگ‌تر است"))?;
+    .map_err(|()| bad(text::files::problem::EXCEL_TOO_BIG))?;
     // Only the sheet names now; rows are read once a sheet is chosen (`import_preview`).
     let sheets = s
         .app
         .import_sheets(&bytes)
-        .map_err(|_| bad("این فایل خوانده نشد؛ شاید خراب است یا اکسل نیست"))?;
+        .map_err(|_| bad(text::files::problem::EXCEL_UNREAD))?;
     let mut picked = s.picked.lock().expect("not poisoned");
     let token = picked.as_ref().map_or(1, |(t, _)| t.wrapping_add(1));
     *picked = Some((token, Arc::new(bytes)));

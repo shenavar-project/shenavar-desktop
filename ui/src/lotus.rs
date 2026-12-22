@@ -8,6 +8,7 @@
 use dto::WomenDayDto;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
+use text::lotus as words;
 
 use crate::api;
 use crate::app::ctx;
@@ -126,25 +127,22 @@ pub fn LotusPopup() -> impl IntoView {
         let (title, text) = match &open {
             Open::Due(d) => {
                 let when = match d.left {
-                    0 => "امروز آخرین روز دوره است".to_string(),
-                    1 => "فردا آخرین روز دوره است".to_string(),
-                    n => format!(
-                        "{} روز تا پایان دوره ({}) مانده",
-                        num(n),
-                        day_month(d.jalali)
-                    ),
+                    0 => words::left::TODAY.to_string(),
+                    1 => words::left::TOMORROW.to_string(),
+                    n => words::left::Days {
+                        n: num(n),
+                        day: day_month(d.jalali),
+                    }
+                    .to_string(),
                 };
-                (
-                    "استعلاجی خانم‌ها یادت نرود".to_string(),
-                    format!("{when} و هنوز استعلاجی خانم‌های این دوره را ثبت نکرده‌ای."),
-                )
+                (words::due::TITLE.to_string(), words::due::text(when))
             }
             Open::Welcome { remind } => (
-                "استعلاجی خانم‌ها روشن شد".to_string(),
+                words::welcome::TITLE.to_string(),
                 if *remind {
-                    "هر دوره یک روز استعلاجی خانم‌ها داری. اگر نزدیک پایان دوره هنوز نگرفته باشی، همین‌جا یادت می‌اندازم.".to_string()
+                    words::welcome::WITH_REMINDER.to_string()
                 } else {
-                    "هر دوره یک روز استعلاجی خانم‌ها داری؛ از صفحه «درخواست‌ها» ثبتش کن.".to_string()
+                    words::welcome::TEXT.to_string()
                 },
             ),
         };
@@ -160,14 +158,14 @@ pub fn LotusPopup() -> impl IntoView {
                     <div class="lotus-acts">
                         {if due {
                             view! {
-                                <button class="btn" type="button" on:click=move |_| close()>"بعداً"</button>
+                                <button class="btn" type="button" on:click=move |_| close()>{text::today::alerts::LATER}</button>
                                 <button class="btn pri" type="button" on:click=move |_| {
                                     close();
                                     navigate("/requests?kind=women", Default::default());
-                                }>"ثبت استعلاجی"</button>
+                                }>{words::due::FILE}</button>
                             }.into_any()
                         } else {
-                            view! { <button class="btn pri" type="button" on:click=move |_| close()>"فهمیدم"</button> }.into_any()
+                            view! { <button class="btn pri" type="button" on:click=move |_| close()>{words::welcome::DONE}</button> }.into_any()
                         }}
                     </div>
                 </div>

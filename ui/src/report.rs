@@ -6,6 +6,7 @@
 use dto::{DiagnosticsDto, ErrorDto, ReportVia};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
+use text::report as words;
 
 use crate::api;
 use crate::app::{Icon, ctx};
@@ -54,7 +55,7 @@ pub fn open() {
 pub fn ReportButton() -> impl IntoView {
     let c = ctx();
     view! {
-        <button class="tbb" type="button" aria-label="گزارش مشکل" title="گزارش مشکل (همراه تصویر این صفحه)"
+        <button class="tbb" type="button" aria-label=text::settings::sync::REPORT title=words::TIP
             disabled=move || c.capturing.get()
             on:click=move |_| open()>
             <Icon d=ICON_REPORT/>
@@ -112,9 +113,9 @@ pub fn ReportDialog() -> impl IntoView {
                 <div class=if d.chat_opened { "banner info" } else { "banner warn" }>
                     <span>
                         {if d.chat_opened {
-                            "صفحه‌ی مشکل تازه در GitHub و پوشه‌ی گزارش باز شدند. مشکل را آنجا بنویس. مشکل‌های GitHub را همه می‌بینند و فایل zip ترددهایت را دارد؛ فقط اگر خواستی پیوستش کن: "
+                            words::saved::GITHUB
                         } else {
-                            "GitHub باز نشد، ولی پوشه‌ی گزارش باز شد. این نشانی را باز کن: "
+                            words::saved::GITHUB_CLOSED
                         }}
                         <span class="ltr">{d.path.clone()}</span>
                         {(!d.chat_opened).then(|| view! { " — " <span class="ltr">{d.to.clone()}</span> })}
@@ -125,16 +126,16 @@ pub fn ReportDialog() -> impl IntoView {
                 <div class="banner info report-saved">
                     <span class="report-saved-ic" aria-hidden="true"><Icon d=ICON_SAVED/></span>
                     <span class="stack" style="gap: 4px">
-                        <b>"گزارش ذخیره شد"</b>
+                        <b>{words::saved::TITLE}</b>
                         <span class="ltr report-path">{d.path.clone()}</span>
                         <span>{if d.shown {
-                            "پوشه‌اش باز شد. "
+                            words::saved::FOLDER_OPEN
                         } else {
-                            "پوشه‌اش باز نشد؛ از همین نشانی پیدایش کن. "
+                            words::saved::FOLDER_CLOSED
                         }}{if d.to.is_empty() {
-                            "حالا خودت برای سازنده‌ی شناور بفرستش، با ایمیل، پیام‌رسان یا هر راهی که داری؛ نشانی‌اش در «درباره» است.".to_string()
+                            words::saved::SEND_YOURSELF.to_string()
                         } else {
-                            format!("حالا خودت بفرستش: با ایمیل به {}، یا با پیام‌رسان و هر راهی که داری.", d.to)
+                            words::saved::send_to(d.to)
                         }}</span>
                     </span>
                 </div>
@@ -147,15 +148,15 @@ pub fn ReportDialog() -> impl IntoView {
         c.report.get().map(|r| {
             let picture = match r.shot.clone() {
                 Ok(url) => view! {
-                    <figure class="shot"><img src=url alt="تصویر این صفحه"/></figure>
+                    <figure class="shot"><img src=url alt=words::form::PICTURE/></figure>
                     <label class="check">
                         <input type="checkbox" prop:checked=move || attach.get()
                             on:change=move |e| attach.set(event_target_checked(&e))/>
-                        "تصویر این صفحه هم برود (ترددهایت در آن دیده می‌شود)"
+                        {words::form::WITH_PICTURE}
                     </label>
                 }.into_any(),
                 Err(e) => view! {
-                    <div class="banner warn"><span>"تصویر صفحه گرفته نشد؛ گزارش بی‌تصویر می‌رود. " <span class="ltr">{e}</span></span></div>
+                    <div class="banner warn"><span>{words::form::NO_PICTURE} <span class="ltr">{e}</span></span></div>
                 }.into_any(),
             };
             let done = move || matches!(result.get(), Some(Ok(_)));
@@ -164,34 +165,34 @@ pub fn ReportDialog() -> impl IntoView {
                     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="report-title"
                         on:click=|e| e.stop_propagation()>
                         <header class="stack" style="gap: 4px">
-                            <h2 id="report-title" class="mt">"گزارش مشکل"</h2>
-                            <p class="sub">"لاگ‌ها، ترددهای دو ماه اخیر، توضیحت و تصویر این صفحه در یک فایل zip جمع می‌شود. رمز و نشست در آن نیست. فایل را هر جا بخواهی ذخیره می‌کنی و خودت می‌فرستی."</p>
+                            <h2 id="report-title" class="mt">{text::settings::sync::REPORT}</h2>
+                            <p class="sub">{words::form::NOTE}</p>
                         </header>
                         {picture}
                         <label class="stack" style="gap: 6px">
-                            <span class="v">"چه اتفاقی افتاد؟"</span>
+                            <span class="v">{words::form::WHAT}</span>
                             <textarea class="input area" rows="4" autofocus
-                                placeholder="مثلاً: بعد از ورود، صفحه امروز خالی ماند."
+                                placeholder=words::form::EXAMPLE
                                 prop:value=move || note.get()
                                 on:input=move |e| note.set(event_target_value(&e))></textarea>
                         </label>
                         {outcome}
                         <div class="acts" style="justify-content: flex-end">
                             {move || if done() {
-                                view! { <button class="btn pri" type="button" on:click=move |_| close()>"بستن"</button> }.into_any()
+                                view! { <button class="btn pri" type="button" on:click=move |_| close()>{text::day::CLOSE}</button> }.into_any()
                             } else {
                                 let (r2, r3) = (r.clone(), r.clone());
                                 view! {
-                                    <button class="btn" type="button" style="margin-inline-end: auto" disabled=move || sending.get() on:click=move |_| close()>"انصراف"</button>
+                                    <button class="btn" type="button" style="margin-inline-end: auto" disabled=move || sending.get() on:click=move |_| close()>{text::calendar::menu::CANCEL}</button>
                                     <button class="btn" type="button" disabled=move || sending.get()
                                         on:click=move |_| send(r3.clone(), ReportVia::GitHub)>
-                                        "ثبت در GitHub"
+                                        {words::form::GITHUB}
                                     </button>
                                     <button class="btn pri" type="button" disabled=move || sending.get()
                                         on:click=move |_| send(r2.clone(), ReportVia::Save)>
-                                        <Icon d=ICON_SAVE/>"ذخیره فایل…"
+                                        <Icon d=ICON_SAVE/>{words::form::SAVE}
                                     </button>
-                                    <Show when=move || sending.get()><span class="sub">"در حال ساخت…"</span></Show>
+                                    <Show when=move || sending.get()><span class="sub">{text::reports::export::MAKING}</span></Show>
                                 }.into_any()
                             }}
                         </div>

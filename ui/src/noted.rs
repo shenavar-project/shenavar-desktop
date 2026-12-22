@@ -5,6 +5,7 @@
 use domain::{Date, Minutes};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
+use text::noted as words;
 
 use crate::api;
 use crate::app::ctx;
@@ -25,16 +26,16 @@ pub fn check(
     departure: &str,
     now: Option<Minutes>,
 ) -> Result<(i32, Option<i32>), &'static str> {
-    let a = parse_clock(arrival).ok_or("ساعت ورود را مثل ۰۸:۴۵ بنویس")?;
+    let a = parse_clock(arrival).ok_or(words::ENTRY_EXAMPLE)?;
     if departure.trim().is_empty() {
         return Ok((a, None));
     }
-    let d = parse_clock(departure).ok_or("ساعت خروج را مثل ۱۷:۳۰ بنویس")?;
+    let d = parse_clock(departure).ok_or(text::requests::problem::EXIT)?;
     if d <= a {
-        return Err("خروج باید بعد از ورود باشد");
+        return Err(text::requests::problem::EXIT_BEFORE_ENTRY);
     }
     if now.is_some_and(|n| d > n.0) {
-        return Err("این ساعت خروج هنوز نرسیده");
+        return Err(words::EXIT_LATER);
     }
     Ok((a, Some(d)))
 }
@@ -112,7 +113,7 @@ pub fn NotedTimes(
         if let Some(m) = locked {
             view! { <span class="v">{clock(m)}</span> }.into_any()
         } else {
-            view! { <crate::fields::ClockInput id=id value=value placeholder="۰۸:۳۰"/> }.into_any()
+            view! { <crate::fields::ClockInput id=id value=value placeholder=text::requests::form::ENTRY_EXAMPLE/> }.into_any()
         }
     };
     let in_id = "noted-in";
@@ -130,26 +131,26 @@ pub fn NotedTimes(
                 <form style="display: contents" on:submit=submit>
                     <div class="row"><span class="sub">{label}</span></div>
                     <div class="row">
-                        <label for=in_id>"ورود"</label>
+                        <label for=in_id>{text::calendar::table::column::ENTRY}</label>
                         {if arrival_locked.is_some() {
-                            view! { <span class="v">{arrival_locked.map(clock)} <span class="sub">"(سامانه)"</span></span> }.into_any()
+                            view! { <span class="v">{arrival_locked.map(clock)} <span class="sub">{words::FROM_SYSTEM}</span></span> }.into_any()
                         } else {
                             field(in_id, typed_in, None)
                         }}
                     </div>
                     <div class="row">
-                        <label for=out_id>"خروج " <span class="sub">"(اگر رفته‌ای)"</span></label>
+                        <label for=out_id>{words::EXIT} <span class="sub">{words::EXIT_NOTE}</span></label>
                         {if departure_locked.is_some() {
-                            view! { <span class="v">{departure_locked.map(clock)} <span class="sub">"(سامانه)"</span></span> }.into_any()
+                            view! { <span class="v">{departure_locked.map(clock)} <span class="sub">{words::FROM_SYSTEM}</span></span> }.into_any()
                         } else {
                             field(out_id, typed_out, None)
                         }}
                     </div>
                     <div class="row">
-                        <span class="sub">"فقط روی همین رایانه می‌ماند و به سامانه نمی‌رود."</span>
+                        <span class="sub">{words::LOCAL_ONLY}</span>
                         <span class="acts">
-                            {has_saved.then(|| view! { <button class="btn" type="button" on:click=clear>"انصراف"</button> })}
-                            <button class="btn pri" type="submit">"حساب کن"</button>
+                            {has_saved.then(|| view! { <button class="btn" type="button" on:click=clear>{words::CANCEL}</button> })}
+                            <button class="btn pri" type="submit">{words::SAVE}</button>
                         </span>
                     </div>
                 </form>
@@ -162,17 +163,17 @@ pub fn NotedTimes(
             let any_note = in_note || out_note;
             view! {
                 <div class="row">
-                    <span>"ورود " {in_note.then(|| view! { <span class="sub">"(یادداشت خودت)"</span> })}</span>
+                    <span>{words::ENTRY} {in_note.then(|| view! { <span class="sub">{words::YOURS}</span> })}</span>
                     {match in_v {
                         Some(v) => view! { <span class="v">{clock(v)}</span> }.into_any(),
-                        None => view! { <span class="st"><span class="dot missing"></span>"یادداشت نشده"</span> }.into_any(),
+                        None => view! { <span class="st"><span class="dot missing"></span>{words::NONE}</span> }.into_any(),
                     }}
                 </div>
                 <div class="row">
-                    <span>"خروج " {out_note.then(|| view! { <span class="sub">"(یادداشت خودت)"</span> })}</span>
+                    <span>{words::EXIT} {out_note.then(|| view! { <span class="sub">{words::YOURS}</span> })}</span>
                     {match out_v {
                         Some(v) => view! { <span class="v">{clock(v)}</span> }.into_any(),
-                        None => view! { <span class="st"><span class="dot missing"></span>"یادداشت نشده"</span> }.into_any(),
+                        None => view! { <span class="st"><span class="dot missing"></span>{words::NONE}</span> }.into_any(),
                     }}
                 </div>
                 <div class="row">
@@ -183,8 +184,8 @@ pub fn NotedTimes(
                             typed_out.set(hhmm(departure_locked.or(saved_out.get_untracked())));
                             error.set(None);
                             editing.set(true);
-                        }>"تغییر"</button>
-                        {any_note.then(|| view! { <button class="btn" type="button" on:click=move |_| save(None)>"حذف"</button> })}
+                        }>{words::CHANGE}</button>
+                        {any_note.then(|| view! { <button class="btn" type="button" on:click=move |_| save(None)>{text::day::inputs::WITHDRAW}</button> })}
                     </span>
                 </div>
             }.into_any()

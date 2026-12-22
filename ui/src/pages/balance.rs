@@ -5,6 +5,7 @@ use dto::{DayState, MonthDto};
 use leptos::prelude::*;
 use leptos_router::components::A;
 use leptos_router::hooks::use_params_map;
+use text::balance as words;
 
 use crate::api;
 use crate::app::{
@@ -51,10 +52,10 @@ pub fn Balance() -> impl IntoView {
         }
     });
     view! {
-        <Toolbar title="تراز".into()>
+        <Toolbar title=words::TITLE.into()>
             <crate::pages::PeriodNav ym=ym base="/balance"/>
             <A href=move || ym.get().map_or_else(|| "/month".to_string(), |(y, m)| format!("/month/{y}/{m}"))
-                attr:class="tbb" attr:title="برگشت به تقویم این دوره"><Icon d=ICON_CAL/></A>
+                attr:class="tbb" attr:title=words::BACK><Icon d=ICON_CAL/></A>
         </Toolbar>
         <div class="body">{show_first(month, view)}</div>
     }
@@ -88,13 +89,13 @@ fn view(m: MonthDto, first: bool) -> impl IntoView {
     let not_started = m.range.start > m.today;
     let closed = m.range.end < m.today;
     let (tone, glyph, word) = if not_started {
-        ("even", ICON_WAIT, "هنوز شروع نشده")
+        ("even", ICON_WAIT, words::pill::NOT_STARTED)
     } else if t.balance > Minutes::ZERO {
-        ("deficit", ICON_DOWN, "کسری")
+        ("deficit", ICON_DOWN, text::calendar::legend::DEFICIT)
     } else if t.balance < Minutes::ZERO {
-        ("overtime", ICON_UP, "اضافه‌کار")
+        ("overtime", ICON_UP, text::calendar::table::status::OVERTIME)
     } else {
-        ("even", ICON_CHECK, "صفر")
+        ("even", ICON_CHECK, words::word::ZERO)
     };
     // Worked time and leave against the required: the meter, and the terms of the required.
     let required_all = Minutes(day.0 * t.counted_days as i32);
@@ -113,47 +114,44 @@ fn view(m: MonthDto, first: bool) -> impl IntoView {
         chips.push(chip(
             ICON_WAIT,
             "",
-            "هنوز شروع نشده".into(),
-            "این دوره هنوز شروع نشده".into(),
+            words::pill::NOT_STARTED.into(),
+            words::pill::NOT_STARTED_LONG.into(),
         ));
     } else if let Some(c) = m.catch_up {
         if c.reachable {
             chips.push(chip(
                 ICON_TIMER,
                 "accent",
-                format!("روزی +{}", span(c.per_day)),
-                format!("برای صفر شدن، روزی {} بیشتر بمان", span(c.per_day)),
+                words::pill::per_day(span(c.per_day)),
+                words::pill::per_day_long(span(c.per_day)),
             ));
         } else {
             chips.push(chip(
                 ICON_PROB,
                 "bad",
-                "با ماندن به صفر نمی‌رسد".into(),
-                format!(
-                    "روزی {} بیشتر هم جا نمی‌شود: با ماندن به صفر نمی‌رسد",
-                    span(c.per_day)
-                ),
+                words::pill::UNREACHABLE.into(),
+                words::pill::unreachable_long(span(c.per_day)),
             ));
         }
         chips.push(chip(
             ICON_CAL,
             "",
-            format!("{} روز مانده", num(c.days_left)),
-            format!("{} روز کاری مانده، با امروز", num(c.days_left)),
+            words::pill::days_left(num(c.days_left)),
+            words::pill::days_left_long(num(c.days_left)),
         ));
     } else if closed {
         chips.push(chip(
             ICON_LOCK,
             "",
-            "بسته شد".into(),
-            "این دوره بسته شد".into(),
+            words::pill::CLOSED.into(),
+            words::pill::CLOSED_LONG.into(),
         ));
     } else if t.balance > Minutes::ZERO {
         chips.push(chip(
             ICON_CAL,
             "",
-            "روز کاری نمانده".into(),
-            "تا آخر دوره روز کاری نمانده".into(),
+            words::pill::NO_DAYS.into(),
+            words::pill::NO_DAYS_LONG.into(),
         ));
     }
     // The average entry and exit, over complete days (as the Excel summary takes them).
@@ -216,48 +214,48 @@ fn view(m: MonthDto, first: bool) -> impl IntoView {
         .iter()
         .any(|(d, _)| matches!(d.state, DayState::Complete { breakdown, .. } if breakdown.leave > Minutes::ZERO));
     let legend = [
-        ("approved", "کامل"),
-        ("deficit", "کسری"),
-        ("core-deficit", "کسری ساعت ثابت"),
-        ("telework", "دورکاری"),
-        ("leave", "مرخصی"),
-        ("missing", "ناقص"),
+        ("approved", words::legend::COMPLETE),
+        ("deficit", text::calendar::legend::DEFICIT),
+        ("core-deficit", words::legend::CORE_DEFICIT),
+        ("telework", words::legend::TELEWORK),
+        ("leave", text::calendar::cell::LEAVE),
+        ("missing", text::calendar::cell::INCOMPLETE),
     ]
     .into_iter()
     .filter(|(cls, _)| has(cls))
-    .chain(hourly.then_some(("leave-hourly", "مرخصی ساعتی")))
+    .chain(hourly.then_some(("leave-hourly", text::day::timeline::legend::HOURLY_LEAVE)))
     .map(|(cls, name)| view! { <span class="st"><span class=format!("dot {cls}")></span>{name}</span> })
     .collect_view();
     view! {
         <header class="grp bal-hero">
             <div class="bh-top">
                 <span class=format!("bh-glyph {tone}") aria-hidden="true"><Icon d=glyph/></span>
-                <span class=format!("bh-v ltr {tone}") role="text" aria-label=format!("تراز {}، {word}", balance(t.balance))>{count_up(t.balance, balance, first)}</span>
+                <span class=format!("bh-v ltr {tone}") role="text" aria-label=words::ring::Label { balance: balance(t.balance), word }.to_string()>{count_up(t.balance, balance, first)}</span>
                 <span class="bh-cap">
                     <span>{title}</span>
-                    {today.map(|j| view! { <span class="bh-upto" title="تا امروز حساب شده"><Icon d=ICON_TODAY/>{day_month(j)}</span> })}
+                    {today.map(|j| view! { <span class="bh-upto" title=words::ring::UP_TO_TODAY><Icon d=ICON_TODAY/>{day_month(j)}</span> })}
                 </span>
             </div>
             {(required_all.0 > 0).then(|| view! {
                 <div class=format!("bh-meter {tone}") role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow=format!("{fill:.0}")
-                    aria-label=format!("کارکرد و مرخصی {} از {}", span(credited), span(required_all))>
+                    aria-label=words::tiles::WorkedLabel { done: span(credited), required: span(required_all) }.to_string()>
                     <span class=if first { "grow" } else { "" } style=format!("width: {fill:.1}%")></span>
                 </div>
                 <div class="bh-terms">
-                    <span title="کارکرد و مرخصی"><Icon d=ICON_WORK/>{format!("{} از {}", span(credited), span(required_all))}</span>
-                    <span class="s">{format!("{} روز × {}", num(t.counted_days), span(day))}</span>
+                    <span title=words::tiles::WORKED><Icon d=ICON_WORK/>{words::tiles::Of { done: span(credited), required: span(required_all) }.to_string()}</span>
+                    <span class="s">{words::tiles::DaysTimes { days: num(t.counted_days), day: span(day) }.to_string()}</span>
                 </div>
             })}
             {(!chips.is_empty()).then(|| view! { <div class="chips">{chips}</div> })}
         </header>
 
         <div class="grp metrics stats">
-            <div title=format!("{} روز", num(t.deficit_days))><span class="st"><span class="ic deficit"><Icon d=ICON_DOWN/></span>"کسری"</span><span class="v">{count_up(t.gross_deficit, span, first)}</span><span class="s">{format!("{} روز", num(t.deficit_days))}</span></div>
-            <div title=if double { "تأخیر و زودرفتن در ساعت ثابت، دو برابر" } else { "دو برابر شدنش خاموش است" }><span class="st"><span class="ic core-deficit"><Icon d=ICON_PROB/></span>"ساعت ثابت"</span><span class="v">{count_up(t.core_penalty, span, first)}</span><span class="s">{if double { "× ۲" } else { "× ۱" }}</span></div>
-            <div title=format!("{} روز", num(t.overtime_days))><span class="st"><span class="ic approved"><Icon d=ICON_UP/></span>"اضافه‌کار"</span><span class="v">{count_up(t.gross_overtime, span, first)}</span><span class="s">{format!("{} روز", num(t.overtime_days))}</span></div>
-            <div title="مرخصی استفاده‌شده از سهمیه سالانه"><span class="st"><span class="ic leave"><Icon d=ICON_LEAVE/></span>"مرخصی"</span><span class="v">{count_up(t.leave_used, span, first)}</span><span class="s">"از سهمیه"</span></div>
-            <div title="روز ناقص گذشته تا درست شود فقط با جفت‌های کاملش در تراز است"><span class="st"><span class="ic missing"><Icon d=ICON_PROB/></span>"ناقص"</span><span class="v">{num(t.incomplete_days)}</span><span class="s">"روز، تا درست شود"</span></div>
-            <div title=format!("میانگین ورود و خروج، از {} و {} روز کامل", num(in_days), num(out_days))><span class="st"><span class="ic"><Icon d=ICON_TODAY/></span>"میانگین"</span><span class="v ltr-name">{format!("{} – {}", avg_in.map_or("—".to_string(), clock), avg_out.map_or("—".to_string(), clock))}</span><span class="s">"ورود – خروج"</span></div>
+            <div title=text::common::duration::days(num(t.deficit_days))><span class="st"><span class="ic deficit"><Icon d=ICON_DOWN/></span>{text::calendar::legend::DEFICIT}</span><span class="v">{count_up(t.gross_deficit, span, first)}</span><span class="s">{text::common::duration::days(num(t.deficit_days))}</span></div>
+            <div title=if double { words::tiles::CORE_ON } else { words::tiles::CORE_OFF }><span class="st"><span class="ic core-deficit"><Icon d=ICON_PROB/></span>{text::day::timeline::CORE}</span><span class="v">{count_up(t.core_penalty, span, first)}</span><span class="s">{if double { words::tiles::TWICE } else { words::tiles::ONCE }}</span></div>
+            <div title=text::common::duration::days(num(t.overtime_days))><span class="st"><span class="ic approved"><Icon d=ICON_UP/></span>{text::calendar::table::status::OVERTIME}</span><span class="v">{count_up(t.gross_overtime, span, first)}</span><span class="s">{text::common::duration::days(num(t.overtime_days))}</span></div>
+            <div title=words::tiles::LEAVE_LONG><span class="st"><span class="ic leave"><Icon d=ICON_LEAVE/></span>{text::calendar::cell::LEAVE}</span><span class="v">{count_up(t.leave_used, span, first)}</span><span class="s">{words::tiles::LEAVE}</span></div>
+            <div title=words::tiles::INCOMPLETE_LONG><span class="st"><span class="ic missing"><Icon d=ICON_PROB/></span>{text::calendar::cell::INCOMPLETE}</span><span class="v">{num(t.incomplete_days)}</span><span class="s">{words::tiles::INCOMPLETE}</span></div>
+            <div title=words::tiles::AverageLong { in_days: num(in_days), out_days: num(out_days) }.to_string()><span class="st"><span class="ic"><Icon d=ICON_TODAY/></span>{words::tiles::AVERAGE}</span><span class="v ltr-name">{format!("{} – {}", avg_in.map_or("—".to_string(), clock), avg_out.map_or("—".to_string(), clock))}</span><span class="s">{words::tiles::IN_OUT}</span></div>
         </div>
         // Asked 1405/09/25: say plainly that an incomplete day isn't fully calculated, so the
         // balance isn't final until it is fixed.
@@ -268,25 +266,25 @@ fn view(m: MonthDto, first: bool) -> impl IntoView {
                 <span class="banner-text">{
                     let mut parts = Vec::new();
                     if t.incomplete_days > 0 {
-                        parts.push(format!("این دوره {} روز ناقص دارد. شناور روز ناقص را کامل حساب نمی‌کند: فقط جفت‌های کاملش در تراز است، بی‌تأخیر و تعجیل.", num(t.incomplete_days)));
+                        parts.push(words::unsettled::incomplete(num(t.incomplete_days)));
                     }
                     if late_absent > 0 {
-                        parts.push(format!("{} روز بعد از ساعت ثابت آمدی و مرخصی نداری؛ تا بگیری، کل آن روز کسری است.", num(late_absent)));
+                        parts.push(words::unsettled::late(num(late_absent)));
                     }
-                    parts.push("تا درستشان کنی، این تراز قطعی نیست.".into());
+                    parts.push(text::calendar::unsettled::NOT_FINAL.into());
                     parts.join(" ")
                 }</span>
-                <A href="/issues" attr:class="btn sm">"دیدن مشکلات"</A>
+                <A href="/issues" attr:class="btn sm">{words::unsettled::SEE_PROBLEMS}</A>
             </div>
         })}
 
         <section>
             <div class="cap">
-                <span>"کارکرد روزانه"</span>
+                <span>{words::chart::TITLE}</span>
                 <span class="legend">{legend}</span>
             </div>
             <div class="grp">
-                <div class=if first { "bars grow" } else { "bars" } role="list" aria-label="کارکرد هر روز">
+                <div class=if first { "bars grow" } else { "bars" } role="list" aria-label=words::chart::LABEL>
                     <div class="goal" style=format!("bottom: {goal_px:.1}px") aria-hidden="true"><span>{span(required)}</span></div>
                     {worked.into_iter().enumerate().map(|(i, (d, h))| {
                         let cls = day_class(&d);
@@ -299,12 +297,12 @@ fn view(m: MonthDto, first: bool) -> impl IntoView {
                         };
                         let tip = match d.state {
                             // Late with no leave: its hours, and the whole day in the balance.
-                            DayState::Complete { breakdown, counted: Some(c) } => format!("{} · {} · {} · ورود بعد از ساعت ثابت بدون مرخصی، در تراز {}", day_month(d.jalali), span(breakdown.worked), result_text(breakdown.result), result_text(c.result)),
-                            DayState::Complete { breakdown, .. } if breakdown.leave > Minutes::ZERO => format!("{} · {} · {} · مرخصی ساعتی {}", day_month(d.jalali), span(breakdown.worked), result_text(breakdown.result), span(breakdown.leave)),
+                            DayState::Complete { breakdown, counted: Some(c) } => words::chart::DayLate { date: day_month(d.jalali), worked: span(breakdown.worked), result: result_text(breakdown.result), counted: result_text(c.result) }.to_string(),
+                            DayState::Complete { breakdown, .. } if breakdown.leave > Minutes::ZERO => words::chart::DayLeave { date: day_month(d.jalali), worked: span(breakdown.worked), result: result_text(breakdown.result), leave: span(breakdown.leave) }.to_string(),
                             DayState::Complete { breakdown, .. } => format!("{} · {} · {}", day_month(d.jalali), span(breakdown.worked), result_text(breakdown.result)),
-                            DayState::Incomplete { reason, counted: Some(c) } => format!("{} · {} · در تراز {}", day_month(d.jalali), day_reason(&d, reason), result_text(c.result)),
+                            DayState::Incomplete { reason, counted: Some(c) } => words::chart::DayIncomplete { date: day_month(d.jalali), reason: day_reason(&d, reason), counted: result_text(c.result) }.to_string(),
                             DayState::Incomplete { reason, .. } => format!("{} · {}", day_month(d.jalali), day_reason(&d, reason)),
-                            DayState::DailyLeave => format!("{} · مرخصی {}", day_month(d.jalali), crate::status::whole_day_name(d.leave)),
+                            DayState::DailyLeave => words::chart::DayOffLeave { date: day_month(d.jalali), leave: crate::status::whole_day_name(d.leave) }.to_string(),
                             _ => day_month(d.jalali),
                         };
                         let label = tip.clone();
@@ -319,8 +317,8 @@ fn view(m: MonthDto, first: bool) -> impl IntoView {
                         }
                     }).collect_view()}
                 </div>
-                {days_row(ICON_PROB, "ناقص یا از یادداشت", "روزهای ناقص یا از یادداشت خودت", pending)}
-                {days_row(ICON_WAIT, "تأییدنشده", "تأییدنشده، ولی حساب‌شده", unapproved)}
+                {days_row(ICON_PROB, words::legend::INCOMPLETE, words::legend::INCOMPLETE_LONG, pending)}
+                {days_row(ICON_WAIT, text::requests::timeline::LEGEND_PENDING, words::legend::PENDING_LONG, unapproved)}
             </div>
         </section>
     }

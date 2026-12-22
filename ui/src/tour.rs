@@ -9,6 +9,7 @@
 
 use leptos::prelude::*;
 use leptos::task::spawn_local;
+use text::tour as words;
 use wasm_bindgen::JsCast;
 
 use crate::api;
@@ -72,32 +73,32 @@ pub const WELCOME: &[Slide] = &[
     Slide {
         icon: ICON_TODAY,
         chips: [ICON_IN, ICON_OUT, ICON_BAL],
-        title: "کی می‌توانی بروی؟",
-        body: "شناور ترددهایت را از سامانه می‌خواند و می‌گوید امروز کی بروی که کسری نخوری.",
+        title: words::slide::LEAVE_TITLE,
+        body: words::slide::LEAVE,
         try_it: Try::Exit,
         open: None,
     },
     Slide {
         icon: ICON_CAL,
         chips: [ICON_CHECK, ICON_LEAVE, ICON_BAL],
-        title: "تقویم و تراز",
-        body: "هر روز رنگ وضعیتش را دارد، و تراز دوره کسری و اضافه‌کار را با هم حساب می‌کند.",
+        title: words::slide::CALENDAR_TITLE,
+        body: words::slide::CALENDAR,
         try_it: Try::Cells,
-        open: Some(("دیدن تقویم", "/month")),
+        open: Some((words::slide::CALENDAR_LINK, "/month")),
     },
     Slide {
         icon: ICON_QUICK,
         chips: [ICON_CHECK, ICON_IN, ICON_OUT],
-        title: "مشکلات و ثبت سریع",
-        body: "ترددهای جاافتاده در «مشکلات» جمع می‌شوند. «ثبت سریع» ساعت‌های خالی را پیشنهاد می‌دهد؛ تو می‌بینی، عوض می‌کنی و می‌فرستی.",
+        title: words::slide::PROBLEMS_TITLE,
+        body: words::slide::PROBLEMS,
         try_it: Try::Quick,
-        open: Some(("دیدن مشکلات", "/issues")),
+        open: Some((text::balance::unsettled::SEE_PROBLEMS, "/issues")),
     },
     Slide {
         icon: ICON_PALETTE,
         chips: [ICON_SNOW, ICON_INFO, ICON_FLAG],
-        title: "مال خودت کن",
-        body: "سبک برنامه را انتخاب کن. هر صفحه با F1 یادداشتی کوتاه دارد، و «گزارش مشکل» همیشه بالای صفحه است.",
+        title: words::slide::YOURS_TITLE,
+        body: words::slide::YOURS,
         try_it: Try::Skins,
         open: None,
     },
@@ -112,34 +113,34 @@ pub const NEWS: &[Slide] = &[
     Slide {
         icon: ICON_TODAY,
         chips: [ICON_CHECK, ICON_SYNC, ICON_LOCK],
-        title: "نقطه‌ی کنار نامت",
-        body: "سبز یعنی سامانه جواب می‌دهد، خالی یعنی نه، قرمز یعنی «مزاحم نشو». «مزاحم نشو» را از کارت پروفایلت روشن کن.",
+        title: words::news::DOT_TITLE,
+        body: words::news::DOT,
         try_it: Try::None,
         open: None,
     },
     Slide {
         icon: ICON_PROB,
         chips: [ICON_IN, ICON_LEAVE, ICON_WARN],
-        title: "ورود دیر، مرخصی می‌خواهد",
-        body: "ورود بعد از ۱۰:۰۰ و بیرون رفتن بلند در ساعت شناور حالا در «مشکلات» می‌آیند، با «درخواست مرخصی…» که فرمش را آماده باز می‌کند.",
+        title: words::news::LATE_TITLE,
+        body: words::news::LATE,
         try_it: Try::None,
-        open: Some(("دیدن مشکلات", "/issues")),
+        open: Some((text::balance::unsettled::SEE_PROBLEMS, "/issues")),
     },
     Slide {
         icon: ICON_TIMER,
         chips: [ICON_IN, ICON_OUT, ICON_LEAVE],
-        title: "«امتحان کن» کامل شد",
-        body: "یک روز فرضی بساز، با بیرون رفتن وسط روز و هر جور مرخصی، و ببین در تراز و «مشکلات» چه می‌شود.",
+        title: words::news::SIMULATOR_TITLE,
+        body: words::news::SIMULATOR,
         try_it: Try::Exit,
-        open: Some(("رفتن به امتحان کن", "/help")),
+        open: Some((words::news::SIMULATOR_LINK, "/help")),
     },
     Slide {
         icon: ICON_BAL,
         chips: [ICON_CAL, ICON_CHECK, ICON_WARN],
-        title: "روز ناقص هم حساب می‌شود",
-        body: "جفت‌های کامل روز ناقص در تراز می‌آیند، و شناور می‌گوید کدام ثبت نشده: ورود یا خروج.",
+        title: words::news::INCOMPLETE_TITLE,
+        body: words::news::INCOMPLETE,
         try_it: Try::None,
-        open: Some(("دیدن تراز", "/balance")),
+        open: Some((words::news::BALANCE_LINK, "/balance")),
     },
 ];
 
@@ -188,7 +189,7 @@ const SKIN_CHOICES: [&str; 6] = ["default", "fall", "winter", "xmas", "win98", "
 fn SkinChips() -> impl IntoView {
     let c = ctx();
     view! {
-        <div class="tour-skins" role="group" aria-label="سبک برنامه">
+        <div class="tour-skins" role="group" aria-label=text::settings::look::SKIN_LABEL>
             {SKIN_CHOICES.iter().filter_map(|k| crate::app::SKINS.iter().find(|(s, ..)| s == k)).enumerate().map(|(i, (key, name, _))| {
                 let key = *key;
                 view! {
@@ -203,7 +204,7 @@ fn SkinChips() -> impl IntoView {
                 }
             }).collect_view()}
         </div>
-        <p class="tour-hint">"انتخابت می‌ماند؛ در تنظیمات ← ظاهر عوضش کن."</p>
+        <p class="tour-hint">{words::sample::SKIN_NOTE}</p>
     }
 }
 
@@ -237,7 +238,7 @@ fn ExitTry() -> impl IntoView {
     view! {
         <div class="tour-exit">
             <label class="tour-exit-row" for="tour-arrive">
-                <span>"اگر برسی"</span>
+                <span>{words::sample::ARRIVE}</span>
                 <b class="ltr">{move || clock(domain::Minutes(at.get()))}</b>
             </label>
             <input id="tour-arrive" class="range tour-range" type="range" min=lo max=hi step="5"
@@ -245,9 +246,9 @@ fn ExitTry() -> impl IntoView {
                 on:input=move |e| if let Ok(v) = event_target_value(&e).parse() { at.set(v) }/>
             <p class="tour-exit-out" aria-live="polite">
                 {move || match result.get() {
-                    Some(Ok(Some(t))) => view! { <span>"بدون کسری می‌توانی بروی: "<b class="ltr">{clock(t)}</b></span> }.into_any(),
-                    Some(Ok(None)) => view! { <span>"با این ورود، امروز به صفر نمی‌رسد."</span> }.into_any(),
-                    Some(Err(())) => view! { <span class="sub">"حسابش الان در دسترس نیست."</span> }.into_any(),
+                    Some(Ok(Some(t))) => view! { <span>{words::sample::LEAVE_AT}<b class="ltr">{clock(t)}</b></span> }.into_any(),
+                    Some(Ok(None)) => view! { <span>{words::sample::NO_ZERO}</span> }.into_any(),
+                    Some(Err(())) => view! { <span class="sub">{words::sample::UNKNOWN}</span> }.into_any(),
                     None => view! { <span class="sub">"…"</span> }.into_any(),
                 }}
             </p>
@@ -258,23 +259,31 @@ fn ExitTry() -> impl IntoView {
 #[component]
 fn CellsTry() -> impl IntoView {
     const CELLS: [(&str, &str, &str); 5] = [
-        ("approved", "کامل", "روز کامل است؛ کسری ندارد."),
+        (
+            "approved",
+            text::balance::legend::COMPLETE,
+            words::sample::COMPLETE,
+        ),
         (
             "deficit",
-            "کسری",
-            "کمتر از ساعت لازم ماندی؛ از تراز کم می‌شود.",
+            text::calendar::legend::DEFICIT,
+            words::sample::DEFICIT,
         ),
-        ("leave", "مرخصی", "مرخصی گرفتی؛ آن ساعت‌ها حضور حساب می‌شوند."),
+        ("leave", text::calendar::cell::LEAVE, words::sample::LEAVE),
         (
             "telework",
-            "دورکاری",
-            "ساعت‌ها را خودت یادداشت می‌کنی و بعد به سامانه می‌فرستی.",
+            text::balance::legend::TELEWORK,
+            words::sample::TELEWORK,
         ),
-        ("holiday", "تعطیل", "روز کاری نیست و حساب نمی‌شود."),
+        (
+            "holiday",
+            text::calendar::cell::HOLIDAY,
+            words::sample::DAY_OFF,
+        ),
     ];
     let picked = RwSignal::new(None::<usize>);
     view! {
-        <div class="tour-cells" role="group" aria-label="نمونه روزها">
+        <div class="tour-cells" role="group" aria-label=words::sample::DAYS>
             {CELLS.iter().enumerate().map(|(i, (cls, label, _))| view! {
                 <button class="tour-cell" type="button" style=format!("--i: {i}")
                     aria-pressed=move || (picked.get() == Some(i)).to_string()
@@ -288,7 +297,7 @@ fn CellsTry() -> impl IntoView {
         <p class="tour-hint" aria-live="polite">
             {move || match picked.get() {
                 Some(i) => view! { <span class="tour-swap" data-k=i.to_string()>{CELLS[i].2}</span> }.into_any(),
-                None => view! { <span>"روی یک روز بزن."</span> }.into_any(),
+                None => view! { <span>{words::sample::PICK_DAY}</span> }.into_any(),
             }}
         </p>
     }
@@ -296,7 +305,11 @@ fn CellsTry() -> impl IntoView {
 
 #[component]
 fn QuickTry() -> impl IntoView {
-    const ROWS: [&str; 3] = ["شنبه: ورود و خروج", "دوشنبه: خروج", "چهارشنبه: ورود"];
+    const ROWS: [&str; 3] = [
+        words::sample::SATURDAY,
+        words::sample::MONDAY,
+        words::sample::WEDNESDAY,
+    ];
     let shown = RwSignal::new(0usize);
     let run = move |_| {
         shown.set(0);
@@ -312,7 +325,7 @@ fn QuickTry() -> impl IntoView {
     view! {
         <div class="tour-quick">
             <button class="btn pri quick" type="button" on:click=run>
-                <Icon d=ICON_QUICK/>"ثبت سریع (نمونه)"
+                <Icon d=ICON_QUICK/>{words::sample::QUICK}
             </button>
             <ul class="tour-quick-rows">
                 {ROWS.iter().enumerate().map(|(i, r)| view! {
@@ -324,7 +337,7 @@ fn QuickTry() -> impl IntoView {
             </ul>
         </div>
         <p class="tour-hint later" class:tour-show=move || { shown.get() > ROWS.len() }>
-            "تا خودت تأیید نکنی، چیزی به سامانه نمی‌رود."
+            {words::sample::QUICK_NOTE}
         </p>
     }
 }
@@ -338,7 +351,7 @@ fn RightClickTry() -> impl IntoView {
             // Its own right-click: the real menu stays out of the slides (it would offer only copy
             // behind a dialog). Not delegated, so stopping it here keeps it from the window.
             <div class="tour-rc-day" tabindex="0" role="button" aria-haspopup="menu"
-                aria-label="نمونه روز؛ کلیک راست کن"
+                aria-label=words::sample::MENU_DAY
                 on:contextmenu=move |e: web_sys::MouseEvent| {
                     e.prevent_default();
                     e.stop_propagation();
@@ -352,14 +365,14 @@ fn RightClickTry() -> impl IntoView {
                     }
                 }
                 on:click=move |_| toggle()>
-                <span class="num">"۱۲"</span>
-                <span class="tour-rc-l">"دوشنبه ۱۲ آبان"</span>
-                <span class="sub">"کلیک راست کن"</span>
+                <span class="num">{num(12)}</span>
+                <span class="tour-rc-l">{words::sample::DAY}</span>
+                <span class="sub">{words::sample::RIGHT_CLICK}</span>
             </div>
             <Show when=move || open.get()>
-                <div class="cm tour-cm" role="menu" aria-label="نمونه منو">
-                    <div class="cm-head" role="presentation">"دوشنبه ۱۲ آبان"</div>
-                    {[(ICON_CAL, "جزئیات روز"), (ICON_TODAY, "ورود و خروج دستی…"), (ICON_LEAVE, "مرخصی روزانه…"), (ICON_IN, "ورودم: الان")]
+                <div class="cm tour-cm" role="menu" aria-label=words::sample::MENU>
+                    <div class="cm-head" role="presentation">{words::sample::DAY}</div>
+                    {[(ICON_CAL, text::day::TITLE), (ICON_TODAY, words::sample::MENU_PUNCHES), (ICON_LEAVE, words::sample::MENU_DAILY), (ICON_IN, words::sample::MENU_ENTRY)]
                         .into_iter().enumerate().map(|(i, (icon, label))| view! {
                             <div class="cm-row" role="menuitem" style=format!("--i: {}", i + 1)
                                 on:click=move |_| open.set(false)>
@@ -377,7 +390,7 @@ fn NoteTry() -> impl IntoView {
     let open = RwSignal::new(false);
     view! {
         <div class="tour-note">
-            <button class="tbb info-btn" type="button" aria-label="نمونه یادداشت صفحه"
+            <button class="tbb info-btn" type="button" aria-label=words::sample::NOTE
                 aria-expanded=move || open.get().to_string()
                 on:click=move |_| open.update(|o| *o = !*o)>
                 <Icon d=ICON_INFO/>
@@ -385,8 +398,8 @@ fn NoteTry() -> impl IntoView {
             </button>
             <Show when=move || open.get()>
                 <div class="tour-note-pop" role="note">
-                    <b>"تقویم"</b>
-                    <span>"هر خانه یک روز است: رنگ نقطه وضعیتش را می‌گوید و عدد زیرش کارکرد آن روز است."</span>
+                    <b>{text::calendar::TITLE}</b>
+                    <span>{words::sample::NOTE_TEXT}</span>
                 </div>
             </Show>
         </div>
@@ -410,8 +423,8 @@ fn LeaveTry() -> impl IntoView {
     let chosen = RwSignal::new(false);
     view! {
         <div class="tour-leave">
-            <span class="tour-chipbtn" aria-pressed="true">"مرخصی روزانه"</span>
-            <Select id="tour-leave" label="نوع مرخصی" width="200px" options=options
+            <span class="tour-chipbtn" aria-pressed="true">{text::requests::kind::DAILY_LEAVE}</span>
+            <Select id="tour-leave" label=text::requests::form::LEAVE_TYPE width="200px" options=options
                 value=Signal::derive(move || value.get())
                 on_change=Callback::new(move |v: String| {
                     value.set(v);
@@ -422,10 +435,10 @@ fn LeaveTry() -> impl IntoView {
             {move || {
                 let v = value.get();
                 if !chosen.get() {
-                    return view! { <span>"فهرست را باز کن و نوعی انتخاب کن."</span> }.into_any();
+                    return view! { <span>{words::sample::PICK_LEAVE}</span> }.into_any();
                 }
                 let name = labels.iter().find(|(k, _)| *k == v).map(|(_, l)| l.clone()).unwrap_or_default();
-                view! { <span class="tour-swap" data-k=v.clone()>"نمونه است؛ "{name}" انتخاب شد و چیزی ثبت نشد."</span> }.into_any()
+                view! { <span class="tour-swap" data-k=v.clone()>{words::sample::PICKED_BEFORE}{name}{words::sample::PICKED_AFTER}</span> }.into_any()
             }}
         </p>
     }
@@ -612,12 +625,12 @@ pub fn Tour() -> impl IntoView {
         Some(view! {
             <div class="modal-bg tour-bg" class:leaving=move || leaving.get()>
                 <div class="modal tour" role="dialog" aria-modal="true" tabindex="-1" node_ref=sheet
-                    aria-label=if welcome { "آشنایی با شناور" } else { "تازه‌های شناور" }
-                    aria-roledescription="اسلاید"
+                    aria-label=if welcome { text::help::TOUR } else { words::sheet::NEWS }
+                    aria-roledescription=words::sheet::SLIDE
                     on:keydown=on_key>
                     <div class="tour-top">
-                        <span class="tour-kicker">{if welcome { "به شناور خوش آمدی" } else { "تازه‌های این نسخه" }}</span>
-                        <button class="tour-skip" type="button" on:click=move |_| close()>"رد کردن"</button>
+                        <span class="tour-kicker">{if welcome { words::sheet::WELCOME } else { words::sheet::THIS_VERSION }}</span>
+                        <button class="tour-skip" type="button" on:click=move |_| close()>{words::sheet::SKIP}</button>
                     </div>
                     {move || {
                         let i = at.get();
@@ -660,17 +673,17 @@ pub fn Tour() -> impl IntoView {
                     <div class="tour-foot">
                         <button class="btn tour-prev" type="button"
                             class:hidden=move || at.get() == 0
-                            on:click=move |_| prev()>"قبلی"</button>
-                        <div class="tour-dots" role="tablist" aria-label="اسلایدها">
+                            on:click=move |_| prev()>{words::sheet::PREVIOUS}</button>
+                        <div class="tour-dots" role="tablist" aria-label=words::sheet::SLIDES>
                             {(0..list.len()).map(|i| view! {
                                 <button class="tour-dot" type="button" role="tab"
                                     aria-selected=move || (at.get() == i).to_string()
-                                    aria-label=format!("اسلاید {} از {}", num(i + 1), num(list.len()))
+                                    aria-label=words::sheet::SlideOf { n: num(i + 1), count: num(list.len()) }.to_string()
                                     on:click=move |_| go(i)></button>
                             }).collect_view()}
                         </div>
                         <button class="btn pri tour-next" type="button" on:click=move |_| next()>
-                            {move || if at.get() + 1 < list.len() { "بعدی" } else if welcome { "شروع کن" } else { "فهمیدم" }}
+                            {move || if at.get() + 1 < list.len() { words::sheet::NEXT } else if welcome { words::sheet::START } else { words::sheet::DONE }}
                         </button>
                     </div>
                 </div>

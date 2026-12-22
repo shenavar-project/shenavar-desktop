@@ -6,6 +6,7 @@
 
 use leptos::prelude::*;
 use leptos::task::spawn_local;
+use text::pair as words;
 
 use crate::api;
 use crate::app::ctx;
@@ -140,7 +141,7 @@ pub fn PairDialog() -> impl IntoView {
                     let svg = o.svg.clone();
                     view! {
                         <div class="pair-code" class:spent=move || state.get() != PairState::Waiting
-                            role="img" aria-label="کد ورود؛ با گوشی اسکنش کن">
+                            role="img" aria-label=words::CODE>
                             <div class="pair-qr" inner_html=svg></div>
                             <span class="pair-scan" aria-hidden="true"></span>
                             <Show when=move || state.get() == PairState::Joined>
@@ -157,20 +158,20 @@ pub fn PairDialog() -> impl IntoView {
                 (Stage::Showing(_), PairState::Waiting) => view! {
                     <p class="pair-left" aria-live="off">
                         <span class="pair-bar"><i style=move || format!("--p: {}", secs.get() as f64 / 120.0)></i></span>
-                        {move || format!("{} مانده", left(secs.get()))}
+                        {move || words::left(left(secs.get()))}
                     </p>
                 }.into_any(),
                 (_, PairState::Joined) => view! {
                     <p class="pair-ok" role="status">
                         {move || match device.get() {
-                            Some(d) if !d.is_empty() => format!("«{d}» وارد شد. کد دیگر کار نمی‌کند."),
-                            _ => "گوشی وارد شد. کد دیگر کار نمی‌کند.".to_string(),
+                            Some(d) if !d.is_empty() => words::joined_device(d),
+                            _ => words::JOINED.to_string(),
                         }}
                     </p>
                 }.into_any(),
-                (_, PairState::Expired) => view! { <p class="pair-warn" role="status">"کد منقضی شد. یک کد تازه بساز."</p> }.into_any(),
+                (_, PairState::Expired) => view! { <p class="pair-warn" role="status">{words::EXPIRED}</p> }.into_any(),
                 (_, PairState::Failed) => view! {
-                    <p class="pair-warn" role="status">{move || message.get().unwrap_or_else(|| "ورود با کد متوقف شد.".into())}</p>
+                    <p class="pair-warn" role="status">{move || message.get().unwrap_or_else(|| words::FAILED.into())}</p>
                 }.into_any(),
                 _ => ().into_any(),
             };
@@ -183,23 +184,23 @@ pub fn PairDialog() -> impl IntoView {
                     <div class="modal pair-card" role="dialog" aria-modal="true" aria-labelledby="pair-title"
                         aria-describedby="pair-text" tabindex="-1" node_ref=card on:keydown=trap
                         on:click=|e| e.stop_propagation()>
-                        <h2 id="pair-title" class="pair-title">"ورود در گوشی"</h2>
+                        <h2 id="pair-title" class="pair-title">{words::TITLE}</h2>
                         <p id="pair-text" class="pair-text">
-                            "در شناور گوشی «ورود با کد QR» را بزن و این کد را اسکن کن. گوشی خودش وارد می‌شود و تنظیماتت هم با آن می‌رود."
+                            {words::TEXT}
                         </p>
                         {code}
                         {line}
                         <ul class="pair-notes">
-                            <li>"گوشی و رایانه باید در یک شبکه باشند. اگر ویندوز درباره‌ی دسترسی شبکه پرسید، «اجازه» را بزن."</li>
-                            <li>"کد یک‌بار مصرف است و دو دقیقه کار می‌کند. رمزت در کد نیست، ولی کد را به کسی نشان نده."</li>
-                            <li>"سامانه‌ی جدید هر کاربر را فقط یک جا نگه می‌دارد؛ گوشی و رایانه نشست هم را می‌بندند و هر کدام خودش دوباره وارد می‌شود."</li>
+                            <li>{words::NETWORK}</li>
+                            <li>{words::ONCE}</li>
+                            <li>{words::SESSION}</li>
                         </ul>
                         <div class="pair-acts">
                             <Show when=again>
-                                <button class="btn" type="button" on:click=move |_| start()>"کد تازه"</button>
+                                <button class="btn" type="button" on:click=move |_| start()>{words::AGAIN}</button>
                             </Show>
                             <button class="btn pri" type="button" on:click=move |_| close()>
-                                {move || if state.get() == PairState::Joined { "تمام" } else { "بستن" }}
+                                {move || if state.get() == PairState::Joined { words::DONE } else { text::day::CLOSE }}
                             </button>
                         </div>
                     </div>

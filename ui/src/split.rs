@@ -114,10 +114,10 @@ pub fn Splitter(width: RwSignal<f64>) -> impl IntoView {
     view! {
         <div class="splitter" class:drag=move || dragging.get()
             role="separator" aria-orientation="vertical" tabindex="0"
-            aria-label="پهنای جزئیات روز"
+            aria-label=text::day::divider::LABEL
             aria-valuemin=format!("{MIN:.0}")
             aria-valuenow=move || format!("{:.0}", width.get())
-            title="برای تغییر اندازه بکش؛ با دو بار کلیک به اندازه اول برمی‌گردد"
+            title=text::day::divider::TIP
             on:pointerdown=move |e| {
                 if e.button() != 0 {
                     return;

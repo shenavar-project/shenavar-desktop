@@ -86,13 +86,13 @@ async fn poll(app: Arc<AppCore>, handle: AppHandle) {
             if let Some(body) = reminder::sync_failure_notice(failing, error)
                 && config.notify_sync_failure
             {
-                reminder::notify(&handle, "همگام‌سازی ناموفق بود", body);
+                reminder::notify(&handle, text::notice::sync::TITLE, body);
             }
             if error.is_none() && (!reached || failing) && config.notify_remote {
                 match app.remote_not_entered().await {
                     Ok(days) => {
                         if let Some(body) = reminder::remote_notice(&days) {
-                            reminder::notify(&handle, "دورکاری را در سامانه ثبت کن", &body);
+                            reminder::notify(&handle, text::notice::remote::TITLE, &body);
                         }
                     }
                     Err(e) => tracing::warn!(error = %e, "remote days not checked"),

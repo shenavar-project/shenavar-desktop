@@ -7,6 +7,7 @@ use leptos::prelude::*;
 use leptos::task::spawn_local;
 use leptos_router::components::A;
 use leptos_router::hooks::use_navigate;
+use text::settings as words;
 
 use crate::app::{CertSwitch, Toolbar, ctx, saved_theme, set_theme, sync_now};
 use crate::fields::{Choice, ClockInput, NumberInput, Select, Switch};
@@ -35,56 +36,56 @@ pub fn Settings() -> impl IntoView {
         match c.status.get() {
         Some(Ok(s)) => view! {
             <div class="grp">
-                <div class="row"><span class="k">"سامانه"</span><span class="ltr">{s.base_url.clone()}</span></div>
-                <div class="row"><span class="k">"کاربر"</span><span><span class="ltr">{s.username.clone().unwrap_or_default()}</span>{s.full_name.clone().map(|n| format!(" · {n}"))}</span></div>
+                <div class="row"><span class="k">{words::account::SYSTEM}</span><span class="ltr">{s.base_url.clone()}</span></div>
+                <div class="row"><span class="k">{words::account::USER}</span><span><span class="ltr">{s.username.clone().unwrap_or_default()}</span>{s.full_name.clone().map(|n| format!(" · {n}"))}</span></div>
                 {s.logged_in.then(|| view! {
                     <div class="row">
-                        <span class="k">"گوشی"</span>
+                        <span class="k">{words::account::PHONE}</span>
                         <span class="acts" style="align-items: center">
-                            <span class="sub">"با یک اسکن، شناور گوشی هم وارد می‌شود"</span>
-                            <button class="btn" type="button" on:click=move |_| crate::pair::open()>"ورود در گوشی با کد QR"</button>
+                            <span class="sub">{words::account::PHONE_NOTE}</span>
+                            <button class="btn" type="button" on:click=move |_| crate::pair::open()>{words::account::PHONE_BUTTON}</button>
                         </span>
                     </div>
                 })}
                 <div class="row">
                     <span class="st" style="color: var(--label)">
                         <span class=if s.logged_in { "dot approved" } else { "dot missing" }></span>
-                        {if s.logged_in { "وصل شدی؛ رمز توی مخزن کلید سیستم است" } else { "هنوز وارد نشدی" }}
+                        {if s.logged_in { words::account::CONNECTED } else { words::account::SIGNED_OUT }}
                     </span>
                     <span class="acts">
-                        <A href="/setup" attr:class="btn">"تغییر حساب یا سامانه…"</A>
+                        <A href="/setup" attr:class="btn">{words::account::CHANGE}</A>
                         {s.username.is_some().then(|| view! {
                             <button class="btn" type="button" on:click=logout.clone()
-                                title="نام کاربری، رمز و داده‌های ذخیره‌شده از این رایانه پاک می‌شود؛ با ورود دوباره از سامانه برمی‌گردد.">
-                                "خروج از حساب"
+                                title=words::account::SIGN_OUT_NOTE>
+                                {words::account::SIGN_OUT}
                             </button>
                         })}
                     </span>
                 </div>
                 <div class="row">
                     <span class="k">{match s.last_sync {
-                        Some(t) => format!("آخرین همگام‌سازی {}", format::ago((js_sys::Date::now() / 1000.0) as i64 - t)),
-                        None => "هنوز همگام نشده".into(),
+                        Some(t) => words::sync::last(format::ago((js_sys::Date::now() / 1000.0) as i64 - t)),
+                        None => words::sync::NEVER.into(),
                     }}</span>
                     <button class="btn" type="button" disabled=move || c.syncing.get() on:click=move |_| sync_now()>
-                        {move || if c.syncing.get() { "در حال همگام‌سازی…" } else { "همگام‌سازی" }}
+                        {move || if c.syncing.get() { words::sync::RUNNING } else { words::sync::BUTTON }}
                     </button>
                 </div>
                 {s.last_error.clone().map(|e| view! {
-                    <div class="row"><span class="diff">"خطای آخر"</span><span class="ltr" style="font-size: 12px">{e}</span></div>
+                    <div class="row"><span class="diff">{words::sync::LAST_ERROR}</span><span class="ltr" style="font-size: 12px">{e}</span></div>
                 })}
-                <div class="row"><span class="k">"«الان» در برنامه"</span><span>{format!("{} · {}", format::long_date(s.today.jalali(), s.today.weekday()), format::clock(s.now))}</span></div>
+                <div class="row"><span class="k">{words::sync::NOW}</span><span>{format!("{} · {}", format::long_date(s.today.jalali(), s.today.weekday()), format::clock(s.now))}</span></div>
                 <div class="row">
-                    <span class="k">"نسخه"</span>
+                    <span class="k">{words::sync::VERSION}</span>
                     <span class="acts" style="align-items: center">
                         <span class="ltr">{format!("{} · dto {}", s.app_version, s.version)}</span>
-                        <A href="/changes" attr:class="btn">"تغییرات"</A>
+                        <A href="/changes" attr:class="btn">{words::sync::CHANGES}</A>
                     </span>
                 </div>
             </div>
         }.into_any(),
         Some(Err(e)) => view! { <div class="banner">{api::error_text(&e)}</div> }.into_any(),
-        None => view! { <p class="sub">"در حال بارگذاری…"</p> }.into_any(),
+        None => view! { <p class="sub">{text::calendar::state::LOADING}</p> }.into_any(),
     }
     };
 
@@ -133,11 +134,13 @@ pub fn Settings() -> impl IntoView {
                 }
             }
             _ => {
-                period_error.set(Some(format!(
-                    "روز شروع را از {} تا {} بنویس.",
-                    format::num(1),
-                    format::num(domain::MAX_PERIOD_START)
-                )));
+                period_error.set(Some(
+                    words::period::BadDay {
+                        from: format::num(1),
+                        until: format::num(domain::MAX_PERIOD_START),
+                    }
+                    .to_string(),
+                ));
                 day_text.set(format::num(start_day()));
             }
         }
@@ -230,7 +233,7 @@ pub fn Settings() -> impl IntoView {
         );
         match parsed {
             Some(m) => set_offset(Some(sign * m)),
-            None => offset_error.set(Some("اختلاف را مثل +۳:۳۰ یا -۲:۰۰ بنویس".into())),
+            None => offset_error.set(Some(words::time::BAD_OFFSET.into())),
         }
     };
 
@@ -307,7 +310,7 @@ pub fn Settings() -> impl IntoView {
             parse_clock(&quick_entry.get_untracked()),
             parse_clock(&quick_exit.get_untracked()),
         ) else {
-            quick_error.set(Some("ساعت را مثل ۰۸:۰۰ بنویس".into()));
+            quick_error.set(Some(words::quick::BAD_TIME.into()));
             return;
         };
         spawn_local(async move {
@@ -324,11 +327,13 @@ pub fn Settings() -> impl IntoView {
                         })) => (p.core_start, p.core_end),
                         _ => (domain::Minutes::hm(10, 0), domain::Minutes::hm(16, 0)),
                     };
-                    quick_error.set(Some(format!(
-                        "ورود بین ۵:۰۰ و {} و خروج بین {} و ۲۲:۰۰ باشد، تا کسری ساعت ثابت پیش نیاید",
-                        format::clock(core_start),
-                        format::clock(core_end)
-                    )));
+                    quick_error.set(Some(
+                        words::quick::BadRange {
+                            core_start: format::clock(core_start),
+                            core_end: format::clock(core_end),
+                        }
+                        .to_string(),
+                    ));
                 }
             }
         });
@@ -399,55 +404,55 @@ pub fn Settings() -> impl IntoView {
         Some(Ok(st)) => view! {
             <div class="row">
                 <span style="display: flex; flex-direction: column; gap: 2px">
-                    <span>"نوار عنوان"</span>
-                    <span class="sub" style="font-size: 12px">"«سیستم» نوار خود ویندوز، لینوکس یا مک است. «شناور» نوار هم‌رنگ برنامه است، با «شناور» در وسط و دکمه‌های پنجره."</span>
+                    <span>{words::window::TITLE_BAR}</span>
+                    <span class="sub" style="font-size: 12px">{words::window::TITLE_BAR_NOTE}</span>
                 </span>
-                <span class="seg" role="group" aria-label="نوار عنوان">
+                <span class="seg" role="group" aria-label=words::window::TITLE_BAR>
                     <button type="button" aria-pressed=(!st.own_title_bar).to_string()
-                        on:click=move |_| set_bar(false)>"سیستم"</button>
+                        on:click=move |_| set_bar(false)>{words::window::TITLE_BAR_SYSTEM}</button>
                     <button type="button" aria-pressed=st.own_title_bar.to_string()
-                        on:click=move |_| set_bar(true)>"شناور"</button>
+                        on:click=move |_| set_bar(true)>{words::window::TITLE_BAR_OURS}</button>
                 </span>
             </div>
             <div class="row">
                 <span style="display: flex; flex-direction: column; gap: 2px">
-                    <span>"با بستن پنجره"</span>
+                    <span>{words::window::ON_CLOSE}</span>
                     <span class="sub" style="font-size: 12px">{if st.tray {
-                        "در نوار سیستم می‌ماند تا یادآوری‌ها و همگام‌سازی ادامه پیدا کند. با کلیک روی آیکونش پنجره باز می‌شود و «خروج از برنامه» در منوی آن، شناور را می‌بندد."
+                        words::window::ON_CLOSE_NOTE
                     } else {
-                        "این رایانه نوار سیستم ندارد، پس بستن پنجره شناور را می‌بندد."
+                        words::window::NO_TRAY_CLOSE
                     }}</span>
                 </span>
-                <span class="seg" role="group" aria-label="با بستن پنجره">
+                <span class="seg" role="group" aria-label=words::window::ON_CLOSE>
                     <button type="button" aria-pressed=(st.tray && st.close_to_tray).to_string() disabled=!st.tray
-                        on:click=move |_| set_close(true)>"در نوار سیستم بماند"</button>
+                        on:click=move |_| set_close(true)>{words::window::KEEP_IN_TRAY}</button>
                     <button type="button" aria-pressed=(!st.tray || !st.close_to_tray).to_string()
-                        disabled=!st.tray on:click=move |_| set_close(false)>"خارج شود"</button>
+                        disabled=!st.tray on:click=move |_| set_close(false)>{words::window::QUIT}</button>
                 </span>
             </div>
             <div class="row">
                 <span style="display: flex; flex-direction: column; gap: 2px">
-                    <span>"اجرا با روشن شدن رایانه"</span>
-                    <span class="sub" style="font-size: 12px">"شناور با روشن شدن رایانه خودش باز می‌شود."</span>
+                    <span>{words::window::AUTOSTART}</span>
+                    <span class="sub" style="font-size: 12px">{words::window::AUTOSTART_NOTE}</span>
                 </span>
-                <Switch on=st.at_login label="اجرا با روشن شدن رایانه"
+                <Switch on=st.at_login label=words::window::AUTOSTART
                     set=move |on: bool| set_startup(on, st.hidden)/>
             </div>
             {st.at_login.then(|| view! {
                 <div class="row">
                     <span style="display: flex; flex-direction: column; gap: 2px">
-                        <span>"وقتی خودش باز شد"</span>
+                        <span>{words::window::ON_AUTOSTART}</span>
                         <span class="sub" style="font-size: 12px">{if st.tray {
-                            "«بی‌صدا» یعنی فقط در نوار سیستم بماند؛ با کلیک روی آیکونش پنجره باز می‌شود."
+                            words::window::ON_AUTOSTART_NOTE
                         } else {
-                            "این رایانه نوار سیستم ندارد، پس پنجره همیشه باز می‌شود."
+                            words::window::NO_TRAY_OPEN
                         }}</span>
                     </span>
-                    <span class="seg" role="group" aria-label="وقتی خودش باز شد">
+                    <span class="seg" role="group" aria-label=words::window::ON_AUTOSTART>
                         <button type="button" aria-pressed=(!st.hidden).to_string()
-                            on:click=move |_| set_startup(true, false)>"پنجره را باز کن"</button>
+                            on:click=move |_| set_startup(true, false)>{words::window::OPEN_WINDOW}</button>
                         <button type="button" aria-pressed=st.hidden.to_string() disabled=!st.tray
-                            on:click=move |_| set_startup(true, true)>"بی‌صدا در نوار سیستم"</button>
+                            on:click=move |_| set_startup(true, true)>{words::window::STAY_IN_TRAY}</button>
                     </span>
                 </div>
             })}
@@ -488,7 +493,7 @@ pub fn Settings() -> impl IntoView {
     let add_date = move |ev: leptos::ev::SubmitEvent| {
         ev.prevent_default();
         let Some(date) = format::parse_jalali(&new_date.get_untracked()) else {
-            remote_error.set(Some("تاریخ را مثل ۱۴۰۵/۰۷/۲۲ بنویس".into()));
+            remote_error.set(Some(text::requests::problem::DATE.into()));
             return;
         };
         let (days, mut dates, remind) = remote();
@@ -522,7 +527,7 @@ pub fn Settings() -> impl IntoView {
                     <div class="row">
                         <span>{format::long_date(d.jalali(), d.weekday())}</span>
                         <button class="btn sm danger" type="button"
-                            on:click=move |_| save_remote(days.clone(), rest.clone(), remind)>"حذف"</button>
+                            on:click=move |_| save_remote(days.clone(), rest.clone(), remind)>{text::day::inputs::WITHDRAW}</button>
                     </div>
                 }
             })
@@ -531,23 +536,23 @@ pub fn Settings() -> impl IntoView {
         let (days3, dates3) = (days.clone(), dates.clone());
         view! {
             <div class="row">
-                <Label text="روزهای ثابت" hint="تا خودت عوض نکنی، پیش‌فرض برنامه است. روز دورکاری، ورود و خروجت را در صفحه همان روز یادداشت کن تا در تراز بیاید."/>
-                <span class="seg" role="group" aria-label="روزهای ثابت دورکاری">{weekday_btns}</span>
+                <Label text=words::telework::WEEKLY hint=words::telework::WEEKLY_NOTE/>
+                <span class="seg" role="group" aria-label=words::telework::WEEKLY_LABEL>{weekday_btns}</span>
             </div>
             {date_rows}
             <form class="row" on:submit=add_date>
-                <label for="remote-date">"یک روز دورکاری دیگر"</label>
+                <label for="remote-date">{words::telework::ONE_MORE}</label>
                 <span class="acts">
-                    <crate::fields::DateInput id="remote-date" value=new_date placeholder="۱۴۰۵/۰۷/۲۲"/>
-                    <button class="btn" type="submit">"افزودن"</button>
+                    <crate::fields::DateInput id="remote-date" value=new_date placeholder=text::requests::form::DATE_EXAMPLE/>
+                    <button class="btn" type="submit">{words::telework::ADD}</button>
                 </span>
             </form>
             <div class="row">
                 <span style="display: flex; flex-direction: column; gap: 2px">
-                    <span>"یادآوری ثبت در سامانه"</span>
-                    <span class="sub" style="font-size: 12px">"وقتی دوباره به سامانه وصل شدی، روزهای دورکاری یادداشت‌شده‌ای را که در سامانه نیستند یادآوری می‌کند. از صفحه همان روز با یک دکمه بفرستشان."</span>
+                    <span>{words::telework::REMINDER}</span>
+                    <span class="sub" style="font-size: 12px">{words::telework::REMINDER_NOTE}</span>
                 </span>
-                <Switch on=remind label="یادآوری ثبت دورکاری در سامانه"
+                <Switch on=remind label=words::telework::REMINDER_LABEL
                     set=move |on: bool| if on { save_remote(days2.clone(), dates2.clone(), true) } else { save_remote(days3.clone(), dates3.clone(), false) }/>
             </div>
         }
@@ -593,7 +598,7 @@ pub fn Settings() -> impl IntoView {
                 on:click=move |_| { tab.set(t); t.save(); }>
                 {t.label()}
                 {move || (t == Tab::Account && crate::update::waiting(c.updates)).then(|| view! {
-                    <span class="tbb-dot" title="نسخه تازه آمده"></span>
+                    <span class="tbb-dot" title=words::headline::NEW_VERSION></span>
                 })}
             </button>
         }
@@ -607,22 +612,22 @@ pub fn Settings() -> impl IntoView {
         match tab.get() {
             Tab::Account => {
                 let head = if !s.logged_in {
-                    "وارد نشده‌ای".to_string()
+                    words::headline::SIGNED_OUT.to_string()
                 } else if crate::send::is_local(&s.base_url) {
-                    "به سرور آزمایشی وصل است".to_string()
+                    words::headline::TEST_SERVER.to_string()
                 } else {
-                    "به سامانه وصل است".to_string()
+                    words::headline::CONNECTED.to_string()
                 };
                 (
                     head,
-                    format!("هر {} دقیقه همگام می‌شود.", format::num(s.poll_minutes)),
+                    words::headline::every_minutes(format::num(s.poll_minutes)),
                 )
             }
             Tab::Calculation => {
                 let head = match s.period_start_day {
-                    1 => "دوره، ماه شمسی است".to_string(),
-                    21 => "دوره مثل سامانه، ۲۱ تا ۲۰ است".to_string(),
-                    d => format!("دوره از {} هر ماه شروع می‌شود", format::num(d)),
+                    1 => words::headline::PERIOD_MONTH.to_string(),
+                    21 => words::headline::PERIOD_SYSTEM.to_string(),
+                    d => words::headline::period_from(format::num(d)),
                 };
                 let days: Vec<&str> = s
                     .remote_weekdays
@@ -630,52 +635,44 @@ pub fn Settings() -> impl IntoView {
                     .map(|d| format::weekday_name(*d))
                     .collect();
                 let remote = match (days.is_empty(), s.remote_dates.len()) {
-                    (true, 0) => "روز دورکاری نداری.".to_string(),
-                    (false, 0) => format!("{} دورکاری هستی.", days.join(" و ")),
-                    (true, n) => format!("{} روز دورکاری یک‌باره داری.", format::num(n)),
-                    (false, n) => format!(
-                        "{} و {} روز یک‌باره دورکاری هستی.",
-                        days.join(" و "),
-                        format::num(n)
-                    ),
+                    (true, 0) => words::headline::NO_TELEWORK.to_string(),
+                    (false, 0) => words::headline::telework(days.join(text::common::LIST_AND)),
+                    (true, n) => words::headline::telework_once(format::num(n)),
+                    (false, n) => words::headline::TeleworkBoth {
+                        days: days.join(text::common::LIST_AND),
+                        n: format::num(n),
+                    }
+                    .to_string(),
                 };
                 (
                     head,
-                    format!(
-                        "{remote} ثبت سریع از {} تا {}.",
-                        format::clock(s.quick_entry),
-                        format::clock(s.quick_exit)
-                    ),
+                    words::headline::Quick {
+                        telework: remote,
+                        entry: format::clock(s.quick_entry),
+                        exit: format::clock(s.quick_exit),
+                    }
+                    .to_string(),
                 )
             }
             Tab::Notifications => {
                 let head = if s.notifications {
                     if s.notify_sound {
-                        format!(
-                            "ساعت رفتن را با صدای «{}» خبر می‌دهد",
-                            crate::look::sound_name(&s.sound)
-                        )
+                        words::headline::sound(crate::look::sound_name(&s.sound))
                     } else {
-                        "ساعت رفتن را بی‌صدا خبر می‌دهد".to_string()
+                        words::headline::SILENT.to_string()
                     }
                 } else {
-                    "اعلان ساعت رفتن خاموش است".to_string()
+                    words::headline::LEAVE_OFF.to_string()
                 };
                 let before = if s.notify_before_minutes > 0 && s.notifications {
-                    format!(
-                        "{} دقیقه قبلش هم یک یادآوری می‌آید. ",
-                        format::num(s.notify_before_minutes)
-                    )
+                    words::headline::before(format::num(s.notify_before_minutes))
                 } else {
                     String::new()
                 };
                 let bday = if s.notify_birthdays && s.birthday_days_before > 0 {
-                    format!(
-                        "تولد همکاران را {} روز زودتر هم یادآوری می‌کند.",
-                        format::num(s.birthday_days_before)
-                    )
+                    words::headline::birthdays_ahead(format::num(s.birthday_days_before))
                 } else if s.notify_birthdays {
-                    "تولد همکاران را همان روز خبر می‌دهد.".to_string()
+                    words::headline::BIRTHDAYS_SAME_DAY.to_string()
                 } else {
                     String::new()
                 };
@@ -686,17 +683,21 @@ pub fn Settings() -> impl IntoView {
                     let window = if (p.count_from, p.count_until)
                         == (domain::Minutes::ZERO, domain::Minutes::hm(24, 0))
                     {
-                        "هر ساعتی حساب می‌شود".to_string()
+                        words::headline::ANY_HOUR.to_string()
                     } else {
-                        format!(
-                            "فقط {} تا {} حساب می‌شود",
-                            format::clock(p.count_from),
-                            format::clock(p.count_until)
-                        )
+                        words::headline::Window {
+                            from: format::clock(p.count_from),
+                            until: format::clock(p.count_until),
+                        }
+                        .to_string()
                     };
                     (
-                        format!("هر روز {}؛ {window}", format::span(p.required)),
-                        "قانونی که عوض کنی جای پیش‌فرض برنامه می‌نشیند و همه روزها دوباره حساب می‌شوند. هر کدام را هم می‌شود به پیش‌فرض برگرداند.".into(),
+                        words::headline::Rules {
+                            required: format::span(p.required),
+                            window,
+                        }
+                        .to_string(),
+                        words::headline::RULES_NOTE.into(),
                     )
                 }
                 None => (String::new(), String::new()),
@@ -705,28 +706,28 @@ pub fn Settings() -> impl IntoView {
                 let n = c.exp.get().count();
                 if n == 0 {
                     (
-                        "هیچ آزمایشی روشن نیست".into(),
-                        "چیزهایی که هنوز جوابشان معلوم نیست؛ هر کدام را خواستی روشن کن، همه پیش‌فرض خاموش‌اند.".into(),
+                        words::headline::NO_EXPERIMENTS.into(),
+                        words::headline::NO_EXPERIMENTS_NOTE.into(),
                     )
                 } else {
                     (
-                        format!("{} آزمایش روشن است", format::num(n as usize)),
-                        "همان لحظه اعمال می‌شوند و با بستن و باز کردن شناور هم می‌مانند.".into(),
+                        words::headline::experiments(format::num(n as usize)),
+                        words::headline::EXPERIMENTS_NOTE.into(),
                     )
                 }
             }
             Tab::App => match startup.get() {
                 Some(Ok(st)) if st.at_login && st.hidden => (
-                    "با روشن شدن رایانه، بی‌صدا در نوار سیستم".into(),
-                    "پنجره فقط وقتی باز می‌شود که از نوار سیستم بخواهی.".into(),
+                    words::headline::START_SILENT.into(),
+                    words::headline::START_SILENT_NOTE.into(),
                 ),
                 Some(Ok(st)) if st.at_login => (
-                    "با روشن شدن رایانه باز می‌شود".into(),
-                    "پنجره‌اش هم باز می‌شود.".into(),
+                    words::headline::START_OPEN.into(),
+                    words::headline::START_OPEN_NOTE.into(),
                 ),
                 _ => (
-                    "شناور را خودت باز می‌کنی".into(),
-                    "برای باز شدن خودکار، «اجرا با روشن شدن رایانه» را روشن کن.".into(),
+                    words::headline::START_BY_HAND.into(),
+                    words::headline::START_BY_HAND_NOTE.into(),
                 ),
             },
         }
@@ -735,37 +736,37 @@ pub fn Settings() -> impl IntoView {
     let account_tab = move || {
         view! {
             <section>
-                <div class="cap">"حساب"</div>
+                <div class="cap">{words::tab::ACCOUNT_SHORT}</div>
                 {account}
             </section>
             <section>
-                <div class="cap">"به‌روزرسانی"</div>
+                <div class="cap">{words::sync::UPDATE}</div>
                 <div class="grp"><crate::update::UpdateRows/></div>
             </section>
             <section>
-                <div class="cap">"همگام‌سازی"</div>
+                <div class="cap">{words::sync::BUTTON}</div>
                 <div class="grp">
                     <div class="row">
-                        <Label text="همگام‌سازی خودکار" hint="ترددها را هر چند دقیقه از سامانه می‌گیرد؛ فقط از شبکه اداره."/>
-                        <Select id="poll-minutes" label="فاصله همگام‌سازی" width="160px"
-                            options=choices(&[5, 10, 15, 30, 60], |m| format!("هر {} دقیقه", format::num(m)))
+                        <Label text=words::sync::AUTO hint=words::sync::AUTO_NOTE/>
+                        <Select id="poll-minutes" label=words::sync::EVERY width="160px"
+                            options=choices(&[5, 10, 15, 30, 60], |m| words::sync::every_minutes(format::num(m)))
                             value=Signal::derive(move || poll().to_string())
                             on_change=Callback::new(move |v: String| { if let Ok(m) = v.parse::<u32>() { set_poll(m) } })/>
                     </div>
                     <div class="row">
-                        <Label text="بستن نشست دیگر" hint="سامانه جدید به هر کاربر یک نشست می‌دهد. اگر نشست شناور بسته شود (مثلاً با ورود از مرورگر)، شناور دوباره وارد می‌شود و نشست دیگر را می‌بندد. خاموشش کنی، اول می‌پرسد؛ تا آن موقع هم همگام‌سازی خودکار می‌ایستد."/>
-                        <Switch on=Signal::derive(close_other) label="بستن نشست دیگر" set=set_close_other/>
+                        <Label text=words::sync::OTHER_SESSION hint=words::sync::OTHER_SESSION_NOTE/>
+                        <Switch on=Signal::derive(close_other) label=words::sync::OTHER_SESSION set=set_close_other/>
                     </div>
                     <CertSwitch/>
                 </div>
             </section>
             <section>
-                <div class="cap">"گزارش مشکل"</div>
+                <div class="cap">{words::sync::REPORT}</div>
                 <div class="grp">
                     <div class="row" style="align-items: flex-start; padding-top: 12px; padding-bottom: 12px">
-                        <Label text="گزارش مشکل" hint="لاگ‌ها، ترددهای دو ماه اخیر و تصویر صفحه را در یک فایل zip آماده می‌کند تا خودت بفرستی. رمز و نشست در آن نیست. دکمه پرچم بالای هر صفحه هم همین کار را می‌کند."/>
+                        <Label text=words::sync::REPORT hint=words::sync::REPORT_NOTE/>
                         <button class="btn pri" type="button" disabled=move || c.capturing.get() on:click=move |_| report::open()>
-                            "گزارش مشکل…"
+                            {words::sync::REPORT_BUTTON}
                         </button>
                     </div>
                 </div>
@@ -776,32 +777,32 @@ pub fn Settings() -> impl IntoView {
     let calc_tab = move || {
         view! {
             <section>
-                <div class="cap">"دوره"</div>
+                <div class="cap">{text::common::period::WORD_PERIOD}</div>
                 <div class="grp">
                     <div class="row">
-                        <Label text="شروع دوره" hint="تقویم، تراز و اکسل دوره را از این روز می‌شمارند. «ماه شمسی» از ۱ تا آخر ماه است و «دوره سامانه» از ۲۱ هر ماه تا ۲۰ ماه بعد."/>
-                        <span class="seg wrap" role="group" aria-label="شروع دوره">
+                        <Label text=words::period::START hint=words::period::NOTE/>
+                        <span class="seg wrap" role="group" aria-label=words::period::START>
                             <button type="button" aria-pressed=move || (!custom() && start_day() == 1).to_string()
                                 on:click=move |_| { custom_open.set(false); period_error.set(None); set_start(1); }>
-                                "ماه شمسی"
+                                {words::period::MONTH}
                             </button>
                             <button type="button" aria-pressed=move || (!custom() && start_day() == 21).to_string()
                                 on:click=move |_| { custom_open.set(false); period_error.set(None); set_start(21); }>
-                                "دوره سامانه"
+                                {words::period::SYSTEM}
                             </button>
                             <button type="button" aria-pressed=move || custom().to_string()
                                 on:click=move |_| custom_open.set(true)>
-                                "روز دیگر"
+                                {words::period::OTHER}
                             </button>
                         </span>
                     </div>
                     {move || custom().then(|| view! {
                         <div class="row">
                             <label class="lbl" for="period-day">
-                                <span>"روز شروع"</span>
+                                <span>{words::period::START_DAY}</span>
                                 <span class="hint">{move || match start_day() {
-                                    1 => "از اول تا آخر هر ماه شمسی".to_string(),
-                                    d => format!("از روز {} هر ماه تا روز {} ماه بعد", format::num(d), format::num(d - 1)),
+                                    1 => words::period::WHOLE_MONTH.to_string(),
+                                    d => words::period::FromTo { from: format::num(d), until: format::num(d - 1) }.to_string(),
                                 }}</span>
                             </label>
                             <NumberInput id="period-day" value=day_text maxlength=2
@@ -812,68 +813,68 @@ pub fn Settings() -> impl IntoView {
                 </div>
             </section>
             <section>
-                <div class="cap">"ثبت سریع"</div>
+                <div class="cap">{text::calendar::toolbar::QUICK}</div>
                 <form class="grp" on:submit=save_quick>
                     <div class="row">
-                        <Label text="ساعت پیش‌فرض" hint="«ثبت سریع» برای روزهای بی‌تردد همین ساعت‌ها را پیشنهاد می‌دهد: ورود تا شروع ساعت ثابت و خروج از پایانش، تا کسری دو برابر نشود."/>
+                        <Label text=words::quick::TITLE hint=words::quick::NOTE/>
                         <span class="acts">
-                            <label class="sfield" for="quick-entry"><span class="sub">"ورود"</span><ClockInput id="quick-entry" value=quick_entry placeholder="۰۸:۰۰"/></label>
-                            <label class="sfield" for="quick-exit"><span class="sub">"خروج"</span><ClockInput id="quick-exit" value=quick_exit placeholder="۱۷:۰۰"/></label>
-                            <button class="btn" type="submit">"ذخیره"</button>
+                            <label class="sfield" for="quick-entry"><span class="sub">{text::calendar::table::column::ENTRY}</span><ClockInput id="quick-entry" value=quick_entry placeholder=words::quick::ENTRY_EXAMPLE/></label>
+                            <label class="sfield" for="quick-exit"><span class="sub">{text::calendar::table::column::EXIT}</span><ClockInput id="quick-exit" value=quick_exit placeholder=text::requests::form::END_EXAMPLE/></label>
+                            <button class="btn" type="submit">{text::fields::SAVE}</button>
                         </span>
                     </div>
                     {move || quick_error.get().map(|e| view! { <div class="row"><span class="diff">{e}</span></div> })}
-                    {move || (quick_saved.get() && quick_error.get().is_none()).then(|| view! { <div class="row saved-row"><span class="st"><span class="dot approved"></span>"ذخیره شد"</span></div> })}
+                    {move || (quick_saved.get() && quick_error.get().is_none()).then(|| view! { <div class="row saved-row"><span class="st"><span class="dot approved"></span>{words::quick::SAVED}</span></div> })}
                 </form>
             </section>
             <section>
-                <div class="cap">"درخواست‌ها"</div>
+                <div class="cap">{words::request::TITLE}</div>
                 <form class="grp" on:submit=save_reason>
                     <div class="row">
-                        <Label text="علت درخواست" hint="این متن در «علت درخواست» ورود و خروج دستی می‌نشیند. سامانه جدید درخواست بی‌علت را قبول نمی‌کند؛ خالی بگذاری، پیش‌فرض برمی‌گردد."/>
+                        <Label text=words::request::REASON hint=words::request::REASON_NOTE/>
                         <span class="acts">
                             <input id="request-reason" class="input" type="text" maxlength="100" autocomplete="off"
-                                aria-label="علت درخواست" style="width: 220px"
+                                aria-label=words::request::REASON style="width: 220px"
                                 prop:value=move || reason_text.get()
                                 on:input=move |e| {
                                     reason_text.set(event_target_value(&e));
                                     reason_saved.set(false);
                                 }/>
-                            <button class="btn" type="submit">"ذخیره"</button>
+                            <button class="btn" type="submit">{text::fields::SAVE}</button>
                         </span>
                     </div>
                     {move || reason_error.get().map(|e| view! { <div class="row"><span class="diff">{e}</span></div> })}
-                    {move || (reason_saved.get() && reason_error.get().is_none()).then(|| view! { <div class="row saved-row"><span class="st"><span class="dot approved"></span>"ذخیره شد"</span></div> })}
+                    {move || (reason_saved.get() && reason_error.get().is_none()).then(|| view! { <div class="row saved-row"><span class="st"><span class="dot approved"></span>{words::quick::SAVED}</span></div> })}
                 </form>
             </section>
             <section>
-                <div class="cap">"استعلاجی خانم‌ها"</div>
+                <div class="cap">{text::common::whole_day::WOMEN}</div>
                 <div class="grp">
                     <div class="row">
-                        <Label text="استعلاجی خانم‌ها را دارم" hint="دوره‌ای یک روز. در «درخواست‌ها» می‌شود فرستادش، تعدادش در دوره دیده می‌شود و نزدیک پایان دوره یادآوری می‌آید."/>
-                        <Switch on=Signal::derive(women_on) label="استعلاجی خانم‌ها" set=move |on: bool| set_women(on, women_notify(), women_days())/>
+                        <Label text=words::women_day::HAVE hint=words::women_day::HAVE_NOTE/>
+                        <Switch on=Signal::derive(women_on) label=text::common::whole_day::WOMEN set=move |on: bool| set_women(on, women_notify(), women_days())/>
                     </div>
                 </div>
             </section>
             <section>
-                <div class="cap">"دورکاری"</div>
+                <div class="cap">{text::calendar::legend::TELEWORK}</div>
                 <div class="grp">
                     {remote_rows}
                     <Show when=can_mission>
                         <div class="row mission-row">
-                            <Label text="ثبت روز دورکاری" hint="سامانه جدید روز دورکاری را دو جور می‌گیرد: درخواست ورود و خروج، یا یک ماموریت «دورکاری» از ساعت ورود تا خروج. پیش از هر ارسال هم می‌شود عوضش کرد."/>
-                            <span class="seg fixed" role="group" aria-label="ثبت روز دورکاری">
+                            <Label text=words::telework::SEND_AS hint=words::telework::SEND_AS_NOTE/>
+                            <span class="seg fixed" role="group" aria-label=words::telework::SEND_AS>
                                 <button type="button" aria-pressed=move || (!as_mission()).to_string()
-                                    on:click=move |_| set_as_mission(false)>"ورود و خروج"</button>
+                                    on:click=move |_| set_as_mission(false)>{words::telework::AS_PUNCHES}</button>
                                 <button type="button" aria-pressed=move || as_mission().to_string()
-                                    on:click=move |_| set_as_mission(true)>"ماموریت"</button>
+                                    on:click=move |_| set_as_mission(true)>{words::telework::AS_MISSION}</button>
                             </span>
                         </div>
                     </Show>
                     {move || remote_error.get().map(|e| view! { <div class="row"><span class="diff">{e}</span></div> })}
                 </div>
             </section>
-            <p class="sub" style="margin: 0 4px; font-size: 12px">"قوانین محاسبه را در «قوانین» عوض کن؛ تعطیلات از تقویم کاری سامانه می‌آیند. «راهنما» همه را توضیح می‌دهد."</p>
+            <p class="sub" style="margin: 0 4px; font-size: 12px">{words::telework::RULES_ELSEWHERE}</p>
         }
     };
 
@@ -881,55 +882,55 @@ pub fn Settings() -> impl IntoView {
     let notify_tab = move || {
         view! {
             <section>
-                <div class="cap">"مزاحم نشو"</div>
+                <div class="cap">{words::alerts::DO_NOT_DISTURB}</div>
                 <div class="grp">
                     <div class="row">
-                        <Label text="مزاحم نشو" hint="تا روشن است، شناور اعلانی نشان نمی‌دهد: نه ساعت رفتن، نه تأیید و رد، نه تولدها. جواب کاری که خودت می‌کنی، مثل یادداشت از نوار سیستم، باز هم می‌آید. نقطه‌ی کنار نامت قرمز می‌شود."/>
-                        <Switch on=Signal::derive(quiet_on) label="مزاحم نشو" set=move |on| crate::profile::set_do_not_disturb(c, on)/>
+                        <Label text=words::alerts::DO_NOT_DISTURB hint=words::alerts::DO_NOT_DISTURB_NOTE/>
+                        <Switch on=Signal::derive(quiet_on) label=words::alerts::DO_NOT_DISTURB set=move |on| crate::profile::set_do_not_disturb(c, on)/>
                     </div>
                 </div>
             </section>
             <section>
-                <div class="cap">"ساعت رفتن"</div>
+                <div class="cap">{words::alerts::LEAVE}</div>
                 <div class="grp">
                     <div class="row">
-                        <Label text="اعلان ساعت رفتن" hint="وقتی بی‌کسری می‌توانی بروی خبرت می‌کند. ساعت رفتن کنار ساعت نوار سیستم هم هست."/>
-                        <Switch on=Signal::derive(notifications) label="اعلان ساعت رفتن" set=set_notifications/>
+                        <Label text=words::alerts::LEAVE_LABEL hint=words::alerts::LEAVE_NOTE/>
+                        <Switch on=Signal::derive(notifications) label=words::alerts::LEAVE_LABEL set=set_notifications/>
                     </div>
                     <div class="row">
-                        <Label text="یادآوری پیش از آن" hint="یک بار، چند دقیقه مانده به ساعت رفتن."/>
-                        <Select id="notify-before" label="یادآوری پیش از ساعت رفتن" width="140px"
-                            options=choices(&[0, 5, 10, 15, 30, 60], |m| if m == 0 { "خاموش".to_string() } else { format!("{} دقیقه قبل", format::num(m)) })
+                        <Label text=words::alerts::BEFORE hint=words::alerts::BEFORE_NOTE/>
+                        <Select id="notify-before" label=words::alerts::BEFORE_LABEL width="140px"
+                            options=choices(&[0, 5, 10, 15, 30, 60], |m| if m == 0 { words::alerts::OFF.to_string() } else { words::alerts::minutes_before(format::num(m)) })
                             value=Signal::derive(move || before().to_string())
                             on_change=Callback::new(move |v: String| { if let Ok(m) = v.parse::<u32>() { set_options(m, sync_failure()) } })/>
                     </div>
                 </div>
             </section>
             <section>
-                <div class="cap">"تولد"</div>
+                <div class="cap">{words::alerts::BIRTHDAY}</div>
                 <div class="grp">
                     <div class="row">
-                        <Label text="تولد خودم" hint="روز تولدت شناور جشن می‌گیرد و تبریک می‌گوید، حتی وقتی در نوار سیستم است."/>
-                        <Switch on=Signal::derive(own_on) label="اعلان تولد خودم" set=move |on: bool| set_birthday_options(days_before(), on)/>
+                        <Label text=words::alerts::OWN_BIRTHDAY hint=words::alerts::OWN_BIRTHDAY_NOTE/>
+                        <Switch on=Signal::derive(own_on) label=words::alerts::OWN_BIRTHDAY_LABEL set=move |on: bool| set_birthday_options(days_before(), on)/>
                     </div>
                     <div class="row">
-                        <Label text="تولد همکاران" hint="روزی که سامانه تولد همکاری را تبریک می‌گوید، یک بار خبرت می‌کند."/>
-                        <Switch on=Signal::derive(birthdays_on) label="اعلان تولد همکاران" set=set_birthdays/>
+                        <Label text=words::alerts::COLLEAGUES hint=words::alerts::COLLEAGUES_NOTE/>
+                        <Switch on=Signal::derive(birthdays_on) label=words::alerts::COLLEAGUES_LABEL set=set_birthdays/>
                     </div>
                     <div class="row">
-                        <Label text="کارت تولد همکاران" hint="روز تولدشان، کارتی با پیام تبریک آماده خودش باز می‌شود تا کپی‌اش کنی. خط تولد در «امروز» همیشه بازش می‌کند."/>
-                        <Switch on=Signal::derive(popup_on) label="کارت تولد همکاران" set=set_popup/>
+                        <Label text=words::alerts::CARD hint=words::alerts::CARD_NOTE/>
+                        <Switch on=Signal::derive(popup_on) label=words::alerts::CARD set=set_popup/>
                     </div>
                     <div class="row">
-                        <Label text="یادآوری زودتر" hint="سامانه فقط تولدهای همان روز را نشان می‌دهد. شناور هر تولدی را که یک بار ببیند یادش می‌ماند و از سال بعد زودتر خبرت می‌کند."/>
-                        <Select id="birthday-lead" label="یادآوری تولد همکاران، چند روز زودتر" width="160px"
+                        <Label text=words::alerts::AHEAD hint=words::alerts::AHEAD_NOTE/>
+                        <Select id="birthday-lead" label=words::alerts::AHEAD_LABEL width="160px"
                             disabled=Signal::derive(move || !birthdays_on())
                             options=choices(&[0, 1, 2, 3, 7, 14], |d| match d {
-                                0 => "فقط همان روز".to_string(),
-                                1 => "یک روز قبل".to_string(),
-                                7 => "یک هفته قبل".to_string(),
-                                14 => "دو هفته قبل".to_string(),
-                                d => format!("{} روز قبل", format::num(d)),
+                                0 => words::alerts::SAME_DAY.to_string(),
+                                1 => words::alerts::ONE_DAY.to_string(),
+                                7 => words::alerts::ONE_WEEK.to_string(),
+                                14 => words::alerts::TWO_WEEKS.to_string(),
+                                d => words::alerts::days_before(format::num(d)),
                             })
                             value=Signal::derive(move || days_before().to_string())
                             on_change=Callback::new(move |v: String| { if let Ok(d) = v.parse::<u32>() { set_birthday_options(d, own_on()) } })/>
@@ -937,20 +938,20 @@ pub fn Settings() -> impl IntoView {
                 </div>
             </section>
             <section class="fold-in" class:shut=move || !women_on()>
-                <div class="cap">"استعلاجی خانم‌ها"</div>
+                <div class="cap">{text::common::whole_day::WOMEN}</div>
                 <div class="grp">
                     <div class="row">
-                        <Label text="یادآوری پایان دوره" hint="اگر دوره نزدیک پایان است و هنوز ثبتش نکرده‌ای، یک بار خبرت می‌کند."/>
-                        <Switch on=Signal::derive(women_notify) label="یادآوری استعلاجی خانم‌ها" set=move |on: bool| set_women(women_on(), on, women_days())/>
+                        <Label text=words::women_day::REMINDER hint=words::women_day::REMINDER_NOTE/>
+                        <Switch on=Signal::derive(women_notify) label=words::women_day::REMINDER_LABEL set=move |on: bool| set_women(women_on(), on, women_days())/>
                     </div>
                     <div class="row">
-                        <Label text="چند روز مانده" hint="از چند روز پیش از آخرین روز دوره یادآوری کند."/>
-                        <Select id="women-lead" label="یادآوری استعلاجی خانم‌ها، چند روز مانده" width="160px"
+                        <Label text=words::women_day::DAYS_LEFT hint=words::women_day::DAYS_LEFT_NOTE/>
+                        <Select id="women-lead" label=words::women_day::DAYS_LEFT_LABEL width="160px"
                             disabled=Signal::derive(move || !women_notify())
                             options=choices(&[0, 1, 2, 3, 5, 7], |d| match d {
-                                0 => "روز آخر دوره".to_string(),
-                                1 => "یک روز مانده".to_string(),
-                                d => format!("{} روز مانده", format::num(d)),
+                                0 => words::women_day::LAST_DAY.to_string(),
+                                1 => words::women_day::ONE_DAY.to_string(),
+                                d => words::women_day::n_days(format::num(d)),
                             })
                             value=Signal::derive(move || women_days().to_string())
                             on_change=Callback::new(move |v: String| { if let Ok(d) = v.parse::<u32>() { set_women(women_on(), women_notify(), d) } })/>
@@ -958,42 +959,42 @@ pub fn Settings() -> impl IntoView {
                 </div>
             </section>
             <section>
-                <div class="cap">"درخواست‌ها و خطا"</div>
+                <div class="cap">{words::alerts::REQUESTS}</div>
                 <div class="grp">
                     <div class="row">
-                        <Label text="تأیید یا رد درخواست" hint="وقتی سامانه درخواستی از تو را تأیید یا رد کرد، خبرت می‌کند."/>
-                        <Switch on=Signal::derive(decisions_on) label="اعلان تأیید یا رد درخواست" set=set_decisions/>
+                        <Label text=words::alerts::DECISIONS hint=words::alerts::DECISIONS_NOTE/>
+                        <Switch on=Signal::derive(decisions_on) label=words::alerts::DECISIONS_LABEL set=set_decisions/>
                     </div>
                     <div class="row">
-                        <Label text="همگام‌سازی ناموفق" hint="وقتی همگام‌سازی خطا بدهد، یک بار خبرت می‌کند، نه هر بار. بیرون از اداره همیشه خطا می‌دهد، پس پیش‌فرض خاموش است."/>
-                        <Switch on=Signal::derive(sync_failure) label="اعلان خطای همگام‌سازی" set=move |on: bool| set_options(before(), on)/>
+                        <Label text=words::alerts::SYNC_FAILED hint=words::alerts::SYNC_FAILED_NOTE/>
+                        <Switch on=Signal::derive(sync_failure) label=words::alerts::SYNC_FAILED_LABEL set=move |on: bool| set_options(before(), on)/>
                     </div>
                 </div>
             </section>
             <section>
-                <div class="cap">"صدا"</div>
+                <div class="cap">{words::sound::TITLE}</div>
                 <div class="grp">
                     <div class="row">
-                        <Label text="صدای اعلان" hint="برای همه اعلان‌ها."/>
+                        <Label text=words::sound::ALERTS hint=words::sound::NOTE/>
                         <span class="acts">
                         {move || c.secret_found.get().then(|| view! {
-                            <button class="btn sm seg-in" type="button" on:click=move |_| crate::secret::open()>"صداهای دیگر…"</button>
+                            <button class="btn sm seg-in" type="button" on:click=move |_| crate::secret::open()>{words::sound::OTHERS}</button>
                         })}
-                        <span class="seg" role="group" aria-label="صدای اعلان">
+                        <span class="seg" role="group" aria-label=words::sound::ALERTS>
                             <button type="button" aria-pressed=move || sound_on().to_string()
                                 on:click=move |_| set_sound(true)>{move || match c.status.get() {
                                     Some(Ok(s)) => crate::look::sound_name(&s.sound),
-                                    _ => "کارت‌زنی",
+                                    _ => words::sound::PUNCH,
                                 }}</button>
                             <button type="button" aria-pressed=move || (!sound_on()).to_string()
-                                on:click=move |_| set_sound(false)>"بی‌صدا"</button>
+                                on:click=move |_| set_sound(false)>{words::sound::SILENT}</button>
                         </span>
                         </span>
                     </div>
                     <div class="row">
-                        <Label text="بلندی صدا" hint="با انتخاب هر کدام، یک بار پخش می‌شود."/>
-                        <span class="seg" role="group" aria-label="بلندی صدا">
-                            {[(40u8, "آرام"), (70, "متوسط"), (100, "بلند")].into_iter().map(|(v, label)| view! {
+                        <Label text=words::sound::VOLUME hint=words::sound::VOLUME_NOTE/>
+                        <span class="seg" role="group" aria-label=words::sound::VOLUME>
+                            {[(40u8, words::sound::LOW), (70, words::sound::MEDIUM), (100, words::sound::HIGH)].into_iter().map(|(v, label)| view! {
                                 <button type="button" disabled=move || !sound_on()
                                     aria-pressed=move || (volume() == v).to_string()
                                     on:click=move |_| set_volume(v)>{label}</button>
@@ -1002,13 +1003,13 @@ pub fn Settings() -> impl IntoView {
                     </div>
                     <div class="row">
                         <span class="sub">{move || match c.status.get() {
-                            Some(Ok(s)) if s.sound != "punch" => format!("«{}»، کوتاه", crate::look::sound_name(&s.sound)),
-                            _ => "صدای دستگاه کارت‌زنی، کوتاه".to_string(),
+                            Some(Ok(s)) if s.sound != "punch" => words::sound::short(crate::look::sound_name(&s.sound)),
+                            _ => words::sound::PUNCH_NOTE.to_string(),
                         }}</span>
                         <button class="btn" type="button" disabled=move || !sound_on()
                             on:click=move |_| { spawn_local(async { let _ = api::play_sound().await; }); }>
                             <svg class="ico" viewBox="0 0 24 24" style="width: 14px; height: 14px" aria-hidden="true"><path d="M8 5v14l11-7z"></path></svg>
-                            "پخش نمونه"
+                            {words::sound::SAMPLE}
                         </button>
                     </div>
                 </div>
@@ -1020,21 +1021,21 @@ pub fn Settings() -> impl IntoView {
     let exp_tab = move || {
         view! {
             <section>
-                <div class="cap">"آزمایشی‌های شناور"</div>
+                <div class="cap">{words::experiment::TITLE}</div>
                 <div class="grp">
-                    {exp_row(c, crate::exp::REQUESTS, "درخواست‌ها داخل تقویم",
-                        "«درخواست‌ها» از نوار کنار برداشته می‌شود؛ فرمش همان‌جا در جزئیات روز باز می‌شود. دیگر لازم نیست صفحه را عوض کنی.",
+                    {exp_row(c, crate::exp::REQUESTS, words::experiment::REQUESTS,
+                        words::experiment::REQUESTS_NOTE,
                         |e| e.requests_in_calendar, |e, v| e.requests_in_calendar = v)}
-                    {exp_row(c, crate::exp::ISSUES, "مشکلات داخل تقویم",
-                        "«مشکلات» از نوار کنار برداشته می‌شود و با یک دکمهٔ تازهٔ بالای تقویم، کنار خود تقویم باز می‌شود؛ همان فهرست و همان فیلترها.",
+                    {exp_row(c, crate::exp::ISSUES, words::experiment::ISSUES,
+                        words::experiment::ISSUES_NOTE,
                         |e| e.issues_in_calendar, |e, v| e.issues_in_calendar = v)}
-                    {exp_row(c, crate::exp::EXCEL, "اکسل پنهان در نوار کنار",
-                        "«گزارش‌ها و اکسل» از نوار کنار برداشته می‌شود. آیکون اکسلِ بالای تقویم همان صفحه را برای همان دوره باز می‌کند.",
+                    {exp_row(c, crate::exp::EXCEL, words::experiment::EXCEL,
+                        words::experiment::EXCEL_NOTE,
                         |e| e.excel_hidden, |e, v| e.excel_hidden = v)}
                 </div>
             </section>
             <p class="sub" style="margin: 0 4px; font-size: 12px">
-                "این‌ها هنوز نهایی نیستند: ممکن است جایش عوض شود یا برگردد. هر وقت خواستی خاموششان کن؛ فقط در همین رایانه یادش می‌ماند."
+                {words::experiment::NOTE}
             </p>
         }
     };
@@ -1042,50 +1043,50 @@ pub fn Settings() -> impl IntoView {
     let app_tab = move || {
         view! {
             <section>
-                <div class="cap">"شروع و بستن"</div>
+                <div class="cap">{words::window::SECTION}</div>
                 <div class="grp">
                     {startup_rows}
                     {move || startup_error.get().map(|e| view! { <div class="row"><span class="diff">{e}</span></div> })}
                 </div>
             </section>
             <section>
-                <div class="cap">"ساعت"</div>
+                <div class="cap">{words::time::TITLE}</div>
                 <div class="grp">
                     <div class="row">
-                        <Label text="منطقه زمانی" hint="اگر ساعت رایانه درست است ولی منطقه زمانی‌اش نه (مثلاً هنوز ساعت تابستانی دارد)، تهران یا اختلاف دیگری با UTC را انتخاب کن."/>
-                        <span class="seg wrap" role="group" aria-label="منطقه زمانی">
+                        <Label text=words::time::ZONE hint=words::time::ZONE_NOTE/>
+                        <span class="seg wrap" role="group" aria-label=words::time::ZONE>
                             <button type="button" aria-pressed=move || (offset().is_none() && !offset_open.get()).to_string()
-                                on:click=move |_| { offset_open.set(false); set_offset(None); }>"زمان رایانه"</button>
+                                on:click=move |_| { offset_open.set(false); set_offset(None); }>{words::time::COMPUTER}</button>
                             <button type="button" aria-pressed=move || (offset() == Some(210) && !offset_open.get()).to_string()
-                                on:click=move |_| { offset_open.set(false); set_offset(Some(210)); }>"تهران +۳:۳۰"</button>
+                                on:click=move |_| { offset_open.set(false); set_offset(Some(210)); }>{words::time::TEHRAN}</button>
                             <button type="button" aria-pressed=move || (offset_open.get() || offset().is_some_and(|m| m != 210)).to_string()
                                 on:click=move |_| {
                                     offset_text.set(format::utc_offset(offset().unwrap_or(210)));
                                     offset_open.set(true);
-                                }>"دیگر"</button>
+                                }>{words::time::OTHER}</button>
                         </span>
                     </div>
                     {move || offset_open.get().then(|| view! {
                         <form class="row fold-row" on:submit=move |e: leptos::ev::SubmitEvent| { e.prevent_default(); save_offset(); }>
                             <label class="lbl" for="utc-offset">
-                                <span>"اختلاف با UTC"</span>
-                                <span class="hint">"مثل +۳:۳۰ (تهران) یا -۵:۰۰"</span>
+                                <span>{words::time::OFFSET}</span>
+                                <span class="hint">{words::time::OFFSET_EXAMPLE}</span>
                             </label>
                             <span class="acts">
                                 <input id="utc-offset" class="input ltr clockf" type="text" maxlength="6" autocomplete="off"
                                     prop:value=move || offset_text.get() on:input=move |e| offset_text.set(event_target_value(&e))/>
-                                <button class="btn" type="submit">"ذخیره"</button>
+                                <button class="btn" type="submit">{text::fields::SAVE}</button>
                             </span>
                         </form>
                     })}
                     {move || offset_error.get().map(|e| view! { <div class="row"><span class="diff">{e}</span></div> })}
                     <div class="row">
-                        <span class="sub">"ساعت شناور"</span>
+                        <span class="sub">{words::time::CLOCK}</span>
                         {move || match c.status.get() {
                             Some(Ok(s)) => {
                                 // Re-made with each new time, so it fades in.
                                 let text = format!("{} · {}", format::clock(s.now), format::long_date(s.today.jalali(), s.today.weekday()));
-                                let zone = s.utc_offset_minutes.map_or("زمان رایانه".to_string(), |m| format!("UTC {}", format::utc_offset(m)));
+                                let zone = s.utc_offset_minutes.map_or(words::time::COMPUTER.to_string(), |m| format!("UTC {}", format::utc_offset(m)));
                                 view! { <span class="st clock-now"><span class="v">{text}</span><span class="sub">{zone}</span></span> }.into_any()
                             }
                             _ => ().into_any(),
@@ -1094,11 +1095,11 @@ pub fn Settings() -> impl IntoView {
                 </div>
             </section>
             <section>
-                <div class="cap">"ظاهر"</div>
+                <div class="cap">{words::tab::LOOK_SHORT}</div>
                 <div class="grp">
                     <div class="row">
-                        <Label text="سبک" hint="ظاهر کامل برنامه؛ هر سبک روشن و تیره دارد. رنگ وضعیت‌ها در همه یکی است."/>
-                        <Select id="skin" label="سبک برنامه" width="170px"
+                        <Label text=words::look::SKIN hint=words::look::SKIN_NOTE/>
+                        <Select id="skin" label=words::look::SKIN_LABEL width="170px"
                             options=skin_choices()
                             value=Signal::derive(move || c.skin.get())
                             on_preview=Callback::new(|key: String| crate::app::preview_skin(&key))
@@ -1110,17 +1111,17 @@ pub fn Settings() -> impl IntoView {
                             })/>
                     </div>
                     <div class="row fold-row">
-                        <Label text="تم" hint="روشنایی برنامه: خودکار (مثل سیستم)، روشن یا تیره. رنگ هم از «سبک» می‌آید؛ رنگ وضعیت‌ها در هیچ‌کدام عوض نمی‌شود."/>
-                        <span class="seg" role="group" aria-label="تم">
-                            {theme_btn("auto", "خودکار")}
-                            {theme_btn("light", "روشن")}
-                            {theme_btn("dark", "تیره")}
+                        <Label text=words::look::THEME hint=words::look::THEME_NOTE/>
+                        <span class="seg" role="group" aria-label=words::look::THEME>
+                            {theme_btn("auto", words::look::AUTO)}
+                            {theme_btn("light", words::look::LIGHT)}
+                            {theme_btn("dark", words::look::DARK)}
                         </span>
                     </div>
                     {move || crate::season::skin_moves(&c.skin.get()).then(|| view! {
                         <div class="row fold-row">
-                            <Label text="پس‌زمینه‌ی متحرک" hint="برف، برگ و چراغ‌های این سبک. خاموشش کنی، همه سر جایشان می‌ایستند."/>
-                            <Switch on=c.motion label="پس‌زمینه‌ی متحرک"
+                            <Label text=words::look::MOTION hint=words::look::MOTION_NOTE/>
+                            <Switch on=c.motion label=words::look::MOTION
                                 set=move |on: bool| {
                                     crate::app::set_motion(on);
                                     c.motion.set(on);
@@ -1133,8 +1134,8 @@ pub fn Settings() -> impl IntoView {
     };
 
     view! {
-        <Toolbar title="تنظیمات".into() lead=Box::new(move || view! {
-            <span class="tb-tabs" role="tablist" aria-label="بخش‌های تنظیمات">
+        <Toolbar title=words::TITLE.into() lead=Box::new(move || view! {
+            <span class="tb-tabs" role="tablist" aria-label=words::TABS>
                 {Tab::ALL.into_iter().map(tab_btn).collect_view()}
             </span>
         }.into_any())/>
@@ -1231,12 +1232,12 @@ impl Tab {
 
     fn label(self) -> &'static str {
         match self {
-            Tab::Account => "حساب و همگام‌سازی",
-            Tab::Calculation => "محاسبه و دورکاری",
-            Tab::Rules => "قوانین",
-            Tab::Notifications => "اعلان و صدا",
-            Tab::App => "ظاهر و شروع",
-            Tab::Experimental => "آزمایشی",
+            Tab::Account => words::tab::ACCOUNT,
+            Tab::Calculation => words::tab::CALC,
+            Tab::Rules => words::tab::RULES,
+            Tab::Notifications => words::tab::ALERTS,
+            Tab::App => words::tab::LOOK,
+            Tab::Experimental => words::tab::EXPERIMENTS,
         }
     }
 

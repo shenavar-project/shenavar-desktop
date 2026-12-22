@@ -9,6 +9,7 @@
 
 use leptos::prelude::*;
 use leptos_router::components::A;
+use text::info as words;
 use wasm_bindgen::JsCast;
 
 use crate::app::Icon;
@@ -33,21 +34,12 @@ pub struct Info {
 
 static TODAY: Info = Info {
     key: "today",
-    title: "امروز",
-    lead: "ساعت رفتن و کارکرد امروزت، تا همین حالا.",
+    title: text::calendar::nav::TODAY,
+    lead: words::today::LEAD,
     points: &[
-        (
-            "ساعت رفتن",
-            "زودترین ساعتی که می‌توانی بروی و کسری نداشته باشی: ساعت ورود + ۹ ساعت. پیش از ۱۶:۰۰ هم نمی‌شود رفت.",
-        ),
-        (
-            "ساعت ثابت",
-            "کسری در ساعت ثابت (به‌طور پیش‌فرض ۱۰ تا ۱۶) دو برابر حساب می‌شود؛ دیر آمدنت ساعت رفتن را عقب می‌برد.",
-        ),
-        (
-            "ترددت نیامده؟",
-            "ترددهای دستگاه با تأخیر به سامانه می‌رسند. تا آن موقع ورود و خروجت را خودت یادداشت کن؛ فقط روی همین رایانه می‌ماند.",
-        ),
+        (text::settings::alerts::LEAVE, words::today::LEAVE),
+        (words::today::CORE_TITLE, words::today::CORE),
+        (words::today::MISSING_TITLE, words::today::MISSING),
     ],
     keys: &[],
     help: true,
@@ -55,53 +47,32 @@ static TODAY: Info = Info {
 
 static CALENDAR: Info = Info {
     key: "calendar",
-    title: "تقویم",
-    lead: "همه‌ی روزهای دوره، یک‌جا. روی یک روز بزن تا جزئیاتش کنار تقویم باز شود.",
+    title: text::calendar::TITLE,
+    lead: words::calendar::LEAD,
     points: &[
-        (
-            "جزئیات روز",
-            "ترددها، مرخصی‌ها و فرمول حساب: کارکرد، ورودِ دیر و خروجِ زود. هر عددی که می‌بینی از همین‌ها درآمده.",
-        ),
-        (
-            "راهنمای رنگ‌ها",
-            "زیر تقویم است. تعطیلی با نقطه و نامش از روزهای دیگرِ تعطیل جدا می‌شود.",
-        ),
-        (
-            "ردیفی یا جدولی",
-            "دکمه‌ی بالای تقویم روزها را جدولی مثل اکسل می‌چیند: سرستون‌ها، جستجو و صافی وضعیت. انتخابت در همین رایانه می‌ماند.",
-        ),
-        (
-            "ثبت سریع",
-            "دکمه‌ی آبی ساعت‌های جاافتاده‌ی دوره را پیشنهاد می‌دهد. هر کدام را می‌بینی و ویرایش می‌کنی؛ فقط با تأیید خودت می‌رود.",
-        ),
+        (text::day::TITLE, words::calendar::DAY),
+        (words::calendar::COLORS_TITLE, words::calendar::COLORS),
+        (words::calendar::ROWS_TITLE, words::calendar::ROWS),
+        (text::calendar::toolbar::QUICK, words::calendar::QUICK),
     ],
-    keys: &[(
-        "← →  ↑ ↓",
-        "روی مرز تقویم و جزئیات، پهنای جزئیات را عوض می‌کنند",
-    )],
+    keys: &[("← →  ↑ ↓", words::calendar::KEY_DIVIDER)],
     help: true,
 };
 
 static ISSUES: Info = Info {
     key: "issues",
-    title: "مشکلات",
-    lead: "هرچه در این دوره درست نیست و باید درستش کنی.",
+    title: text::day::issues::TITLE,
+    lead: words::problems::LEAD,
     points: &[
+        (words::problems::WHICH_TITLE, words::problems::WHICH),
+        (words::problems::NO_GUESS_TITLE, words::problems::NO_GUESS),
         (
-            "چه چیزهایی؟",
-            "ورود یا خروج جاافتاده، روز بدون تردد، مرخصی نامعتبر، درخواست ردشده و دورکاری ثبت‌نشده در سامانه.",
+            words::problems::NO_PUNCHES_TITLE,
+            words::problems::NO_PUNCHES,
         ),
         (
-            "حدس نمی‌زنیم",
-            "شناور تردد جاافتاده را خودش نمی‌گذارد. هر مشکل دکمه‌ای دارد که درخواستش را آماده می‌کند و فقط با تأیید تو می‌رود.",
-        ),
-        (
-            "روز بدون تردد",
-            "مثل سامانه، کل روز (۹ ساعت) کسری حساب می‌شود، تا ترددش را بفرستی یا مرخصی بگیری.",
-        ),
-        (
-            "مرخصی می‌خواهد",
-            "ورود بعد از ۱۰:۰۰، و بیرون رفتن بیش از ۵ دقیقه در ساعت شناور.",
+            text::calendar::cell::NEEDS_LEAVE,
+            words::problems::NEEDS_LEAVE,
         ),
     ],
     keys: &[],
@@ -110,22 +81,13 @@ static ISSUES: Info = Info {
 
 static BALANCE: Info = Info {
     key: "balance",
-    title: "تراز",
-    lead: "جمع کسری و اضافه‌کار دوره. اضافه‌کار کسری همان دوره را جبران می‌کند.",
+    title: text::balance::TITLE,
+    lead: words::balance::LEAD,
     points: &[
-        ("علامت", "منفی یعنی کسری، مثبت یعنی اضافه‌کار."),
-        (
-            "روز ناقص",
-            "روزی که ورود یا خروجش جا افتاده، تا درست شود فقط با جفت‌های کاملش در تراز است؛ ترددی که جفت ندارد چیزی اضافه نمی‌کند. در «مشکلات» درستش کن.",
-        ),
-        (
-            "میانگین ورود و خروج",
-            "فقط روی روزهای کامل حساب می‌شود، همان‌طور که در اکسل می‌آید.",
-        ),
-        (
-            "دوره",
-            "با فلش‌ها دوره عوض می‌شود. پیش‌فرض ماه شمسی است؛ در تنظیمات می‌شود دوره‌ی سامانه (۲۱ تا ۲۰) را برداشت.",
-        ),
+        (words::balance::SIGN_TITLE, words::balance::SIGN),
+        (words::balance::INCOMPLETE_TITLE, words::balance::INCOMPLETE),
+        (words::balance::AVERAGES_TITLE, words::balance::AVERAGES),
+        (text::common::period::WORD_PERIOD, words::balance::PERIOD),
     ],
     keys: &[],
     help: true,
@@ -133,25 +95,13 @@ static BALANCE: Info = Info {
 
 static REPORTS: Info = Info {
     key: "reports",
-    title: "گزارش‌ها و اکسل",
-    lead: "اکسل دوره‌ات، گزارش خود سامانه، و ورود ساعت‌ها از یک فایل اکسل.",
+    title: text::calendar::toolbar::REPORTS_LABEL,
+    lead: words::reports::LEAD,
     points: &[
-        (
-            "خروجی اکسل",
-            "بازه و برگه‌ها را انتخاب کن. پیش از ذخیره می‌پرسد فایل کجا برود.",
-        ),
-        (
-            "گزارش سامانه",
-            "همان چاپ «کارکرد دوره‌ای» سامانه (PDF یا Word). فقط برای دوره‌های خود سامانه است، ۲۱ تا ۲۰.",
-        ),
-        (
-            "ورود از اکسل",
-            "ستون‌ها را به فیلدها وصل می‌کنی، پیش‌نمایش را می‌بینی و ردیف‌ها را یادداشت می‌کنی یا به‌صورت درخواست می‌فرستی. بدون تأیید تو چیزی نمی‌رود.",
-        ),
-        (
-            "ردیف کنار گذاشته",
-            "ردیفی که نمی‌شود یادداشت یا ارسالش کرد، با دلیلش کنار گذاشته می‌شود.",
-        ),
+        (text::reports::export::TITLE, words::reports::EXPORT),
+        (text::reports::system::TITLE, words::reports::SYSTEM),
+        (text::reports::import::TITLE, words::reports::IMPORT),
+        (words::reports::SKIPPED_TITLE, words::reports::SKIPPED),
     ],
     keys: &[],
     help: false,
@@ -159,25 +109,13 @@ static REPORTS: Info = Info {
 
 static REQUESTS: Info = Info {
     key: "requests",
-    title: "درخواست‌ها",
-    lead: "ورود و خروج دستی، مرخصی و مجوز اضافه‌کار را از همین‌جا به سامانه بفرست.",
+    title: text::issues::group::REQUESTS,
+    lead: words::requests::LEAD,
     points: &[
-        (
-            "پیش از ارسال",
-            "درخواست را همان‌طور که می‌رود می‌بینی و تأیید می‌کنی. بعد، منتظر تأیید سرپرست می‌ماند.",
-        ),
-        (
-            "مرخصی روزانه",
-            "نوعش را از «نوع مرخصی» انتخاب کن. استحقاقی هر روز ۹ ساعت از سهمیه کم می‌کند؛ استعلاجی و بدون حقوق نه.",
-        ),
-        (
-            "صف ارسال",
-            "«افزودن به صف» درخواست را نگه می‌دارد تا چند درخواست را با هم بفرستی.",
-        ),
-        (
-            "ویرایش و حذف",
-            "درخواست در انتظار را از فهرست درخواست‌ها ویرایش یا حذف کن؛ در سامانه جدید، مرخصی و ماموریت همان‌جا به‌روز می‌شوند.",
-        ),
+        (words::requests::BEFORE_TITLE, words::requests::BEFORE),
+        (text::requests::kind::DAILY_LEAVE, words::requests::DAILY),
+        (words::requests::QUEUE_TITLE, words::requests::QUEUE),
+        (words::requests::EDIT_TITLE, words::requests::EDIT),
     ],
     keys: &[],
     help: true,
@@ -185,43 +123,25 @@ static REQUESTS: Info = Info {
 
 static SETTINGS: Info = Info {
     key: "settings",
-    title: "تنظیمات",
-    lead: "حساب، دوره، قوانین حساب، اعلان‌ها، ظاهر برنامه و چند چیز آزمایشی.",
+    title: text::settings::TITLE,
+    lead: words::settings::LEAD,
     points: &[
-        (
-            "قوانین",
-            "ساعت‌ها و حدها را می‌شود عوض کرد. فقط آنچه فرق دارد ذخیره می‌شود و هر مورد «بازگشت به پیش‌فرض» دارد.",
-        ),
-        (
-            "ذخیره",
-            "بیشتر تنظیم‌ها همان لحظه ذخیره می‌شوند. «قوانین» با نوار پایین ذخیره می‌شود، چون ساعت‌هایش با هم سنجیده می‌شوند.",
-        ),
-        (
-            "رمز",
-            "فقط در مخزن کلید سیستم می‌ماند؛ در تنظیمات، لاگ و گزارش مشکل نیست.",
-        ),
-        (
-            "به‌روزرسانی",
-            "در «حساب و همگام‌سازی»، زیر نسخه: «بررسی به‌روزرسانی»، و اگر نسخه تازه آمده باشد «دانلود و نصب». شناور بعد از نصب دوباره باز می‌شود.",
-        ),
+        (text::settings::tab::RULES, words::settings::RULES),
+        (text::fields::SAVE, words::settings::SAVE),
+        (words::settings::PASSWORD_TITLE, words::settings::PASSWORD),
+        (text::settings::sync::UPDATE, words::settings::UPDATE),
     ],
-    keys: &[("Ctrl ,   ⌘ ,", "تنظیمات را از هر صفحه باز می‌کند")],
+    keys: &[("Ctrl ,   ⌘ ,", words::settings::KEY_OPEN)],
     help: false,
 };
 
 static HELP: Info = Info {
     key: "help",
-    title: "راهنما",
-    lead: "قانون‌های حساب، مثال‌ها و پرسش‌های پرتکرار.",
+    title: text::settings::more::HELP,
+    lead: words::help::LEAD,
     points: &[
-        (
-            "امتحان کن",
-            "ورود و خروج، بیرون رفتن وسط روز، مرخصی ساعتی یا روزانه را خودت بچین و ببین روز چه می‌شود و در «مشکلات» چه می‌آورد. این‌جا چیزی ذخیره یا فرستاده نمی‌شود.",
-        ),
-        (
-            "نشانه‌ها",
-            "دکمه‌های تقویم، درخواست‌ها، مشکلات، اکسل، تراز، ثبت سریع و همگام‌سازی هر کدام یک کار را می‌کنند؛ فهرست کاملشان در راهنماست.",
-        ),
+        (text::settings::more::SIMULATOR, words::help::SIMULATOR),
+        (words::help::ICONS_TITLE, words::help::ICONS),
     ],
     keys: &[],
     help: false,
@@ -229,17 +149,11 @@ static HELP: Info = Info {
 
 static ABOUT: Info = Info {
     key: "about",
-    title: "درباره",
-    lead: "شناور همراه ساعت کار توست؛ داده‌هایش از سامانه می‌آید و روی همین رایانه می‌ماند.",
+    title: text::settings::more::ABOUT,
+    lead: words::about::LEAD,
     points: &[
-        (
-            "فقط با تأیید تو",
-            "شناور خودش هیچ تردد یا درخواستی نمی‌فرستد. هر درخواست فقط از پنجره‌ی تأیید می‌رود.",
-        ),
-        (
-            "به‌روزرسانی",
-            "شناور هر چند ساعت یک بار سر می‌زند که نسخه‌ی تازه‌ای آمده یا نه. اگر آمده باشد، پایین پنجره خبر می‌دهد و فقط با «به‌روزرسانی» تو نصبش می‌کند.",
-        ),
+        (words::about::CONSENT_TITLE, words::about::CONSENT),
+        (text::settings::sync::UPDATE, words::about::UPDATE),
     ],
     keys: &[],
     help: false,
@@ -247,8 +161,8 @@ static ABOUT: Info = Info {
 
 static CHANGES: Info = Info {
     key: "changes",
-    title: "تغییرات",
-    lead: "هر نسخه چه چیز تازه‌ای دارد.",
+    title: text::settings::sync::CHANGES,
+    lead: words::changes::LEAD,
     points: &[],
     keys: &[],
     help: false,
@@ -257,21 +171,12 @@ static CHANGES: Info = Info {
 /// The login screen has no toolbar; it shows the same button.
 pub static SETUP: Info = Info {
     key: "setup",
-    title: "اتصال به سامانه",
-    lead: "شناور با شماره پرسنلی و رمزت از سامانه می‌خواند.",
+    title: words::setup::TITLE,
+    lead: words::setup::LEAD,
     points: &[
-        (
-            "رمز کجا می‌رود؟",
-            "فقط به نشانی‌ای که همین‌جا می‌نویسی، و در مخزن کلید سیستم می‌ماند. جای دیگری ذخیره نمی‌شود.",
-        ),
-        (
-            "نوع سامانه",
-            "خودش از روی نشانی شناخته می‌شود؛ چیزی برای انتخاب نیست.",
-        ),
-        (
-            "بیرون از اداره",
-            "سامانه فقط از شبکه اداره در دسترس است. بیرون هم داده‌های آخرین همگام‌سازی را می‌بینی.",
-        ),
+        (words::setup::PASSWORD_TITLE, words::setup::PASSWORD),
+        (words::setup::SYSTEM_TITLE, words::setup::SYSTEM),
+        (words::setup::AWAY_TITLE, words::setup::AWAY),
     ],
     keys: &[],
     help: false,
@@ -415,18 +320,18 @@ pub fn InfoButton(#[prop(optional)] fixed: Option<&'static Info>) -> impl IntoVi
                     <button class="tbb info-btn" type="button" aria-haspopup="dialog"
                         aria-expanded=move || open.get().to_string()
                         aria-label=move || if unread.get() {
-                            format!("درباره‌ی {} (یادداشت تازه)", i.title)
+                            words::note::label_unread(i.title)
                         } else {
-                            format!("درباره‌ی {}", i.title)
+                            words::note::label(i.title)
                         }
-                        title="درباره‌ی این صفحه (F1)"
+                        title=words::note::TIP
                         on:click=move |_| toggle()>
                         <Icon d=ICON_INFO/>
                         <Show when=move || unread.get()><span class="info-dot" aria-hidden="true"></span></Show>
                     </button>
                     <Show when=move || open.get()>
                         <div class="info-pop glass" class:leaving=move || leaving.get()
-                            role="dialog" aria-label=format!("درباره‌ی {}", i.title)>
+                            role="dialog" aria-label=words::note::label(i.title)>
                             <div class="info-head">
                                 <span class="info-badge" aria-hidden="true"><Icon d=ICON_INFO/></span>
                                 <h2 class="info-title">{i.title}</h2>
@@ -445,9 +350,9 @@ pub fn InfoButton(#[prop(optional)] fixed: Option<&'static Info>) -> impl IntoVi
                                 </div>
                             })}
                             <div class="info-foot">
-                                <span class="sub"><kbd class="ltr">"F1"</kbd>"این یادداشت را باز و بسته می‌کند"</span>
+                                <span class="sub"><kbd class="ltr">"F1"</kbd>{words::note::KEY}</span>
                                 {i.help.then(|| view! {
-                                    <A href="/help" attr:class="info-more">"بیشتر در راهنما"</A>
+                                    <A href="/help" attr:class="info-more">{words::note::MORE}</A>
                                 })}
                             </div>
                         </div>

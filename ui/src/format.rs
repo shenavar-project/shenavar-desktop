@@ -133,7 +133,7 @@ pub fn month_name(m: u8) -> &'static str {
     MONTHS
         .get(usize::from(m).wrapping_sub(1))
         .copied()
-        .unwrap_or("؟")
+        .unwrap_or(text::profile::card::NO_INITIAL)
 }
 
 pub fn weekday_name(w: Weekday) -> &'static str {

@@ -9,6 +9,7 @@
 use dto::{DayState, ExampleDto, HelpDto, LeaveKind, PunchKind};
 use leptos::prelude::*;
 use leptos_router::components::A;
+use text::help as words;
 
 use crate::api;
 use crate::app::{Icon, Toolbar, ctx, fetch, show};
@@ -37,9 +38,9 @@ pub fn Help() -> impl IntoView {
         }
     });
     view! {
-        <Toolbar title="راهنما".into()>
+        <Toolbar title=text::settings::more::HELP.into()>
             <button class="tbb" type="button" on:click=|_| crate::tour::open(crate::tour::Kind::Welcome)>
-                <Icon d=crate::app::ICON_INFO/>"آشنایی با شناور"
+                <Icon d=crate::app::ICON_INFO/>{words::TOUR}
             </button>
         </Toolbar>
         <div class="body help">{show(help, view)}</div>
@@ -104,21 +105,31 @@ fn example_row(e: ExampleDto) -> impl IntoView {
             match (p.kind, open) {
                 (PunchKind::In, _) => open = Some(p.at),
                 (PunchKind::Out, Some(a)) => {
-                    out.push(format!("{} تا {}", clock(a), clock(p.at)));
+                    out.push(
+                        text::common::date::Range {
+                            from: clock(a),
+                            until: clock(p.at),
+                        }
+                        .to_string(),
+                    );
                     open = None;
                 }
-                (PunchKind::Out, None) => out.push(format!("؟ تا {}", clock(p.at))),
+                (PunchKind::Out, None) => out.push(words::example::no_entry(clock(p.at))),
             }
         }
         if let Some(a) = open {
-            out.push(format!("{} تا ؟", clock(a)));
+            out.push(words::example::no_exit(clock(a)));
         }
         out
     };
     let leave = match e.leave {
-        Some(LeaveKind::Hourly { start, end }) => {
-            Some(format!("مرخصی {} تا {}", clock(start), clock(end)))
-        }
+        Some(LeaveKind::Hourly { start, end }) => Some(
+            text::day::timeline::Leave {
+                start: clock(start),
+                end: clock(end),
+            }
+            .to_string(),
+        ),
         _ => None,
     };
     let cells = match e.state {
@@ -142,8 +153,8 @@ fn example_row(e: ExampleDto) -> impl IntoView {
             .into_any()
         }
         DayState::Incomplete { reason, .. } => view! {
-            <td colspan="4" class="sub">{format!("{}: تا درست شود، فقط جفت‌های کامل در تراز است", reason_text(reason))}</td>
-            <td><span class="st" style="color: var(--label)"><span class="dot missing"></span>"ناقص"</span></td>
+            <td colspan="4" class="sub">{words::example::incomplete(reason_text(reason))}</td>
+            <td><span class="st" style="color: var(--label)"><span class="dot missing"></span>{text::calendar::cell::INCOMPLETE}</span></td>
         }
         .into_any(),
         _ => view! { <td colspan="5"></td> }.into_any(),
@@ -152,7 +163,7 @@ fn example_row(e: ExampleDto) -> impl IntoView {
         <tr>
             <td>
                 <span class="stack" style="gap: 1px">
-                    <span>{times.join(" و ")}</span>
+                    <span>{times.join(text::common::LIST_AND)}</span>
                     {leave.map(|l| view! { <span class="sub" style="font-size: 12px">{l}</span> })}
                 </span>
             </td>
@@ -180,29 +191,29 @@ fn view(h: HelpDto) -> impl IntoView {
     let zones = [
         (
             pct(lo, p.core_start.0),
-            format!(
-                "ورود شناور {} تا {}",
-                num(p.float_start.0 / 60),
-                num(p.core_start.0 / 60)
-            ),
+            words::day::ZoneEntry {
+                from: num(p.float_start.0 / 60),
+                until: num(p.core_start.0 / 60),
+            }
+            .to_string(),
             "float",
         ),
         (
             pct(p.core_start.0, p.core_end.0),
-            format!(
-                "ساعت ثابت {} تا {}",
-                num(p.core_start.0 / 60),
-                num(p.core_end.0 / 60)
-            ),
+            text::simulator::timeline::Core {
+                from: num(p.core_start.0 / 60),
+                until: num(p.core_end.0 / 60),
+            }
+            .to_string(),
             "core",
         ),
         (
             pct(p.core_end.0, hi),
-            format!(
-                "خروج {} تا {}",
-                num(p.core_end.0 / 60),
-                num(p.float_end.0 / 60)
-            ),
+            words::day::ZoneExit {
+                from: num(p.core_end.0 / 60),
+                until: num(p.float_end.0 / 60),
+            }
+            .to_string(),
             "float",
         ),
     ];
@@ -217,18 +228,15 @@ fn view(h: HelpDto) -> impl IntoView {
         t
     };
     let remote = if h.remote_weekdays.is_empty() {
-        "روز دورکاری ثابتی نداری".to_string()
+        words::NO_REMOTE.to_string()
     } else {
         let days: Vec<&str> = h.remote_weekdays.iter().map(|d| weekday_name(*d)).collect();
-        format!("{} دورکاری است", days.join(" و "))
+        words::remote(days.join(text::common::LIST_AND))
     };
     let evening = if p.evening_leave_enabled {
-        format!(
-            " مرخصی عصر از خروج تا {} است و E را صفر می‌کند.",
-            clock(p.float_end)
-        )
+        words::cards::evening(clock(p.float_end))
     } else {
-        " مرخصی عصر در قوانین فعلی خاموش است.".to_string()
+        words::cards::NO_EVENING.to_string()
     };
     let version = match ctx().status.get_untracked() {
         Some(Ok(s)) => s.app_version,
@@ -239,18 +247,18 @@ fn view(h: HelpDto) -> impl IntoView {
         <header class="help-head">
             <img class="app-ico" src="/assets/icon.png" alt="" width="56" height="56"/>
             <div class="stack" style="gap: 4px; min-width: 0">
-                <span class="sub">"راهنمای شناور"</span>
+                <span class="sub">{words::TITLE}</span>
                 <h1 class="lt">{if p.core_double {
-                    format!("هر روز {}؛ غیبت در ساعت ثابت دو برابر کم می‌شود", span(p.required))
+                    words::subtitle_doubled(span(p.required))
                 } else {
-                    format!("هر روز {}؛ هر دقیقه غیبت یک دقیقه کم می‌شود", span(p.required))
+                    words::subtitle(span(p.required))
                 }}</h1>
-                <p class="sub">{format!("شنبه تا چهارشنبه کاری است و {remote}. روی هر روز که بزنی، همه اجزای حسابش را می‌بینی؛ بیرون از اداره هم یادداشتت جای تردد دستگاه را پر می‌کند.")}</p>
+                <p class="sub">{words::lead(remote)}</p>
             </div>
         </header>
 
         <section>
-            <h2 class="h2">"یک روز چطور حساب می‌شود"</h2>
+            <h2 class="h2">{words::day::TITLE}</h2>
             <div class="grp guide-day">
                 <div class="zbar" aria-hidden="true">
                     <div class="zlabels">
@@ -263,31 +271,31 @@ fn view(h: HelpDto) -> impl IntoView {
                         {ticks.iter().map(|&m| view! { <span style=format!("inset-inline-start: {:.2}%", at(m))>{num(m / 60)}</span> }).collect_view()}
                     </div>
                 </div>
-                <div class="terms" role="img" aria-label="حضور به‌اضافه مرخصی ساعتی منهای L منهای E برابر کارکرد">
-                    {term("حضور".into(), false, 0)}{op("+", 1)}{term("مرخصی ساعتی".into(), false, 2)}{op("−", 3)}
-                    {term("L".into(), false, 4)}{op("−", 5)}{term("E".into(), false, 6)}{op("=", 7)}{term("کارکرد".into(), true, 8)}
+                <div class="terms" role="img" aria-label=words::day::FORMULA>
+                    {term(text::day::timeline::legend::PRESENCE.into(), false, 0)}{op("+", 1)}{term(text::day::timeline::legend::HOURLY_LEAVE.into(), false, 2)}{op("−", 3)}
+                    {term("L".into(), false, 4)}{op("−", 5)}{term("E".into(), false, 6)}{op("=", 7)}{term(text::calendar::table::column::WORKED.into(), true, 8)}
                 </div>
-                <div class="terms" role="img" aria-label="لازم منهای کارکرد برابر نتیجه">
-                    {term(span(p.required), false, 9)}{op("−", 10)}{term("کارکرد".into(), false, 11)}{op("=", 12)}{term("نتیجه".into(), true, 13)}
-                    <span class="sub" style="margin-inline-start: 8px">"مثبت یعنی کسری، منفی یعنی اضافه‌کار"</span>
+                <div class="terms" role="img" aria-label=words::day::RESULT>
+                    {term(span(p.required), false, 9)}{op("−", 10)}{term(text::calendar::table::column::WORKED.into(), false, 11)}{op("=", 12)}{term(text::calendar::table::column::RESULT.into(), true, 13)}
+                    <span class="sub" style="margin-inline-start: 8px">{words::day::RESULT_NOTE}</span>
                 </div>
                 <p class="p">
-                    <b>"L"</b>{format!(" یعنی چقدر بعد از {} آمده‌ای، و ", clock(p.core_start))}<b>"E"</b>
+                    <b>"L"</b>{words::day::late(clock(p.core_start))}<b>"E"</b>
                     {if p.core_double {
-                        format!(" یعنی چقدر پیش از {} رفته‌ای. هر دو یک بار از حضور کم می‌شوند و یک بار دیگر هم برای ساعت ثابت: هر دقیقه غیبت در ساعت ثابت، دو دقیقه حساب می‌شود. ناهار و نماز کم نمی‌شود.", clock(p.core_end))
+                        words::day::early_doubled(clock(p.core_end))
                     } else {
-                        format!(" یعنی چقدر پیش از {} رفته‌ای. دو برابر شدنشان در «قوانین» خاموش است، پس صفرند و غیبت در ساعت ثابت هم فقط یک بار کم می‌شود. ناهار و نماز کم نمی‌شود.", clock(p.core_end))
+                        words::day::early(clock(p.core_end))
                     }}
                 </p>
                 <p class="p">{if (p.count_from, p.count_until) == (domain::Minutes::ZERO, domain::Minutes::hm(24, 0)) {
-                    format!("ورود پیش از {} و ماندن بعد از {} کامل حساب می‌شود.", clock(p.float_start), clock(p.float_end))
+                    words::day::Whole { from: clock(p.float_start), until: clock(p.float_end) }.to_string()
                 } else {
-                    format!("ورود پیش از {} و ماندن بعد از {} هم حساب می‌شود، ولی فقط از {} تا {}. زمان بیرون از این بازه، حتی برای تراز، حساب نمی‌شود: ورود زودتر فقط از {} و خروج دیرتر فقط تا {} شمرده می‌شود.", clock(p.float_start), clock(p.float_end), clock(p.count_from), clock(p.count_until), clock(p.count_from), clock(p.count_until))
+                    words::day::Window { float_start: clock(p.float_start), float_end: clock(p.float_end), count_from: clock(p.count_from), count_until: clock(p.count_until) }.to_string()
                 }}</p>
                 <p class="p sub">{if p.core_double {
-                    format!("ساعت رفتن بی‌کسری معمولاً ورود + {} است؛ اگر خیلی زود بیایی، رفتن پیش از {} باز E دارد. شناور همین را برایت حساب می‌کند.", span(p.required), clock(p.core_end))
+                    words::day::ExitDoubled { required: span(p.required), core_end: clock(p.core_end) }.to_string()
                 } else {
-                    format!("ساعت رفتن بی‌کسری ورود + {} است؛ شناور همین را برایت حساب می‌کند.", span(p.required))
+                    words::day::exit(span(p.required))
                 }}</p>
             </div>
         </section>
@@ -295,118 +303,118 @@ fn view(h: HelpDto) -> impl IntoView {
         <Playground/>
 
         <section>
-            <h2 class="h2">"مثال‌ها"</h2>
+            <h2 class="h2">{words::example::TITLE}</h2>
             <div class="grp table-box guide-table">
                 <table class="tbl">
-                    <thead><tr><th>"ورود و خروج"</th><th>"حضور"</th><th>"L"</th><th>"E"</th><th>"کارکرد"</th><th>"نتیجه"</th></tr></thead>
+                    <thead><tr><th>{text::send::row::PUNCHES}</th><th>{text::day::timeline::legend::PRESENCE}</th><th>"L"</th><th>"E"</th><th>{text::calendar::table::column::WORKED}</th><th>{text::calendar::table::column::RESULT}</th></tr></thead>
                     <tbody>{h.examples.into_iter().map(example_row).collect_view()}</tbody>
                 </table>
             </div>
-            <p class="sub" style="margin-top: 6px; font-size: 12px">"هر سطر با همین قوانین حساب شده؛ «حضور» اینجا مرخصی ساعتی را هم دارد."</p>
+            <p class="sub" style="margin-top: 6px; font-size: 12px">{words::example::NOTE}</p>
         </section>
 
         <section>
-            <h2 class="h2">"نشانه‌ها و رنگ‌ها"</h2>
-            <h3 class="h3">"دکمه‌ها"</h3>
+            <h2 class="h2">{words::icons::TITLE}</h2>
+            <h3 class="h3">{words::icons::BUTTONS}</h3>
             <div class="marks">
-                {mark(crate::app::ICON_TODAY, "امروز", "ساعت رفتن و کارکرد تا همین حالا", 0)}
-                {mark(crate::app::ICON_CAL, "تقویم", "همه‌ی روزهای دوره، در دو حالت", 1)}
-                {mark(crate::app::ICON_LEAVE, "درخواست‌ها", "این چتر: مرخصی، تردد دستی و ماموریت", 2)}
-                {mark(crate::app::ICON_PROB, "مشکلات", "هرچه درست نیست، با دکمه‌ی رفعش", 3)}
-                {mark(crate::app::ICON_XLS, "گزارش‌ها و اکسل", "خروجی دوره، فایل خود سامانه و ورود اکسل", 4)}
-                {mark(crate::app::ICON_BAL, "تراز", "جمع کسری و اضافه‌کار، با میانگین ورود و خروج", 5)}
-                {mark(crate::quick::ICON_QUICK, "ثبت سریع", "ساعت‌های جاافتاده‌ی دوره را پیشنهاد می‌دهد", 6)}
-                {mark(crate::pages::month::ICON_ROWS, "جدولی یا خانه‌خانه", "بالای تقویم: روزها یکی زیر دیگری مثل اکسل، یا خانه‌های ماه", 7)}
-                {mark(crate::app::ICON_SYNC, "همگام‌سازی", "خواندن دوباره از سامانه", 8)}
-                {mark(crate::app::ICON_SET, "تنظیمات", "قوانین، دوره، ظاهر، اعلان و همگام‌سازی", 9)}
-                {mark(crate::app::ICON_HELP, "راهنما", "همین صفحه؛ دکمه‌ی «i» هر صفحه هم یادداشت کوتاهش را باز می‌کند", 10)}
-                {mark(crate::app::ICON_MENU, "منوی راست‌کلیک", "هر جا راست‌کلیک کن: میان‌برها، «ورودم: الان»، و روی هر روز تقویم فرم‌های همان روز", 11)}
+                {mark(crate::app::ICON_TODAY, text::calendar::nav::TODAY, words::icons::TODAY, 0)}
+                {mark(crate::app::ICON_CAL, text::calendar::TITLE, words::icons::CALENDAR, 1)}
+                {mark(crate::app::ICON_LEAVE, text::issues::group::REQUESTS, words::icons::REQUESTS, 2)}
+                {mark(crate::app::ICON_PROB, text::day::issues::TITLE, words::icons::PROBLEMS, 3)}
+                {mark(crate::app::ICON_XLS, text::calendar::toolbar::REPORTS_LABEL, words::icons::REPORTS, 4)}
+                {mark(crate::app::ICON_BAL, text::balance::TITLE, words::icons::BALANCE, 5)}
+                {mark(crate::quick::ICON_QUICK, text::calendar::toolbar::QUICK, words::icons::QUICK, 6)}
+                {mark(crate::pages::month::ICON_ROWS, text::info::calendar::TABLE_TITLE, words::icons::ROWS, 7)}
+                {mark(crate::app::ICON_SYNC, text::settings::sync::BUTTON, words::icons::SYNC, 8)}
+                {mark(crate::app::ICON_SET, text::settings::TITLE, words::icons::SETTINGS, 9)}
+                {mark(crate::app::ICON_HELP, text::settings::more::HELP, words::icons::HELP, 10)}
+                {mark(crate::app::ICON_MENU, words::icons::MENU_TITLE, words::icons::MENU, 11)}
             </div>
-            <h3 class="h3" style="margin-top: 14px">"رنگ روزها"</h3>
+            <h3 class="h3" style="margin-top: 14px">{words::colors::TITLE}</h3>
             <div class="marks">
-                {color("approved", "کامل", "کارکرد به حد لازم رسیده", 0)}
-                {color("leave", "مرخصی", "روزانه یا ساعتی، همان‌جا حساب شده", 1)}
-                {color("missing", "ناقص", "ورود یا خروجش جا افتاده؛ تا درست شود، فقط جفت‌های کاملش در تراز است", 2)}
-                {color("deficit", "کسری", "از حد لازم کمتر کار شده", 3)}
-                {color("core-deficit", "کسری ساعت ثابت", "دیر آمدی یا زود رفتی، پس دو برابر حساب شد", 4)}
-                {color("holiday", "تعطیل", "روز تعطیل؛ نام کنارش می‌گوید چه تعطیلی‌ای", 5)}
-                {color("off", "روز غیرکاری", "پنجشنبه و جمعه؛ خانه‌ی هر روز تعطیل هم خاکستری است", 6)}
-                {color("telework", "دورکاری", "روز دورکاری، با ساعت‌هایی که خودت می‌نویسی", 7)}
-                {color("noted-mark", "از یادداشت خودت", "هنوز در سامانه نیست؛ فقط روی همین رایانه", 8)}
-                {color("rejected", "ردشده", "سامانه ردش کرد؛ هیچ‌جا حساب نمی‌شود", 9)}
+                {color("approved", text::balance::legend::COMPLETE, words::colors::COMPLETE, 0)}
+                {color("leave", text::calendar::cell::LEAVE, words::colors::LEAVE, 1)}
+                {color("missing", text::calendar::cell::INCOMPLETE, words::colors::INCOMPLETE, 2)}
+                {color("deficit", text::calendar::legend::DEFICIT, words::colors::DEFICIT, 3)}
+                {color("core-deficit", text::balance::legend::CORE_DEFICIT, words::colors::CORE_DEFICIT, 4)}
+                {color("holiday", text::calendar::cell::HOLIDAY, words::colors::HOLIDAY, 5)}
+                {color("off", words::colors::DAY_OFF_TITLE, words::colors::DAY_OFF, 6)}
+                {color("telework", text::balance::legend::TELEWORK, words::colors::TELEWORK, 7)}
+                {color("noted-mark", text::calendar::legend::NOTED, words::colors::NOTED, 8)}
+                {color("rejected", text::calendar::legend::REJECTED, words::colors::REJECTED, 9)}
             </div>
         </section>
 
         <section>
-            <h2 class="h2">"یک درخواست چه مسیری دارد"</h2>
+            <h2 class="h2">{words::request::TITLE}</h2>
             <div class="grp steps">
-                {step(crate::app::ICON_LEAVE, "نوعش را بردار", "در «درخواست تازه» یکی را انتخاب کن: مرخصی روزانه (استحقاقی، استعلاجی، بانوان…)، مرخصی ساعتی، ورود و خروج دستی، یا ماموریت دورکاری. هر چه سامانه‌ات قبول می‌کند همان‌جا فهرست می‌شود.", 0)}
-                {step(ICON_CHECK, "بازبینی کن", "«بازبینی و ارسال» پیش از فرستادن همه‌چیز را نشان می‌دهد: هر ردیف، اثرش روی تراز، و چیزی که سامانه ممکن است ایراد بگیرد. هر ردیف را می‌شود عوض کرد یا برداشت.", 1)}
-                {step(crate::send::ICON_SEND, "بفرست", "فقط از همان پنجره می‌رود؛ هیچ درخواستی بی‌اجازه‌ی تو فرستاده نمی‌شود. «ادامه در پس‌زمینه» صفحه را جمع می‌کند و نوار پایین پنجره پیشرفتش را نشان می‌دهد.", 2)}
+                {step(crate::app::ICON_LEAVE, words::request::PICK_TITLE, words::request::PICK, 0)}
+                {step(ICON_CHECK, words::request::REVIEW_TITLE, words::request::REVIEW, 1)}
+                {step(crate::send::ICON_SEND, words::request::SEND_TITLE, words::request::SEND, 2)}
             </div>
-            <p class="sub" style="margin-top: 8px">"درخواست در انتظار تأیید هم مثل تأییدشده حساب می‌شود؛ فقط زرد است. «افزودن به صف» درخواست‌ها را نگه می‌دارد تا همه را یک‌جا بفرستی."</p>
+            <p class="sub" style="margin-top: 8px">{words::request::NOTE}</p>
         </section>
 
         <section class="cards3">
             <div class="grp card">
-                <h3 class="h3">"مرخصی ساعتی"</h3>
-                <p class="p">{format!("مرخصی صبح از {} تا ساعت ورود حساب می‌شود و L را صفر می‌کند؛ اگر از {} شروع نشود، روز ناقص می‌شود.{evening} مرخصی وسط روز فقط فاصله‌ی بین دو تردد را پر می‌کند. هر ساعتش از سهمیه‌ی سالانه کم می‌شود؛ مرخصی روزانه {} است.", clock(p.float_start), clock(p.float_start), span(p.daily_leave))}</p>
+                <h3 class="h3">{text::day::timeline::legend::HOURLY_LEAVE}</h3>
+                <p class="p">{words::cards::Leave { float_start: clock(p.float_start), evening, daily_leave: span(p.daily_leave) }.to_string()}</p>
             </div>
             <div class="grp card">
-                <h3 class="h3">"ترددهای هم‌پوشان"</h3>
+                <h3 class="h3">{words::cards::OVERLAP_TITLE}</h3>
                 <p class="p">{
                     // Asked 1405/09/25: a longer break needs a leave (a warning, while `gap_needs_leave`).
                     let leave = if p.gap_needs_leave {
-                        format!(" بیرون رفتن بیشتر از آن در ساعت شناور ({} تا {}) مرخصی ساعتی می‌خواهد؛ تا بگیری، در «مشکلات» می‌آید.", clock(p.float_start), clock(p.float_end))
+                        words::cards::LongGap { from: clock(p.float_start), until: clock(p.float_end) }.to_string()
                     } else {
                         String::new()
                     };
                     if p.gap_free > domain::Minutes::ZERO {
-                        format!("اگر ترددها روی هم بیفتند، زمان مشترک یک بار شمرده می‌شود، مثل خود سامانه. هر بار که از شرکت می‌روی و برمی‌گردی، حتی برای ناهار، اثر انگشت بزن. فاصله تا {} حضور حساب می‌شود؛ فاصله‌ی بلندتر کامل کم می‌شود و دو برابر نمی‌شود.{leave}", span(p.gap_free))
+                        words::cards::Overlap { gap_free: span(p.gap_free), leave }.to_string()
                     } else {
-                        format!("اگر ترددها روی هم بیفتند، زمان مشترک یک بار شمرده می‌شود، مثل خود سامانه. چند ورود و خروج در یک روز مجاز است؛ هر فاصله بینشان کامل کم می‌شود و دو برابر نمی‌شود.{leave}")
+                        words::cards::overlap_no_free(leave)
                     }
                 }</p>
             </div>
             <div class="grp card">
-                <h3 class="h3">"روزهای ناقص"</h3>
+                <h3 class="h3">{words::cards::INCOMPLETE_TITLE}</h3>
                 <p class="p">{if p.no_punches_deficit {
-                    format!("ورود بی‌خروج (یا برعکس) روز را ناقص می‌کند و در «مشکلات» دیده می‌شود؛ تا درست شود، فقط جفت‌های کامل آن روز در تراز است. روز کاری گذشته‌ی بی‌تردد و بی‌مرخصی، مثل سامانه یک روز کامل کسری است ({}). ورود بعد از {} هم در «مشکلات» می‌آید: آن روز مرخصی می‌خواهد. شناور تردد گم‌شده را حدس نمی‌زند؛ «ثبت سریع» فقط پیشنهاد می‌دهد.", span(p.required), clock(p.core_start))
+                    words::cards::Incomplete { required: span(p.required), core_start: clock(p.core_start) }.to_string()
                 } else {
-                    format!("ورود بی‌خروج یا روز بی‌تردد ناقص است و در «مشکلات» دیده می‌شود؛ تا درست شود، فقط جفت‌های کامل آن روز در تراز است. ورود بعد از {} هم در «مشکلات» می‌آید: آن روز مرخصی می‌خواهد. شناور تردد گم‌شده را حدس نمی‌زند.", clock(p.core_start))
+                    words::cards::incomplete_no_deficit(clock(p.core_start))
                 }}</p>
             </div>
         </section>
 
         <section>
-            <h2 class="h2">"پرسش و پاسخ"</h2>
+            <h2 class="h2">{words::question::TITLE}</h2>
             <div class="grp qas">
-                {qa("چرا ترددهای امروز را نمی‌بینم؟",
-                    "ترددهای دستگاه معمولاً یک روز بعد به سامانه می‌رسند. تا آن موقع ورود و خروجت را در «امروز» یا از منوی راست‌کلیک یادداشت کن تا ساعت رفتن حساب شود. این ساعت‌ها فقط روی همین رایانه می‌مانند و وقتی تردد دستگاه رسید، کنار می‌روند. اگر ترددی جا افتاده، از تقویم همان روز را باز کن و ساعت‌هایش را یادداشت کن.".into())}
-                {qa("تردد یا مرخصی تأییدنشده حساب می‌شود؟",
-                    "بله. هر چه سرپرست هنوز تأیید نکرده، مثل تأییدشده در تراز و همه‌ی عددهای شناور می‌آید؛ فقط رنگش زرد است. درخواست ردشده هیچ‌جا حساب نمی‌شود.".into())}
-                {qa("تراز چطور جمع می‌شود؟",
-                    "شناور نتیجه‌ی روزهای دوره را، از اول دوره تا دیروز، جمع می‌کند؛ اضافه‌کار هر روز هم کسری روز دیگر را جبران می‌کند. روزهای ناقص، امروز و کار در روز تعطیل در آن نمی‌آیند. شروع دوره را در تنظیمات انتخاب کن: ماه شمسی، یا مثل سامانه ۲۱ تا ۲۰.".into())}
-                {qa("آخر دوره ساعت‌ها ناقص‌اند؛ چه کنم؟",
-                    "در «مشکلات» یا تقویم «ثبت سریع» را بزن. شناور برای روزهای ناقص ساعت پیشنهاد می‌دهد؛ بیرون از ساعت ثابت، و آن‌قدر که تراز دوره منفی نشود. پیش از ارسال همه را می‌بینی و می‌توانی عوضشان کنی.".into())}
-                {qa("روزهای دورکاری چطور ثبت می‌شوند؟",
-                    "بیرون از اداره به سامانه دسترسی نیست. ورود و خروج روز دورکاری را در صفحه‌ی همان روز یا «امروز» یادداشت کن تا در تراز بیاید. وقتی دوباره به سامانه وصل شدی، شناور روزهای ثبت‌نشده را یادآوری می‌کند تا با «ثبت در سامانه…» بفرستی — یا اگر سامانه‌ات ماموریت دارد، همان روز را به‌صورت ماموریت دورکاری بفرست.".into())}
-                {qa("تنظیمات چه چیزهایی را عوض می‌کند؟",
-                    "قوانین حساب (حد لازم، ساعت ثابت، پنجره‌ی تردد)، شروع دوره، تم و سبک، اعلان‌ها و صدا، و دورکاری. هر تغییر همان لحظه روی همه‌ی عددها اثر می‌گذارد و هر قانونی را می‌شود به پیش‌فرض برگرداند.".into())}
-                {qa("چرا عدد شناور با سامانه فرق دارد؟",
-                    "سامانه کسری و اضافه‌کار هر روز را جدا گزارش می‌کند و شناور خالصشان را. چند روز را هم سامانه بی‌کسری حساب کرده. جزئیات هر روز عدد سامانه را کنار عدد شناور نشان می‌دهد؛ اگر بی‌دلیل فرق داشت، گزارش بفرست.".into())}
-                {qa("تاریخ‌ها و ساعت‌ها کجا حساب می‌شوند؟",
-                    "همه‌چیز با تقویم شمسی و ساعت همین رایانه است. اگر ساعت رایانه جابه‌جا باشد، می‌توانی در تنظیمات یک اختلاف ثابت با UTC بگذاری؛ ایران ساعت تابستانی ندارد.".into())}
+                {qa(words::question::PUNCHES,
+                    words::question::PUNCHES_ANSWER.into())}
+                {qa(words::question::PENDING,
+                    words::question::PENDING_ANSWER.into())}
+                {qa(words::question::BALANCE,
+                    words::question::BALANCE_ANSWER.into())}
+                {qa(words::question::PERIOD_END,
+                    words::question::PERIOD_END_ANSWER.into())}
+                {qa(words::question::TELEWORK,
+                    words::question::TELEWORK_ANSWER.into())}
+                {qa(words::question::SETTINGS,
+                    words::question::SETTINGS_ANSWER.into())}
+                {qa(words::question::DIFFERS,
+                    words::question::DIFFERS_ANSWER.into())}
+                {qa(words::question::CLOCK,
+                    words::question::CLOCK_ANSWER.into())}
             </div>
         </section>
 
         <section class="grp about-strip">
             <img class="app-ico" src="/assets/icon.png" alt="" width="52" height="52"/>
             <span class="stack" style="gap: 2px; flex: 1">
-                <span class="v" style="font-size: 15px">{format!("درباره شناور · نسخه {}", crate::format::fa(&version))}</span>
-                <span class="sub">"قوانین همان پیش‌فرض برنامه‌اند، مگر در «قوانین» عوضشان کرده باشی. تعطیلات از تقویم کاری سامانه می‌آید."</span>
+                <span class="v" style="font-size: 15px">{words::foot::about(crate::format::fa(&version))}</span>
+                <span class="sub">{words::foot::RULES}</span>
             </span>
-            <A href="/about" attr:class="btn"><Icon d=crate::app::ICON_INFO/>"درباره"</A>
+            <A href="/about" attr:class="btn"><Icon d=crate::app::ICON_INFO/>{text::settings::more::ABOUT}</A>
         </section>
     }
 }

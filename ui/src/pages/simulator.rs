@@ -10,6 +10,7 @@ use domain::Minutes;
 use dto::{DayState, IssueKind, LeaveKind, SimDayDto, SimStayDto, SimulationDto, SpanDto};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
+use text::simulator as words;
 
 use crate::api;
 use crate::app::{Icon, ctx};
@@ -205,10 +206,10 @@ pub fn Playground() -> impl IntoView {
                     <span class="sim-what">{what}</span>
                     <span class="acts" style="align-items: center">
                         <span class="sub">{from}</span>
-                        <ClockInput id=format!("sim-{}-a-{}", what, r.key) value=r.from placeholder="۱۲:۰۰" label=format!("{what}، {from}")/>
+                        <ClockInput id=format!("sim-{}-a-{}", what, r.key) value=r.from placeholder=words::times::OUT_EXAMPLE label=words::times::From { what, from }.to_string()/>
                         <span class="sub">{to}</span>
-                        <ClockInput id=format!("sim-{}-b-{}", what, r.key) value=r.to placeholder="۱۳:۰۰" label=format!("{what}، {to}")/>
-                        <button class="sim-del" type="button" title="حذف" aria-label=format!("حذف {what}")
+                        <ClockInput id=format!("sim-{}-b-{}", what, r.key) value=r.to placeholder=words::times::BACK_EXAMPLE label=words::times::From { what, from: to }.to_string()/>
+                        <button class="sim-del" type="button" title=text::day::inputs::WITHDRAW aria-label=words::times::remove(what)
                             on:click=move |_| list.update(|v| v.retain(|x| x.key != r.key))><Icon d=ICON_REMOVE/></button>
                     </span>
                 </div>
@@ -218,21 +219,30 @@ pub fn Playground() -> impl IntoView {
     let women = move || matches!(c.status.get(), Some(Ok(s)) if s.women_day);
     let kinds = move || {
         let mut k = vec![
-            (Mode::Work, "روز کاری"),
-            (Mode::Whole(LeaveKind::Daily), "مرخصی روزانه"),
-            (Mode::Whole(LeaveKind::Sick), "استعلاجی"),
+            (Mode::Work, words::day::WORK),
+            (
+                Mode::Whole(LeaveKind::Daily),
+                text::requests::kind::DAILY_LEAVE,
+            ),
+            (Mode::Whole(LeaveKind::Sick), text::common::whole_day::SICK),
         ];
         if women() {
-            k.push((Mode::Whole(LeaveKind::Women), "استعلاجی خانم‌ها"));
+            k.push((
+                Mode::Whole(LeaveKind::Women),
+                text::common::whole_day::WOMEN,
+            ));
         }
-        k.push((Mode::Whole(LeaveKind::Unpaid), "بدون حقوق"));
+        k.push((
+            Mode::Whole(LeaveKind::Unpaid),
+            text::common::whole_day::UNPAID,
+        ));
         k
     };
     view! {
         <section id="try" class="play">
-            <h2 class="h2 sim-h"><span class="sim-h-ic" aria-hidden="true"><Icon d=ICON_SLIDERS/></span>"امتحان کن"</h2>
+            <h2 class="h2 sim-h"><span class="sim-h-ic" aria-hidden="true"><Icon d=ICON_SLIDERS/></span>{words::TITLE}</h2>
             <div class="grp play-head">
-                <span class="sub">"یک روز فرضی بساز: ورود و خروج، بیرون رفتن وسط روز، مرخصی ساعتی یا کل روز. با قانون‌های تنظیمات حساب می‌شود، انگار روز تمام شده؛ چیزی ذخیره یا فرستاده نمی‌شود."</span>
+                <span class="sub">{words::INTRO}</span>
                 {move || {
                     let r = result.get().map(|(_, r)| r);
                     view! {
@@ -244,10 +254,10 @@ pub fn Playground() -> impl IntoView {
             <div class="cols even" style="margin-top: 14px">
                 <div class="stack">
                     <section>
-                        <div class="cap">"روز"</div>
+                        <div class="cap">{text::calendar::table::column::DAY}</div>
                         <div class="grp">
                             <div class="row" style="justify-content: flex-start; flex-wrap: wrap; gap: 8px">
-                                <span class="seg wrap sim-kinds" role="group" aria-label="نوع روز">
+                                <span class="seg wrap sim-kinds" role="group" aria-label=text::reports::import::DAY_KIND>
                                     {move || kinds().into_iter().map(|(m, label)| view! {
                                         <button type="button" aria-pressed=move || (mode.get() == m).to_string()
                                             on:click=move |_| mode.set(m)>{label}</button>
@@ -255,23 +265,23 @@ pub fn Playground() -> impl IntoView {
                                 </span>
                             </div>
                             <div class="row" style="justify-content: flex-start; gap: 8px; flex-wrap: wrap">
-                                <span class="sub">"نمونه‌ها:"</span>
-                                <button class="btn sm" type="button" on:click=move |_| preset((8, 20), (17, 20), None, None)>"۸:۲۰ تا ۱۷:۲۰"</button>
-                                <button class="btn sm" type="button" on:click=move |_| preset((10, 20), (17, 0), None, None)>"ورود ۱۰:۲۰"</button>
-                                <button class="btn sm" type="button" on:click=move |_| preset((10, 30), (17, 0), None, Some(((8, 0), (10, 30))))>"مرخصی صبح"</button>
-                                <button class="btn sm" type="button" on:click=move |_| preset((8, 0), (18, 0), Some(((12, 0), (13, 0))), None)>"یک ساعت بیرون"</button>
-                                <button class="btn sm" type="button" on:click=move |_| preset((8, 0), (15, 0), None, Some(((15, 0), (17, 0))))>"مرخصی عصر"</button>
-                                <button class="btn sm" type="button" on:click=move |_| preset((7, 0), (16, 0), None, None)>"۷:۰۰ تا ۱۶:۰۰"</button>
+                                <span class="sub">{words::sample::TITLE}</span>
+                                <button class="btn sm" type="button" on:click=move |_| preset((8, 20), (17, 20), None, None)>{words::sample::USUAL}</button>
+                                <button class="btn sm" type="button" on:click=move |_| preset((10, 20), (17, 0), None, None)>{words::sample::LATE}</button>
+                                <button class="btn sm" type="button" on:click=move |_| preset((10, 30), (17, 0), None, Some(((8, 0), (10, 30))))>{words::sample::MORNING_LEAVE}</button>
+                                <button class="btn sm" type="button" on:click=move |_| preset((8, 0), (18, 0), Some(((12, 0), (13, 0))), None)>{words::sample::HOUR_OUT}</button>
+                                <button class="btn sm" type="button" on:click=move |_| preset((8, 0), (15, 0), None, Some(((15, 0), (17, 0))))>{words::sample::EVENING_LEAVE}</button>
+                                <button class="btn sm" type="button" on:click=move |_| preset((7, 0), (16, 0), None, None)>{words::sample::EARLY}</button>
                             </div>
                         </div>
                     </section>
                     {move || (mode.get() == Mode::Work).then(|| view! {
                         <section class="sim-fold">
-                            <div class="cap">"ساعت‌ها"</div>
+                            <div class="cap">{words::times::TITLE}</div>
                             <div class="grp">
-                                {slider("sim-in", "ورود", arrival, ARRIVE)}
-                                {slider("sim-out", "خروج", departure, LEAVE)}
-                                {rows(breaks, "بیرون", "از", "تا")}
+                                {slider("sim-in", text::calendar::table::column::ENTRY, arrival, ARRIVE)}
+                                {slider("sim-out", text::calendar::table::column::EXIT, departure, LEAVE)}
+                                {rows(breaks, words::times::OUT, text::requests::form::FROM, text::requests::form::TO)}
                                 <div class="row" style="justify-content: flex-start; gap: 8px; flex-wrap: wrap">
                                     <button class="btn sm" type="button" disabled=move || breaks.with(|b| b.len() >= 3)
                                         on:click=move |_| {
@@ -279,28 +289,28 @@ pub fn Playground() -> impl IntoView {
                                             let (a, d) = (arrival.get_untracked(), departure.get_untracked());
                                             let at = if a < 12 * 60 && d > 13 * 60 { 12 * 60 } else { (a + d) / 2 };
                                             breaks.update(|b| b.push(Row::new(key(), Minutes(at), Minutes(at + 30))));
-                                        }>"+ بیرون رفتن وسط روز"</button>
+                                        }>{words::times::ADD_OUT}</button>
                                 </div>
                             </div>
                         </section>
                         <section class="sim-fold">
-                            <div class="cap">"مرخصی ساعتی"</div>
+                            <div class="cap">{text::day::timeline::legend::HOURLY_LEAVE}</div>
                             <div class="grp">
-                                {rows(leaves, "مرخصی", "از", "تا")}
+                                {rows(leaves, text::calendar::cell::LEAVE, text::requests::form::FROM, text::requests::form::TO)}
                                 <div class="row" style="justify-content: flex-start; gap: 8px; flex-wrap: wrap">
                                     <button class="btn sm" type="button" disabled=move || leaves.with(|l| l.len() >= 3)
                                         on:click=move |_| {
                                             let a = Minutes(arrival.get_untracked());
                                             leaves.update(|l| l.push(Row::new(key(), float_start(), a.max(float_start() + Minutes(5)))));
-                                        }>"+ صبح، تا ورود"</button>
+                                        }>{words::times::ADD_MORNING}</button>
                                     <button class="btn sm" type="button" disabled=move || leaves.with(|l| l.len() >= 3)
                                         on:click=move |_| {
                                             let d = Minutes(departure.get_untracked());
                                             leaves.update(|l| l.push(Row::new(key(), d.min(float_end() - Minutes(5)), float_end())));
-                                        }>"+ عصر، از خروج"</button>
+                                        }>{words::times::ADD_EVENING}</button>
                                     {move || breaks.with(|b| b.first().and_then(|r| r.span())).map(|(a, b)| view! {
                                         <button class="btn sm" type="button" disabled=move || leaves.with(|l| l.len() >= 3)
-                                            on:click=move |_| leaves.update(|l| l.push(Row::new(key(), a, b)))>"+ روی بیرون رفتن"</button>
+                                            on:click=move |_| leaves.update(|l| l.push(Row::new(key(), a, b)))>{words::times::ADD_OVER_GAP}</button>
                                     })}
                                 </div>
                             </div>
@@ -337,7 +347,7 @@ fn headline(r: Option<Result<SimulationDto, dto::ErrorDto>>) -> String {
     match r {
         Some(Ok(s)) => {
             if matches!(s.state, DayState::DailyLeave) {
-                return "این روز مرخصی است: نه کسری، نه اضافه‌کار".into();
+                return words::headline::LEAVE.into();
             }
             let late_absent = matches!(
                 s.state,
@@ -347,22 +357,18 @@ fn headline(r: Option<Result<SimulationDto, dto::ErrorDto>>) -> String {
                 }
             );
             match (taken(&s), s.state) {
-                (Some(r), _) if late_absent => {
-                    format!("در تراز: کل روز کسری ({}) تا مرخصی بگیری", span(r))
-                }
-                (Some(r), _) if r > Minutes::ZERO => format!("این روز {} کسری می‌آورد", span(r)),
-                (Some(r), _) if r < Minutes::ZERO => {
-                    format!("این روز {} اضافه‌کار می‌آورد", span(-r))
-                }
-                (Some(_), _) => "این روز بدون کسری تمام می‌شود".into(),
+                (Some(r), _) if late_absent => words::headline::late_absent(span(r)),
+                (Some(r), _) if r > Minutes::ZERO => words::headline::deficit(span(r)),
+                (Some(r), _) if r < Minutes::ZERO => words::headline::overtime(span(-r)),
+                (Some(_), _) => words::headline::EVEN.into(),
                 (None, DayState::Incomplete { reason, .. }) => {
-                    format!("حساب نمی‌شود: {}", reason_text(reason))
+                    words::headline::incomplete(reason_text(reason))
                 }
                 _ => String::new(),
             }
         }
         Some(Err(e)) => api::error_text(&e),
-        None => "در حال محاسبه…".into(),
+        None => words::headline::WORKING.into(),
     }
 }
 
@@ -371,22 +377,26 @@ fn subline(r: Option<Result<SimulationDto, dto::ErrorDto>>) -> String {
         return String::new();
     };
     let core = match s.state {
-        DayState::Complete { breakdown: b, .. } if b.doubled > Minutes::ZERO => format!(
-            "از ساعت ثابت ({} تا {}) گذشتی، پس کسری روز دو برابر شد",
-            clock(s.policy.core_start),
-            clock(s.policy.core_end)
-        ),
-        DayState::Complete { breakdown: b, .. } if b.late + b.early > Minutes::ZERO => format!(
-            "{} از آن غیبت در ساعت ثابت ({} تا {}) است و دو برابر کم می‌شود",
-            span(b.late + b.early),
-            clock(s.policy.core_start),
-            clock(s.policy.core_end)
-        ),
+        DayState::Complete { breakdown: b, .. } if b.doubled > Minutes::ZERO => {
+            words::line::Doubled {
+                from: clock(s.policy.core_start),
+                until: clock(s.policy.core_end),
+            }
+            .to_string()
+        }
+        DayState::Complete { breakdown: b, .. } if b.late + b.early > Minutes::ZERO => {
+            words::line::CoreTwice {
+                span: span(b.late + b.early),
+                from: clock(s.policy.core_start),
+                until: clock(s.policy.core_end),
+            }
+            .to_string()
+        }
         _ => String::new(),
     };
     let exit = s
         .earliest_exit
-        .map(|e| format!("با این ورود، از {} بدون کسری هستی", clock(e)))
+        .map(|e| words::line::zero_from(clock(e)))
         .unwrap_or_default();
     [core, exit]
         .into_iter()
@@ -409,30 +419,54 @@ fn issues(s: Option<SimulationDto>) -> impl IntoView {
                 "core-deficit",
                 Some(crate::app::ICON_TIMER),
                 if p.late_entry_absent {
-                    format!("ورود بعد از {}: این روز مرخصی می‌خواهد، و تا بگیری کل روز کسری است. مرخصی ساعتی از {} تا ورود مشکل را برمی‌دارد.", clock(p.core_start), clock(p.float_start))
+                    words::issues::LateCounted {
+                        core_start: clock(p.core_start),
+                        float_start: clock(p.float_start),
+                    }
+                    .to_string()
                 } else {
-                    format!("ورود بعد از {}: این روز مرخصی می‌خواهد. مرخصی ساعتی از {} تا ورود مشکل را برمی‌دارد.", clock(p.core_start), clock(p.float_start))
+                    words::issues::Late {
+                        core_start: clock(p.core_start),
+                        float_start: clock(p.float_start),
+                    }
+                    .to_string()
                 },
             )),
             IssueKind::LongGap => {
                 let spans = s
                     .gaps
                     .iter()
-                    .map(|g| format!("{} تا {}", clock(g.start), clock(g.end)))
+                    .map(|g| {
+                        text::common::date::Range {
+                            from: clock(g.start),
+                            until: clock(g.end),
+                        }
+                        .to_string()
+                    })
                     .collect::<Vec<_>>()
-                    .join(" و ");
+                    .join(text::common::LIST_AND);
                 lines.push((
                     "deficit",
                     Some(crate::app::ICON_WAIT),
-                    format!("بیرون بودن {spans} بیش از {} دقیقه است: مرخصی ساعتی می‌خواهد. حساب روز عوض نمی‌شود.", num(p.gap_free.0)),
+                    words::issues::LongGap {
+                        spans,
+                        minutes: num(p.gap_free.0),
+                    }
+                    .to_string(),
                 ));
             }
             IssueKind::InvalidLeave => lines.push((
                 "deficit",
                 None,
-                format!("مرخصی ساعتی با ترددها جور نیست: صبح فقط از {} تا ورود، عصر از خروج تا {}، یا وسط روز روی بیرون رفتن. بدون آن حساب شد.", clock(p.float_start), clock(p.float_end)),
+                words::issues::InvalidLeave {
+                    float_start: clock(p.float_start),
+                    float_end: clock(p.float_end),
+                }
+                .to_string(),
             )),
-            IssueKind::UnpairedPunch => lines.push(("missing", None, "ورود یا خروجی جفت ندارد.".into())),
+            IssueKind::UnpairedPunch => {
+                lines.push(("missing", None, words::issues::UNPAIRED.into()))
+            }
             _ => {}
         }
     }
@@ -440,18 +474,15 @@ fn issues(s: Option<SimulationDto>) -> impl IntoView {
         lines.push((
             "pending",
             None,
-            format!(
-                "مرخصی ساعتی بیشتر از {} است؛ پیش از ارسال هشدار می‌گیری و سامانه شاید نپذیرد.",
-                span(p.hourly_leave_max)
-            ),
+            words::issues::over_cap(span(p.hourly_leave_max)),
         ));
     }
     view! {
         <section>
-            <div class="cap">"در «مشکلات»"</div>
+            <div class="cap">{words::issues::TITLE}</div>
             <div class="grp">
                 {if lines.is_empty() {
-                    view! { <div class="row sim-ok"><span class="st"><span class="dot approved"></span>"این روز مشکلی ندارد."</span></div> }.into_any()
+                    view! { <div class="row sim-ok"><span class="st"><span class="dot approved"></span>{words::issues::NONE}</span></div> }.into_any()
                 } else {
                     lines.into_iter().enumerate().map(|(n, (cls, icon, text))| view! {
                         <div class="row sim-issue" style=format!("--i: {n}")>
@@ -491,9 +522,9 @@ fn timeline(r: Option<(SimDayDto, Result<SimulationDto, dto::ErrorDto>)>) -> imp
     let charged = matches!(s.state, DayState::Complete { breakdown: b, .. } if b.late + b.early + b.doubled > Minutes::ZERO);
     view! {
         <section>
-            <div class="cap">"تایم‌لاین"</div>
+            <div class="cap">{words::timeline::TITLE}</div>
             <div class="grp" style="padding-bottom: 10px">
-                <div class="tl" role="img" aria-label="حضور و مرخصی در روز فرضی">
+                <div class="tl" role="img" aria-label=words::timeline::LABEL>
                     <div class="core" style=format!("inset-inline-start: {}; width: {}", pos(p.core_start), len(p.core_start, p.core_end))></div>
                     {day.stays.iter().filter_map(|x| x.end.map(|e| (x.start, e))).map(|(a, b)| view! {
                         <div class="bar presence" style=format!("inset-inline-start: {}; width: {}", pos(a), len(a, b))></div>
@@ -510,9 +541,9 @@ fn timeline(r: Option<(SimDayDto, Result<SimulationDto, dto::ErrorDto>)>) -> imp
                     <div class="ticks">{ticks.into_iter().map(|h| view! { <span style=format!("inset-inline-start: {}", pos(Minutes::hm(h, 0)))>{num(h)}</span> }).collect_view()}</div>
                 </div>
                 <div style="display: flex; gap: 16px; padding: 4px 14px 0; flex-wrap: wrap">
-                    <span class="st"><span class="dot presence"></span>"حضور"</span>
-                    <span class="st"><span class="dot leave"></span>"مرخصی ساعتی"</span>
-                    <span class="st"><span class="dot core-deficit"></span>{format!("ساعت ثابت {} تا {}", clock(p.core_start), clock(p.core_end))}</span>
+                    <span class="st"><span class="dot presence"></span>{text::day::timeline::legend::PRESENCE}</span>
+                    <span class="st"><span class="dot leave"></span>{text::day::timeline::legend::HOURLY_LEAVE}</span>
+                    <span class="st"><span class="dot core-deficit"></span>{words::timeline::Core { from: clock(p.core_start), until: clock(p.core_end) }.to_string()}</span>
                 </div>
             </div>
         </section>
@@ -535,27 +566,27 @@ fn details(s: Option<SimulationDto>) -> impl IntoView {
             counted: Some(b), ..
         } => view! {
             <section>
-                <div class="cap">"این روز"</div>
+                <div class="cap">{words::calc::TITLE}</div>
                 <div class="grp">
-                    <div class="row"><span>"حضور"</span><span class="v">{span(b.presence)}</span></div>
+                    <div class="row"><span>{text::day::timeline::legend::PRESENCE}</span><span class="v">{span(b.presence)}</span></div>
                     {(b.outside > Minutes::ZERO).then(|| view! {
-                        <div class="row outside-row"><span class="st" style="color: var(--label)"><span class="dot missing"></span>{format!("بیرون از {} تا {} (حساب نشد)", clock(p.count_from), clock(p.count_until))}</span><span class="v sub">{span(b.outside)}</span></div>
+                        <div class="row outside-row"><span class="st" style="color: var(--label)"><span class="dot missing"></span>{words::calc::Outside { from: clock(p.count_from), until: clock(p.count_until) }.to_string()}</span><span class="v sub">{span(b.outside)}</span></div>
                     })}
                     {(b.bridged > Minutes::ZERO).then(|| view! {
-                        <div class="row"><span class="sub">{format!("شامل فاصله‌های کوتاه (تا {}، حضور حساب شد)", span(p.gap_free))}</span><span class="v sub">{span(b.bridged)}</span></div>
+                        <div class="row"><span class="sub">{text::day::calc::bridged(span(p.gap_free))}</span><span class="v sub">{span(b.bridged)}</span></div>
                     })}
                     {(b.leave > Minutes::ZERO).then(|| view! {
-                        <div class="row"><span class="st" style="color: var(--label)"><span class="dot leave"></span>"+ مرخصی ساعتی (حضور حساب می‌شود)"</span><span class="v">{span(b.leave)}</span></div>
+                        <div class="row"><span class="st" style="color: var(--label)"><span class="dot leave"></span>{text::day::calc::LEAVE}</span><span class="v">{span(b.leave)}</span></div>
                     })}
-                    <div class="row"><span class="st" style="color: var(--label)"><span class="dot core-deficit"></span>{format!("− تأخیر بعد از {} (L)", clock(p.core_start))}</span><span class="v">{span(b.late)}</span></div>
-                    <div class="row"><span class="st" style="color: var(--label)"><span class="dot core-deficit"></span>{format!("− خروج پیش از {} (E)", clock(p.core_end))}</span><span class="v">{span(b.early)}</span></div>
-                    <div class="row"><span>"= کارکرد"</span><span class="v">{span(b.worked)}</span></div>
+                    <div class="row"><span class="st" style="color: var(--label)"><span class="dot core-deficit"></span>{words::calc::late(clock(p.core_start))}</span><span class="v">{span(b.late)}</span></div>
+                    <div class="row"><span class="st" style="color: var(--label)"><span class="dot core-deficit"></span>{words::calc::early(clock(p.core_end))}</span><span class="v">{span(b.early)}</span></div>
+                    <div class="row"><span>{words::calc::WORKED}</span><span class="v">{span(b.worked)}</span></div>
                     {(b.doubled > Minutes::ZERO).then(|| view! {
-                        <div class="row"><span class="st" style="color: var(--label)"><span class="dot core-deficit"></span>"+ کسری ساعت ثابت، دوباره"</span><span class="v">{span(b.doubled)}</span></div>
+                        <div class="row"><span class="st" style="color: var(--label)"><span class="dot core-deficit"></span>{words::calc::DOUBLED}</span><span class="v">{span(b.doubled)}</span></div>
                     })}
-                    <div class="row"><span>{format!("نتیجه ({} − کارکرد)", span(p.required))}</span><span class="v"><span class="ltr">{balance(b.result)}</span>" · "{result_text(b.result)}</span></div>
+                    <div class="row"><span>{words::calc::result(span(p.required))}</span><span class="v"><span class="ltr">{balance(b.result)}</span>" · "{result_text(b.result)}</span></div>
                     {counted.filter(|_| matches!(s.state, DayState::Complete { .. })).map(|c| view! {
-                        <div class="row tot sim-counted"><span class="st" style="color: var(--label)"><span class="dot core-deficit"></span>"در تراز: بی‌مرخصی، کل روز"</span><span class="v">{result_text(c.result)}</span></div>
+                        <div class="row tot sim-counted"><span class="st" style="color: var(--label)"><span class="dot core-deficit"></span>{words::calc::COUNTED}</span><span class="v">{result_text(c.result)}</span></div>
                     })}
                 </div>
             </section>
@@ -563,9 +594,9 @@ fn details(s: Option<SimulationDto>) -> impl IntoView {
         .into_any(),
         DayState::DailyLeave => view! {
             <section>
-                <div class="cap">"این روز"</div>
+                <div class="cap">{words::calc::TITLE}</div>
                 <div class="grp">
-                    <div class="row"><span class="st" style="color: var(--label)"><span class="dot leave"></span>"مرخصی کل روز: نتیجه صفر"</span><span class="v">{result_text(Minutes::ZERO)}</span></div>
+                    <div class="row"><span class="st" style="color: var(--label)"><span class="dot leave"></span>{words::calc::WHOLE_DAY_LEAVE}</span><span class="v">{result_text(Minutes::ZERO)}</span></div>
                 </div>
             </section>
         }
@@ -575,15 +606,15 @@ fn details(s: Option<SimulationDto>) -> impl IntoView {
     view! {
         {day}
         <section>
-            <div class="cap">"تراز دوره"</div>
+            <div class="cap">{words::period::TITLE}</div>
             <div class="grp">
-                <div class="row"><span class="k">"پیش از این روز"</span><span class="v ltr">{balance(s.balance_before)}</span></div>
-                <div class="row"><span class="k">"پس از این روز"</span><span class="v ltr">{s.balance_after.map(balance).unwrap_or_else(|| "–".into())}</span></div>
-                <div class="row"><span class="k">"از سهمیه مرخصی"</span><span class="v">{if s.leave_used > Minutes::ZERO { span(s.leave_used) } else { "هیچ".into() }}</span></div>
+                <div class="row"><span class="k">{words::period::BEFORE}</span><span class="v ltr">{balance(s.balance_before)}</span></div>
+                <div class="row"><span class="k">{words::period::AFTER}</span><span class="v ltr">{s.balance_after.map(balance).unwrap_or_else(|| "–".into())}</span></div>
+                <div class="row"><span class="k">{words::period::QUOTA}</span><span class="v">{if s.leave_used > Minutes::ZERO { span(s.leave_used) } else { words::period::NOTHING.into() }}</span></div>
                 {s.catch_up_after.map(|c| view! {
                     <div class="row">
-                        <span class="k">{format!("برای صفر شدن در {} روز کاری بعد", num(c.days_left))}</span>
-                        <span class="v">{format!("روزی {} بیشتر", span(c.per_day))}</span>
+                        <span class="k">{words::period::to_zero(num(c.days_left))}</span>
+                        <span class="v">{words::period::per_day(span(c.per_day))}</span>
                     </div>
                 })}
             </div>

@@ -10,6 +10,7 @@ use domain::{Date, Minutes};
 use dto::{ExitState, TodayDto};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
+use text::widget as words;
 
 use crate::{api, format};
 
@@ -75,14 +76,14 @@ fn week_day(i: usize, d: &Option<dto::DaySummary>) -> impl IntoView + use<> {
                 _ => None,
             };
             let what = match cls {
-                "approved" => "کامل",
-                "deficit" => "کسری",
-                "core-deficit" => "کسری ساعت ثابت",
-                "leave" => "مرخصی",
-                "holiday" => "تعطیل",
-                "telework" => "دورکاری",
-                "missing" => "ناقص",
-                "today" => "امروز",
+                "approved" => text::balance::legend::COMPLETE,
+                "deficit" => text::calendar::legend::DEFICIT,
+                "core-deficit" => text::balance::legend::CORE_DEFICIT,
+                "leave" => text::calendar::cell::LEAVE,
+                "holiday" => text::calendar::cell::HOLIDAY,
+                "telework" => text::balance::legend::TELEWORK,
+                "missing" => text::calendar::cell::INCOMPLETE,
+                "today" => text::calendar::nav::TODAY,
                 _ => "",
             };
             let day = format::day_month(d.jalali);
@@ -127,16 +128,16 @@ pub fn Widget() -> impl IntoView {
 fn headline(t: &TodayDto) -> (String, String, &'static str) {
     match t.exit {
         ExitState::LeaveAt { at, in_minutes } => (
-            format!("ساعت {} می‌توانی بروی", format::clock(at)),
+            text::today::headline::leave_at(format::clock(at)),
             if in_minutes > Minutes::ZERO {
-                format!("{} مانده", format::span(in_minutes))
+                words::headline::left(format::span(in_minutes))
             } else {
-                "از همین حالا".into()
+                text::today::exits::FROM_NOW.into()
             },
             "today",
         ),
         ExitState::Done { breakdown } => (
-            "امروز تمام شد".into(),
+            words::headline::DONE.into(),
             format::result_text(breakdown.result),
             if breakdown.result > Minutes::ZERO {
                 "deficit"
@@ -145,32 +146,40 @@ fn headline(t: &TodayDto) -> (String, String, &'static str) {
             },
         ),
         ExitState::NoPunchYet => (
-            "ورود امروز نیامده".into(),
-            "از نوار سیستم یا صفحه امروز بنویس".into(),
+            words::headline::NO_ENTRY.into(),
+            words::headline::NO_ENTRY_NOTE.into(),
             "missing",
         ),
         ExitState::EveningLeaveBooked => (
-            "مرخصی عصر ثبت شده".into(),
-            "ساعت رفتن را «امروز» می‌گوید".into(),
+            text::today::headline::EVENING_LEAVE.into(),
+            words::headline::EVENING_NOTE.into(),
             "today",
         ),
         ExitState::OutOfReach { until, left } => (
-            "امروز به صفر نمی‌رسی".into(),
-            format!(
-                "تا {} هم {} کسری می‌ماند",
-                format::clock(until),
-                format::span(left)
-            ),
+            words::headline::OUT_OF_REACH.into(),
+            words::headline::OutOfReachNote {
+                until: format::clock(until),
+                left: format::span(left),
+            }
+            .to_string(),
             "deficit",
         ),
-        ExitState::DayOff => ("امروز تعطیل است".into(), String::new(), "missing"),
-        ExitState::DailyLeave => ("امروز مرخصی هستی".into(), String::new(), "approved"),
-        ExitState::Incomplete { .. } => (
-            "ترددهای امروز ناقص است".into(),
-            "«مشکلات» می‌گوید چه کم است".into(),
+        ExitState::DayOff => (
+            text::today::headline::DAY_OFF.into(),
+            String::new(),
             "missing",
         ),
-        ExitState::Unknown => ("وضعیت امروز نامشخص است".into(), String::new(), "missing"),
+        ExitState::DailyLeave => (
+            text::today::headline::DAILY_LEAVE.into(),
+            String::new(),
+            "approved",
+        ),
+        ExitState::Incomplete { .. } => (
+            text::today::headline::INCOMPLETE.into(),
+            words::headline::INCOMPLETE_NOTE.into(),
+            "missing",
+        ),
+        ExitState::Unknown => (words::headline::UNKNOWN.into(), String::new(), "missing"),
     }
 }
 
@@ -193,13 +202,13 @@ fn progress(t: &TodayDto, required: Minutes) -> (Minutes, i32) {
 /// What a screen reader says for the week: how many days of each kind.
 fn week_label(week: &[Option<dto::DaySummary>]) -> String {
     let kinds = [
-        ("approved", "کامل"),
-        ("deficit", "کسری"),
-        ("core-deficit", "کسری ساعت ثابت"),
-        ("leave", "مرخصی"),
-        ("holiday", "تعطیل"),
-        ("telework", "دورکاری"),
-        ("missing", "ناقص"),
+        ("approved", text::balance::legend::COMPLETE),
+        ("deficit", text::calendar::legend::DEFICIT),
+        ("core-deficit", text::balance::legend::CORE_DEFICIT),
+        ("leave", text::calendar::cell::LEAVE),
+        ("holiday", text::calendar::cell::HOLIDAY),
+        ("telework", text::balance::legend::TELEWORK),
+        ("missing", text::calendar::cell::INCOMPLETE),
     ];
     let parts: Vec<String> = kinds
         .iter()
@@ -209,13 +218,19 @@ fn week_label(week: &[Option<dto::DaySummary>]) -> String {
                 .flatten()
                 .filter(|d| crate::status::day_class(d) == *cls)
                 .count();
-            (n > 0).then(|| format!("{} روز {name}", format::num(n)))
+            (n > 0).then(|| {
+                words::week::Days {
+                    n: format::num(n),
+                    name,
+                }
+                .to_string()
+            })
         })
         .collect();
     if parts.is_empty() {
-        "این هفته".into()
+        text::today::week::TITLE.into()
     } else {
-        format!("این هفته: {}", parts.join("، "))
+        words::week::summary(parts.join(text::common::LIST_COMMA))
     }
 }
 
@@ -239,14 +254,14 @@ fn card(d: Data) -> impl IntoView {
     };
     view! {
         <div class="wg-bar" data-tauri-drag-region="true">
-            <span class="wg-brand" data-tauri-drag-region="true">"شناور"</span>
+            <span class="wg-brand" data-tauri-drag-region="true">{text::day::timeline::FLOAT}</span>
             <span class="wg-spacer" data-tauri-drag-region="true"></span>
-            <button class="wg-btn" type="button" aria-label="باز کردن شناور" title="باز کردن شناور" on:click=open>
+            <button class="wg-btn" type="button" aria-label=words::bar::OPEN title=words::bar::OPEN on:click=open>
                 <svg class="ico" viewBox="0 0 24 24" aria-hidden="true">
                     <path d="M14 4h6v6M20 4l-9 9M9 4H5v15h15v-4"></path>
                 </svg>
             </button>
-            <button class="wg-btn" type="button" aria-label="بستن ویجت" title="بستن ویجت" on:click=hide>
+            <button class="wg-btn" type="button" aria-label=words::bar::CLOSE title=words::bar::CLOSE on:click=hide>
                 <svg class="ico" viewBox="0 0 24 24" aria-hidden="true">
                     <path d="M6 6l12 12M18 6L6 18"></path>
                 </svg>
@@ -258,11 +273,11 @@ fn card(d: Data) -> impl IntoView {
             {(!sub.is_empty()).then(|| view! { <p class="wg-sub">{sub}</p> })}
             <div class="wg-stats">
                 <div class="wg-stat">
-                    <span class="cap">"کارکرد امروز"</span>
+                    <span class="cap">{words::figure::WORKED}</span>
                     <span class="wg-v">{format::span(worked)}</span>
                 </div>
                 <div class="wg-stat">
-                    <span class="cap">"تراز دوره"</span>
+                    <span class="cap">{text::simulator::period::TITLE}</span>
                     <span class="wg-v ltr">{period_balance}</span>
                 </div>
             </div>
@@ -278,8 +293,8 @@ fn card(d: Data) -> impl IntoView {
                 <span class="wg-fill" style=format!("width: {percent}%")></span>
             </div>
             <div class="wg-foot">
-                <span class="sub">{format!("از {required}")}</span>
-                <button class="wg-link" type="button" on:click=sync>"همگام‌سازی"</button>
+                <span class="sub">{text::calendar::cell::since(required)}</span>
+                <button class="wg-link" type="button" on:click=sync>{text::settings::sync::BUTTON}</button>
             </div>
         </div>
     }

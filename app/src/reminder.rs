@@ -45,44 +45,42 @@ fn span(m: Minutes) -> String {
 /// A remark on today's arrival or departure (as the Today screen words it).
 pub fn note_text(n: TimeNote) -> String {
     match n {
-        TimeNote::BeforeFloat { at, float_start } => format!(
-            "ورود {} پیش از {} است؛ همه‌اش حساب می‌شود.",
-            clock(at),
-            clock(float_start)
-        ),
-        TimeNote::LateInCore { late, core_start } => format!(
-            "بعد از {} آمدی؛ {} تأخیر دو برابر کم می‌شود.",
-            clock(core_start),
-            span(late)
-        ),
-        TimeNote::EarlyInCore { early, core_end } => format!(
-            "پیش از {} رفتی؛ {} زودتر رفتن دو برابر کم می‌شود.",
-            clock(core_end),
-            span(early)
-        ),
-        TimeNote::Overtime { overtime } => format!("{} اضافه‌کار.", span(overtime)),
-        TimeNote::BeforeWindow { at, count_from } => format!(
-            "ورود {} پیش از {} است؛ از {} حساب می‌شود.",
-            clock(at),
-            clock(count_from),
-            clock(count_from)
-        ),
-        TimeNote::AfterWindow { at, count_until } => format!(
-            "خروج {} بعد از {} است؛ تا {} حساب می‌شود.",
-            clock(at),
-            clock(count_until),
-            clock(count_until)
-        ),
-        TimeNote::NeedsLeave { at, core_start } => format!(
-            "ورود {} بعد از {} است؛ امروز مرخصی می‌خواهد.",
-            clock(at),
-            clock(core_start)
-        ),
-        TimeNote::LongGap { start, end } => format!(
-            "از {} تا {} بیرون بودی؛ این وقفه مرخصی ساعتی می‌خواهد.",
-            clock(start),
-            clock(end)
-        ),
+        TimeNote::BeforeFloat { at, float_start } => text::common::note::BeforeFloat {
+            at: clock(at),
+            float_start: clock(float_start),
+        }
+        .to_string(),
+        TimeNote::LateInCore { late, core_start } => text::common::note::LateInCore {
+            core_start: clock(core_start),
+            late: span(late),
+        }
+        .to_string(),
+        TimeNote::EarlyInCore { early, core_end } => text::common::note::EarlyInCore {
+            core_end: clock(core_end),
+            early: span(early),
+        }
+        .to_string(),
+        TimeNote::Overtime { overtime } => text::common::note::overtime(span(overtime)),
+        TimeNote::BeforeWindow { at, count_from } => text::common::note::BeforeWindow {
+            at: clock(at),
+            count_from: clock(count_from),
+        }
+        .to_string(),
+        TimeNote::AfterWindow { at, count_until } => text::common::note::AfterWindow {
+            at: clock(at),
+            count_until: clock(count_until),
+        }
+        .to_string(),
+        TimeNote::NeedsLeave { at, core_start } => text::common::note::NeedsLeave {
+            at: clock(at),
+            core_start: clock(core_start),
+        }
+        .to_string(),
+        TimeNote::LongGap { start, end } => text::common::note::LongGap {
+            start: clock(start),
+            end: clock(end),
+        }
+        .to_string(),
         TimeNote::Unknown => String::new(),
     }
 }
@@ -90,20 +88,20 @@ pub fn note_text(n: TimeNote) -> String {
 /// Why the tray can't note `kind` now, if it can't.
 pub fn cannot_note(kind: PunchKind, t: &TodayDto) -> Option<&'static str> {
     if !matches!(t.kind, DayKind::Work | DayKind::Telework) {
-        return Some("امروز روز کاری نیست.");
+        return Some(text::notice::noted::DAY_OFF);
     }
     if t.punches
         .iter()
         .any(|p| p.status != dto::Approval::Rejected)
     {
-        return Some("سامانه ترددهای امروز را دارد؛ یادداشت لازم نیست.");
+        return Some(text::notice::noted::HAS_PUNCHES);
     }
     if kind == PunchKind::Out && t.assumed_in.is_none() {
-        return Some("اول ورودت را یادداشت کن، از همین منو یا «امروز».");
+        return Some(text::notice::noted::ENTRY_FIRST);
     }
     // `note` would refuse it in English (a departure must come after the arrival).
     if kind == PunchKind::Out && t.assumed_in.is_some_and(|a| a >= t.now) {
-        return Some("خروج باید بعد از ورودت باشد؛ یک دقیقه دیگر دوباره بزن.");
+        return Some(text::notice::noted::EXIT_AFTER_ENTRY);
     }
     None
 }
@@ -112,11 +110,15 @@ pub fn cannot_note(kind: PunchKind, t: &TodayDto) -> Option<&'static str> {
 pub fn noted_notice(kind: PunchKind, t: &TodayDto) -> (String, String) {
     let arrival = kind == PunchKind::In;
     let at = if arrival { t.assumed_in } else { t.assumed_out };
-    let title = format!(
-        "{} {} یادداشت شد",
-        if arrival { "ورود" } else { "خروج" },
-        at.map(clock).unwrap_or_default()
-    );
+    let title = text::notice::note::Saved {
+        side: if arrival {
+            text::calendar::table::column::ENTRY
+        } else {
+            text::calendar::table::column::EXIT
+        },
+        time: at.map(clock).unwrap_or_default(),
+    }
+    .to_string();
     let mut lines: Vec<String> = t
         .notes
         .iter()
@@ -125,13 +127,13 @@ pub fn noted_notice(kind: PunchKind, t: &TodayDto) -> (String, String) {
         .collect();
     match t.exit {
         ExitState::LeaveAt { at, .. } if arrival => {
-            lines.push(format!("ساعت رفتن بدون کسری: {}", clock(at)))
+            lines.push(text::notice::noted::leave_at(clock(at)))
         }
         ExitState::Done { breakdown } if lines.is_empty() => {
             lines.push(if breakdown.result > Minutes::ZERO {
-                format!("امروز {} کسری.", span(breakdown.result))
+                text::notice::noted::deficit(span(breakdown.result))
             } else {
-                "امروز بدون کسری.".into()
+                text::notice::noted::NO_DEFICIT.into()
             })
         }
         _ => {}
@@ -170,12 +172,11 @@ pub fn remote_notice(days: &[(Date, Vec<Punch>)]) -> Option<String> {
         })
         .collect();
     if days.len() > SHOWN {
-        lines.push(format!(
-            "و {} روز دیگر",
-            fa(&(days.len() - SHOWN).to_string())
-        ));
+        lines.push(text::notice::remote::more(fa(
+            &(days.len() - SHOWN).to_string()
+        )));
     }
-    lines.push("در شناور، صفحه همان روز را باز کن و «ثبت در سامانه…» را بزن.".into());
+    lines.push(text::notice::remote::HOW.into());
     Some(lines.join("\n"))
 }
 
@@ -189,7 +190,11 @@ pub fn balance_line(t: &TodayDto) -> String {
     } else {
         ""
     };
-    format!("تراز دوره تا دیروز: {sign}{}", span(m))
+    text::tray::line::Balance {
+        sign,
+        balance: span(m),
+    }
+    .to_string()
 }
 
 /// One notification for the requests the system just decided on: the title names the outcome
@@ -199,12 +204,12 @@ pub fn decisions_notice(d: &[app_core::service::Decision]) -> Option<(String, St
     let first = d.first()?;
     let title = if d.iter().all(|x| x.approved == first.approved) {
         if first.approved {
-            "درخواست تأیید شد"
+            text::notice::decided::APPROVED
         } else {
-            "درخواست رد شد"
+            text::issues::rejected::KIND
         }
     } else {
-        "درخواست‌ها بررسی شدند"
+        text::notice::decided::MIXED
     };
     let lines: Vec<String> = d
         .iter()
@@ -213,46 +218,49 @@ pub fn decisions_notice(d: &[app_core::service::Decision]) -> Option<(String, St
             let j = x.date.jalali();
             let day = fa(&format!("{:02}/{:02}", j.month, j.day));
             let what = match x.what {
-                Decided::Punch { at, kind } => format!(
-                    "{} دستی {} ساعت {}",
-                    if kind == PunchKind::In {
-                        "ورود"
+                Decided::Punch { at, kind } => text::notice::decided::Punch {
+                    side: if kind == PunchKind::In {
+                        text::calendar::table::column::ENTRY
                     } else {
-                        "خروج"
+                        text::calendar::table::column::EXIT
                     },
                     day,
-                    clock(at)
-                ),
+                    time: clock(at),
+                }
+                .to_string(),
                 Decided::Leave(domain::LeaveKind::Hourly { start, end }) => {
-                    format!("مرخصی ساعتی {} از {} تا {}", day, clock(start), clock(end))
-                }
-                Decided::Leave(domain::LeaveKind::Daily) => format!("مرخصی روزانه {day}"),
-                Decided::Leave(domain::LeaveKind::Unpaid) => format!("مرخصی بدون حقوق {day}"),
-                Decided::Leave(domain::LeaveKind::Sick) => format!("استعلاجی {day}"),
-                Decided::Leave(domain::LeaveKind::Women) => format!("استعلاجی خانم‌ها {day}"),
-                Decided::Mission { start, end } => {
-                    format!(
-                        "ماموریت دورکاری {} از {} تا {}",
+                    text::notice::decided::HourlyLeave {
                         day,
-                        clock(start),
-                        clock(end)
-                    )
+                        from: clock(start),
+                        until: clock(end),
+                    }
+                    .to_string()
                 }
-                Decided::Overtime { start, end } => {
-                    format!(
-                        "مجوز اضافه‌کار {} از {} تا {}",
-                        day,
-                        clock(start),
-                        clock(end)
-                    )
+                Decided::Leave(domain::LeaveKind::Daily) => text::common::request::daily_leave(day),
+                Decided::Leave(domain::LeaveKind::Unpaid) => {
+                    text::common::request::unpaid_leave(day)
                 }
+                Decided::Leave(domain::LeaveKind::Sick) => text::notice::decided::sick_leave(day),
+                Decided::Leave(domain::LeaveKind::Women) => text::common::request::women_leave(day),
+                Decided::Mission { start, end } => text::notice::decided::Mission {
+                    day,
+                    from: clock(start),
+                    until: clock(end),
+                }
+                .to_string(),
+                Decided::Overtime { start, end } => text::notice::decided::Overtime {
+                    day,
+                    from: clock(start),
+                    until: clock(end),
+                }
+                .to_string(),
             };
             format!("{} {what}", if x.approved { "✓" } else { "✗" })
         })
         .collect();
     let mut body = lines.join("\n");
     if d.len() > 5 {
-        body.push_str(&format!("\nو {} مورد دیگر", fa(&(d.len() - 5).to_string())));
+        body.push_str(&text::notice::decided::more(fa(&(d.len() - 5).to_string())));
     }
     Some((title.to_owned(), body))
 }
@@ -261,22 +269,24 @@ pub fn decisions_notice(d: &[app_core::service::Decision]) -> Option<(String, St
 pub fn tray_text(t: &TodayDto) -> (String, Option<String>) {
     match t.exit {
         ExitState::LeaveAt { at, in_minutes } if in_minutes > Minutes::ZERO => {
-            (format!("ساعت رفتن: {}", clock(at)), Some(clock(at)))
+            (text::tray::line::leave_at(clock(at)), Some(clock(at)))
         }
-        ExitState::LeaveAt { at, .. } => {
-            (format!("از {} بدون کسری هستی", clock(at)), Some(clock(at)))
-        }
-        ExitState::NoPunchYet => ("ورود امروز هنوز نیامده".into(), None),
-        ExitState::EveningLeaveBooked => ("مرخصی عصر ثبت شده".into(), None),
+        ExitState::LeaveAt { at, .. } => (text::tray::line::past(clock(at)), Some(clock(at))),
+        ExitState::NoPunchYet => (text::tray::line::NO_ENTRY.into(), None),
+        ExitState::EveningLeaveBooked => (text::today::headline::EVENING_LEAVE.into(), None),
         ExitState::OutOfReach { until, left } => (
-            format!("تا {} هم کسری {} می‌ماند", clock(until), span(left)),
+            text::tray::line::OutOfReach {
+                until: clock(until),
+                left: span(left),
+            }
+            .to_string(),
             None,
         ),
-        ExitState::Done { .. } => ("امروز تمام شد".into(), None),
-        ExitState::DayOff => ("امروز تعطیل است".into(), None),
-        ExitState::DailyLeave => ("امروز مرخصی هستی".into(), None),
-        ExitState::Incomplete { .. } => ("ترددهای امروز ناقص است".into(), None),
-        ExitState::Unknown => ("شناور".into(), None),
+        ExitState::Done { .. } => (text::widget::headline::DONE.into(), None),
+        ExitState::DayOff => (text::today::headline::DAY_OFF.into(), None),
+        ExitState::DailyLeave => (text::today::headline::DAILY_LEAVE.into(), None),
+        ExitState::Incomplete { .. } => (text::today::headline::INCOMPLETE.into(), None),
+        ExitState::Unknown => (text::day::timeline::FLOAT.into(), None),
     }
 }
 
@@ -317,11 +327,9 @@ pub fn sync_failure_notice(was_failing: bool, code: Option<ErrorCode>) -> Option
         return None;
     }
     Some(match code {
-        ErrorCode::Network => "سامانه در دسترس نیست؛ فقط از شبکه اداره وصل می‌شود.",
-        ErrorCode::NotLoggedIn | ErrorCode::BadCredentials => {
-            "سامانه رمز را نپذیرفت. از تنظیمات دوباره وارد شو."
-        }
-        _ => "سامانه خطا داد. داده‌های آخرین همگام‌سازی سر جایشان است.",
+        ErrorCode::Network => text::notice::sync::NETWORK,
+        ErrorCode::NotLoggedIn | ErrorCode::BadCredentials => text::notice::sync::PASSWORD,
+        _ => text::notice::sync::SERVER,
     })
 }
 
@@ -395,8 +403,8 @@ pub fn hide_to_tray(app: &AppHandle) {
             let shown = app
                 .notification()
                 .builder()
-                .title("شناور هنوز باز است")
-                .body("در نوار سیستم ماند تا یادآوری‌ها ادامه پیدا کند. با کلیک روی آیکونش باز می‌شود و «خروج از برنامه» در منوی آن، شناور را می‌بندد.")
+                .title(text::notice::still_open::TITLE)
+                .body(text::notice::still_open::TEXT)
                 .show();
             if let Err(e) = shown {
                 tracing::warn!(error = %e, "notification failed");
@@ -425,7 +433,7 @@ fn note_now(core: Arc<AppCore>, app: AppHandle, kind: PunchKind) {
             }
         };
         if let Some(why) = cannot_note(kind, &today) {
-            tell(&app, "ثبت نشد", why);
+            tell(&app, text::send::result::NOT_FILED, why);
             return;
         }
         match core.note_now(kind).await {
@@ -436,7 +444,11 @@ fn note_now(core: Arc<AppCore>, app: AppHandle, kind: PunchKind) {
             }
             Err(e) => {
                 tracing::warn!(error = %e, "noting from the tray failed");
-                tell(&app, "ثبت نشد", "از «امروز» دوباره امتحان کن.");
+                tell(
+                    &app,
+                    text::send::result::NOT_FILED,
+                    text::notice::noted::TRY_AGAIN,
+                );
             }
         }
     });
@@ -444,15 +456,33 @@ fn note_now(core: Arc<AppCore>, app: AppHandle, kind: PunchKind) {
 
 /// Builds the tray; `run` keeps its lines up to date.
 pub fn build(app: &AppHandle, core: Arc<AppCore>) -> tauri::Result<Tray> {
-    let status = MenuItem::with_id(app, "status", "شناور", false, None::<&str>)?;
+    let status = MenuItem::with_id(
+        app,
+        "status",
+        text::day::timeline::FLOAT,
+        false,
+        None::<&str>,
+    )?;
     let balance = MenuItem::with_id(app, "balance", "", false, None::<&str>)?;
-    let arrive = MenuItem::with_id(app, "arrive", "ورودم: الان", true, None::<&str>)?;
-    let leave = MenuItem::with_id(app, "leave", "خروجم: الان", true, None::<&str>)?;
-    let other = MenuItem::with_id(app, "other", "ساعت دیگری…", true, None::<&str>)?;
-    let widget = MenuItem::with_id(app, "widget", "ویجت امروز", true, None::<&str>)?;
-    let show = MenuItem::with_id(app, "show", "نمایش شناور", true, None::<&str>)?;
-    let sync = MenuItem::with_id(app, "sync", "همگام‌سازی", true, None::<&str>)?;
-    let quit = MenuItem::with_id(app, "quit", "خروج از برنامه", true, None::<&str>)?;
+    let arrive = MenuItem::with_id(app, "arrive", text::menu::ENTRY_NOW, true, None::<&str>)?;
+    let leave = MenuItem::with_id(app, "leave", text::menu::EXIT_NOW, true, None::<&str>)?;
+    let other = MenuItem::with_id(
+        app,
+        "other",
+        text::tray::menu::OTHER_TIME,
+        true,
+        None::<&str>,
+    )?;
+    let widget = MenuItem::with_id(app, "widget", text::today::WIDGET, true, None::<&str>)?;
+    let show = MenuItem::with_id(app, "show", text::tray::menu::SHOW, true, None::<&str>)?;
+    let sync = MenuItem::with_id(
+        app,
+        "sync",
+        text::settings::sync::BUTTON,
+        true,
+        None::<&str>,
+    )?;
+    let quit = MenuItem::with_id(app, "quit", text::tray::menu::QUIT, true, None::<&str>)?;
     let sep = PredefinedMenuItem::separator(app)?;
     let sep2 = PredefinedMenuItem::separator(app)?;
     let menu = Menu::with_items(
@@ -462,7 +492,7 @@ pub fn build(app: &AppHandle, core: Arc<AppCore>) -> tauri::Result<Tray> {
         ],
     )?;
     let mut tray = TrayIconBuilder::with_id("main")
-        .tooltip("شناور")
+        .tooltip(text::day::timeline::FLOAT)
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(move |app, event| {
@@ -559,7 +589,7 @@ fn build_widget(app: &AppHandle) -> tauri::Result<tauri::WebviewWindow> {
         WIDGET_LABEL,
         tauri::WebviewUrl::App("index.html".into()),
     )
-    .title("ویجت شناور")
+    .title(text::tray::menu::WIDGET_TITLE)
     .inner_size(320.0, 312.0)
     .resizable(false)
     .maximizable(false)
@@ -576,29 +606,33 @@ fn names_text(names: &[String]) -> String {
     match names {
         [] => String::new(),
         [one] => one.clone(),
-        [rest @ .., last] => format!("{} و {last}", rest.join("، ")),
+        [rest @ .., last] => text::issues::header::DaysAnd {
+            days: rest.join(text::common::LIST_COMMA),
+            last,
+        }
+        .to_string(),
     }
 }
 
 /// The notification of colleagues' birthdays today (Settings, «تولد همکاران»).
 fn birthdays_text(names: &[String]) -> (String, String) {
     let title = if names.len() == 1 {
-        "تولد همکار"
+        text::secret::birthday::COLLEAGUE
     } else {
-        "تولد همکاران"
+        text::settings::alerts::COLLEAGUES
     };
     (
         title.to_string(),
-        format!("امروز تولد {} است؛ تبریک یادت نرود.", names_text(names)),
+        text::profile::birthday::today(names_text(names)),
     )
 }
 
 /// «فردا», «یک هفته دیگر», «۳ روز دیگر».
 fn when_text(days: u32) -> String {
     match days {
-        1 => "فردا".to_string(),
-        7 => "یک هفته دیگر".to_string(),
-        d => format!("{} روز دیگر", fa(&d.to_string())),
+        1 => text::common::date::TOMORROW.to_string(),
+        7 => text::notice::birthday::IN_A_WEEK.to_string(),
+        d => text::common::date::in_days(fa(&d.to_string())),
     }
 }
 
@@ -609,11 +643,18 @@ fn birthdays_ahead_text(due: &[(u32, String)]) -> (String, String) {
         [(days, _), rest @ ..] if rest.iter().all(|(d, _)| d == days) => {
             let when = when_text(*days);
             let title = if due.len() == 1 {
-                format!("{when} تولد همکار")
+                text::notice::birthday::ahead_one(&when)
             } else {
-                format!("{when} تولد همکاران")
+                text::notice::birthday::ahead_many(&when)
             };
-            (title, format!("{when} تولد {} است.", names_text(&names)))
+            (
+                title,
+                text::notice::birthday::AheadText {
+                    when,
+                    names: names_text(&names),
+                }
+                .to_string(),
+            )
         }
         _ => {
             let each: Vec<String> = due
@@ -621,8 +662,8 @@ fn birthdays_ahead_text(due: &[(u32, String)]) -> (String, String) {
                 .map(|(d, n)| format!("{n} ({})", when_text(*d)))
                 .collect();
             (
-                "تولد همکاران نزدیک است".to_string(),
-                format!("تولد {}.", names_text(&each)),
+                text::notice::birthday::NEAR.to_string(),
+                text::notice::birthday::near_text(names_text(&each)),
             )
         }
     }
@@ -631,10 +672,10 @@ fn birthdays_ahead_text(due: &[(u32, String)]) -> (String, String) {
 /// The notification on the user's own birthday, with the age they turn when known.
 fn own_birthday_text(turns: Option<u32>) -> (String, String) {
     let body = match turns {
-        Some(n) => format!("{} ساله شدی. روز خوبی داشته باشی!", fa(&n.to_string())),
-        None => "روز خوبی داشته باشی!".to_string(),
+        Some(n) => text::notice::birthday::own_age(fa(&n.to_string())),
+        None => text::notice::birthday::OWN.to_string(),
     };
-    ("تولدت مبارک!".to_string(), body)
+    (text::today::alerts::BIRTHDAY.to_string(), body)
 }
 
 /// The women's day reminder: the period ends on `end`, `left` days from today, without one.
@@ -642,13 +683,17 @@ fn women_day_text(end: Date, left: u32) -> (String, String) {
     let j = end.jalali();
     let day = fa(&format!("{:02}/{:02}", j.month, j.day));
     let when = match left {
-        0 => "امروز آخرین روز دوره است".to_string(),
-        1 => "فردا آخرین روز دوره است".to_string(),
-        n => format!("{} روز تا پایان دوره ({day}) مانده", fa(&n.to_string())),
+        0 => text::lotus::left::TODAY.to_string(),
+        1 => text::lotus::left::TOMORROW.to_string(),
+        n => text::lotus::left::Days {
+            n: fa(&n.to_string()),
+            day,
+        }
+        .to_string(),
     };
     (
-        "استعلاجی خانم‌های این دوره مانده".into(),
-        format!("{when} و هنوز ثبتش نکرده‌ای. از صفحه «درخواست‌ها» در شناور بفرستش."),
+        text::notice::women_day::TITLE.into(),
+        text::notice::women_day::text(when),
     )
 }
 
@@ -667,8 +712,8 @@ pub async fn run(core: Arc<AppCore>, app: AppHandle, tray: Tray) {
     loop {
         // Nothing is shown or notified until the disclaimer is accepted (asked 1405/09/25).
         if !core.disclaimer_accepted().await {
-            let _ = tray.status.set_text("اول متن شناور را بخوان و بپذیر");
-            let _ = tray.icon.set_tooltip(Some("شناور"));
+            let _ = tray.status.set_text(text::notice::noted::ACCEPT_FIRST);
+            let _ = tray.icon.set_tooltip(Some(text::day::timeline::FLOAT));
             tokio::select! {
                 _ = changed.notified() => {}
                 _ = tokio::time::sleep(Duration::from_secs(60)) => {}
@@ -682,15 +727,15 @@ pub async fn run(core: Arc<AppCore>, app: AppHandle, tray: Tray) {
             let _ = tray.icon.set_tooltip(Some(&line));
             let _ = tray.icon.set_title(title.as_deref());
             let now = clock(t.now);
-            let _ = tray.arrive.set_text(format!("ورودم: الان ({now})"));
-            let _ = tray.leave.set_text(format!("خروجم: الان ({now})"));
+            let _ = tray.arrive.set_text(text::tray::menu::entry_now_at(&now));
+            let _ = tray.leave.set_text(text::tray::menu::exit_now_at(now));
             let config = core.config().await;
             if let Some((at, left)) = due_soon(&t, config.notify_before_minutes, warned) {
                 warned = Some(t.date);
                 notify(
                     &app,
-                    &format!("{} دقیقه تا ساعت رفتن", fa(&left.0.to_string())),
-                    &format!("ساعت {} بدون کسری هستی.", clock(at)),
+                    &text::notice::exit::before(fa(&left.0.to_string())),
+                    &text::notice::exit::before_text(clock(at)),
                 );
             }
             if let Some(at) = due(&t, notified) {
@@ -699,8 +744,8 @@ pub async fn run(core: Arc<AppCore>, app: AppHandle, tray: Tray) {
                 if config.notifications {
                     notify(
                         &app,
-                        "وقت رفتن است",
-                        &format!("از ساعت {} بدون کسری هستی.", clock(at)),
+                        text::notice::exit::NOW,
+                        &text::notice::exit::now_text(clock(at)),
                     );
                 }
             }

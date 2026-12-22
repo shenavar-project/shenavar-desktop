@@ -98,7 +98,9 @@ fn from_js<T: DeserializeOwned>(v: &JsValue) -> Result<T, String> {
 
 async fn invoke<T: DeserializeOwned, B: Serialize>(cmd: &str, args: &B) -> Result<T, ErrorDto> {
     match tauri_invoke(cmd, to_js(args)?).await {
-        Ok(v) => from_js(&v).map_err(|e| local(ErrorCode::Internal, format!("پاسخ نامعتبر: {e}"))),
+        Ok(v) => {
+            from_js(&v).map_err(|e| local(ErrorCode::Internal, text::errors::code::bad_answer(e)))
+        }
         // A command's own error is an `ErrorDto`; anything else is the bridge failing
         // (a missing command, or the page opened outside the app).
         Err(e) => Err(from_js::<ErrorDto>(&e).unwrap_or_else(|_| {
@@ -603,56 +605,27 @@ pub async fn report(
 /// Persian text for an error, for banners.
 pub fn error_text(e: &ErrorDto) -> String {
     let (what, show_message) = match e.code {
-        ErrorCode::NotLoggedIn => ("وارد نشده‌ای؛ از تنظیمات وارد شو".to_string(), false),
-        ErrorCode::BadCredentials => ("شماره پرسنلی یا رمز درست نیست".to_string(), false),
-        ErrorCode::Network => (
-            "سامانه در دسترس نیست؛ فقط از شبکه اداره وصل می‌شود".to_string(),
-            false,
-        ),
-        ErrorCode::Server => (
-            "سامانه خطا داد؛ کمی بعد دوباره امتحان کن".to_string(),
-            false,
-        ),
-        ErrorCode::BadRequest => (
-            "درخواست کامل نیست؛ تاریخ و ساعت‌ها را دوباره نگاه کن".to_string(),
-            true,
-        ),
+        ErrorCode::NotLoggedIn => (text::errors::code::NOT_SIGNED_IN.to_string(), false),
+        ErrorCode::BadCredentials => (text::errors::code::BAD_CREDENTIALS.to_string(), false),
+        ErrorCode::Network => (text::errors::code::NETWORK.to_string(), false),
+        ErrorCode::Server => (text::errors::code::SERVER.to_string(), false),
+        ErrorCode::BadRequest => (text::errors::code::BAD_REQUEST.to_string(), true),
         ErrorCode::Refused => {
             let m = e.message.to_ascii_lowercase();
             if m.contains("no ") && m.contains("leave to this account") {
-                (
-                    "سامانه برای حساب تو این نوع مرخصی را تعریف نکرده؛ از کارگزینی بپرس"
-                        .to_string(),
-                    false,
-                )
+                (text::errors::code::LEAVE_KIND_MISSING.to_string(), false)
             } else if m.contains("not open in the system") {
-                (
-                    "این درخواست دیگر در سامانه باز نیست؛ یک‌بار همگام‌سازی کن".to_string(),
-                    false,
-                )
+                (text::errors::code::NOT_OPEN.to_string(), false)
             } else {
-                ("سامانه این درخواست را نپذیرفت".to_string(), true)
+                (text::errors::code::REFUSED.to_string(), true)
             }
         }
-        ErrorCode::Unconfirmed => (
-            "فرستاده شد، ولی در سامانه پیدا نشد؛ پیش از ارسال دوباره، در سامانه نگاه کن"
-                .to_string(),
-            false,
-        ),
-        ErrorCode::Unsupported => (
-            "سامانه جدید هنوز این کار را در شناور ندارد".to_string(),
-            false,
-        ),
-        ErrorCode::SessionTaken => (
-            "این کاربر یک جای دیگر هم وارد شده؛ اگر ادامه بدهی، آن نشست بسته می‌شود".to_string(),
-            false,
-        ),
-        ErrorCode::PairUnreachable => (
-            "گوشی به رایانه وصل نشد؛ هر دو باید در یک شبکه باشند".to_string(),
-            false,
-        ),
+        ErrorCode::Unconfirmed => (text::errors::code::UNCONFIRMED.to_string(), false),
+        ErrorCode::Unsupported => (text::errors::code::UNSUPPORTED.to_string(), false),
+        ErrorCode::SessionTaken => (text::errors::code::SESSION_ELSEWHERE.to_string(), false),
+        ErrorCode::PairUnreachable => (text::errors::code::PAIRING.to_string(), false),
         ErrorCode::Internal | ErrorCode::Unknown => {
-            ("خطای داخلی؛ «گزارش مشکل» را بفرست".to_string(), true)
+            (text::errors::code::INTERNAL.to_string(), true)
         }
     };
     if show_message && !e.message.is_empty() {

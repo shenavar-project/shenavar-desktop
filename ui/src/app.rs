@@ -5,6 +5,7 @@ use leptos::prelude::*;
 use leptos::task::spawn_local;
 use leptos_router::components::{A, Outlet, ParentRoute, Route, Router, Routes};
 use leptos_router::path;
+use text::shell as words;
 
 use crate::{api, format, pages, report, send};
 
@@ -93,7 +94,7 @@ fn Toast() -> impl IntoView {
             view! {
                 <div class="toast" role="status" data-n=n.to_string()>
                     <span>{text}</span>
-                    <button class="ibtn" type="button" aria-label="بستن" on:click=move |_| t.set(None)>
+                    <button class="ibtn" type="button" aria-label=text::day::CLOSE on:click=move |_| t.set(None)>
                         <Icon d="M6 6l12 12M18 6L6 18"/>
                     </button>
                 </div>
@@ -167,7 +168,7 @@ where
 {
     let first = StoredValue::new(true);
     move || match r.get() {
-        None => view! { <p class="sub">"در حال بارگذاری…"</p> }.into_any(),
+        None => view! { <p class="sub">{text::calendar::state::LOADING}</p> }.into_any(),
         Some(Ok(v)) => {
             let is_first = first.get_value();
             first.set_value(false);
@@ -258,80 +259,68 @@ pub fn set_theme(theme: &str) {
 pub const SKINS: [(&str, &str, &str); 17] = [
     (
         "default",
-        "پیش‌فرض",
-        "شیشه‌ای، روشن یا تیره؛ همان که همیشه بود",
+        text::look::skin::DEFAULT_NAME,
+        text::look::skin::DEFAULT_NOTE,
     ),
     (
         "lotus",
-        "نیلوفری",
-        "همان ظاهر پیش‌فرض، در نیلوفری؛ روزش صورتی و شبش روشن‌تر",
+        text::look::skin::LOTUS,
+        text::look::skin::LOTUS_NOTE,
     ),
     (
         "violet",
-        "بنفش",
-        "همان ظاهر پیش‌فرض، در بنفش؛ روزش بنفش و شبش روشن‌تر",
+        text::look::skin::VIOLET,
+        text::look::skin::VIOLET_NOTE,
     ),
-    ("green", "سبز ساده", "همان ظاهر پیش‌فرض، در سبز؛ آرام و ساده"),
-    ("spring", "بهار", "سبز تازه و شکوفه صورتی؛ شب‌هایش جنگلی"),
+    (
+        "green",
+        text::look::skin::GREEN,
+        text::look::skin::GREEN_NOTE,
+    ),
+    (
+        "spring",
+        text::look::skin::SPRING,
+        text::look::skin::SPRING_NOTE,
+    ),
     (
         "summer",
-        "تابستان",
-        "آسمان روشن، شن گرم و نارنجی خورشید؛ شب‌هایش دریایی",
+        text::look::skin::SUMMER,
+        text::look::skin::SUMMER_NOTE,
     ),
-    (
-        "fall",
-        "پاییز",
-        "کرم و مسی، با برگ‌هایی که می‌ریزند؛ شب‌هایش قهوه‌ای",
-    ),
+    ("fall", text::look::skin::FALL, text::look::skin::FALL_NOTE),
     (
         "winter",
-        "زمستان",
-        "یخی و روشن، با برفی که می‌بارد؛ شب‌هایش آبی سرد",
+        text::look::skin::WINTER,
+        text::look::skin::WINTER_NOTE,
     ),
-    (
-        "xmas",
-        "کریسمس",
-        "قرمز و سبز کاج، با برف و چراغ‌های رنگی؛ شب‌هایش سبز تیره",
-    ),
-    (
-        "love",
-        "عشق",
-        "صورتی و سرخ گرم، با حال‌وهوای عاشقانه؛ شب‌هایش شرابی",
-    ),
+    ("xmas", text::look::skin::XMAS, text::look::skin::XMAS_NOTE),
+    ("love", text::look::skin::LOVE, text::look::skin::LOVE_NOTE),
     (
         "sparkle",
-        "پینک اسپارکل",
-        "صورتی درخشان با ستاره‌هایی که می‌درخشند؛ شب‌هایش بنفش تیره",
+        text::look::skin::SPARKLE,
+        text::look::skin::SPARKLE_NOTE,
     ),
     (
         "chromehearts",
-        "کروم هارتز",
-        "سیاه و نقره‌ای کرومی، با کنتراست تند؛ روزش روشن و فلزی",
+        text::look::skin::CHROME,
+        text::look::skin::CHROME_NOTE,
     ),
-    (
-        "gta6",
-        "غروب شهر",
-        "به سبک GTA VI: شب بنفش با درخشش گرم غروب؛ روزش پاستلی",
-    ),
+    ("gta6", text::look::skin::CITY, text::look::skin::CITY_NOTE),
     (
         "win98",
-        "ویندوز ۹۸",
-        "خاکستری برجسته و میز کار فیروزه‌ای؛ تیره‌اش طرح «کنتراست بالا»",
+        text::look::skin::WIN98,
+        text::look::skin::WIN98_NOTE,
     ),
     (
         "winxp",
-        "ویندوز XP",
-        "قالب Luna با نوار عنوان آبی و دکمه سبز «شروع»؛ تیره‌اش Royale Noir",
+        text::look::skin::WINXP,
+        text::look::skin::WINXP_NOTE,
     ),
-    (
-        "win7",
-        "ویندوز ۷",
-        "شیشه Aero با دکمه‌های براق؛ تیره‌اش شیشه دودی",
-    ),
+    ("win7", text::look::skin::WIN7, text::look::skin::WIN7_NOTE),
     (
         "terminal",
-        "ترمینال",
-        "حروف سبز فسفری روی صفحه سیاه؛ روزش کاغذ چاپگر نقطه‌ای",
+        text::look::skin::TERMINAL,
+        text::look::skin::TERMINAL_NOTE,
     ),
 ];
 
@@ -676,38 +665,38 @@ fn Sidebar() -> impl IntoView {
         )
     };
     view! {
-        <aside class="side glass" class:has-pill=move || pill.get().is_some() aria-label="نوار کناری" node_ref=side>
+        <aside class="side glass" class:has-pill=move || pill.get().is_some() aria-label=words::SIDEBAR node_ref=side>
             <span class=move || if glide.get() { "nav-pill glide" } else { "nav-pill" } style=pill_style aria-hidden="true"></span>
             <div class="brand">
-                "شناور" <small>"حضور و غیاب"</small>
+                {text::settings::window::TITLE_BAR_OURS} <small>{words::SUBTITLE}</small>
                 // The build this window is, at the far end of the row: «درباره» spells it out.
-                <small class="ver" title=format!("نسخه {}", format::fa(env!("CARGO_PKG_VERSION")))>
+                <small class="ver" title=text::settings::sync::version_n(format::fa(env!("CARGO_PKG_VERSION")))>
                     {format::fa(env!("CARGO_PKG_VERSION"))}
                 </small>
             </div>
-            <span class="sect">"کارکرد"</span>
-            <NavLink href="/".into() icon=ICON_TODAY label="امروز"/>
+            <span class="sect">{text::calendar::table::column::WORKED}</span>
+            <NavLink href="/".into() icon=ICON_TODAY label=text::calendar::nav::TODAY/>
             {move || view! {
-                <NavLink href=month_href() icon=ICON_CAL label=if by_period() { "تقویم دوره" } else { "تقویم ماه" }
+                <NavLink href=month_href() icon=ICON_CAL label=if by_period() { words::CALENDAR_PERIOD } else { words::CALENDAR_MONTH }
                     badge=calendar_issues critical=critical/>
             }}
             // «آزمایشی» (Settings) can take Problems and Requests into the calendar, off this bar.
             {move || (!c.exp.get().issues_in_calendar).then(|| view! {
-                <NavLink href="/issues".into() icon=ICON_PROB label="مشکلات" badge=open_issues critical=critical/>
+                <NavLink href="/issues".into() icon=ICON_PROB label=text::day::issues::TITLE badge=open_issues critical=critical/>
             })}
-            <span class="sect">"ابزار"</span>
+            <span class="sect">{words::TOOLS}</span>
             // «افزودن به صف»: the requests waiting, on the item that leads to the queue (asked 1405/09/17).
             {move || (!c.exp.get().requests_in_calendar).then(|| view! {
-                <NavLink href="/requests".into() icon=ICON_LEAVE label="درخواست‌ها" badge=queued accent=true/>
+                <NavLink href="/requests".into() icon=ICON_LEAVE label=text::settings::request::TITLE badge=queued accent=true/>
             })}
             // «آزمایشی» can take this one off the bar too; the calendar's toolbar keeps an
             // Excel icon that opens the same screen.
             {move || (!c.exp.get().excel_hidden).then(|| view! {
-                <NavLink href="/reports".into() icon=ICON_XLS label="گزارش‌ها و اکسل"/>
+                <NavLink href="/reports".into() icon=ICON_XLS label=text::calendar::toolbar::REPORTS_LABEL/>
             })}
-            <NavLink href="/settings".into() icon=ICON_SET label="تنظیمات"/>
-            <NavLink href="/help".into() icon=ICON_HELP label="راهنما"/>
-            <NavLink href="/about".into() icon=ICON_INFO label="درباره"/>
+            <NavLink href="/settings".into() icon=ICON_SET label=text::settings::TITLE/>
+            <NavLink href="/help".into() icon=ICON_HELP label=text::settings::more::HELP/>
+            <NavLink href="/about".into() icon=ICON_INFO label=text::settings::more::ABOUT/>
             <div style="flex: 1"></div>
             <crate::profile::Who/>
         </aside>
@@ -746,7 +735,7 @@ fn BackButton() -> impl IntoView {
         }
     };
     view! {
-        <button class="tbb back" type="button" aria-label="بازگشت" title="بازگشت"
+        <button class="tbb back" type="button" aria-label=words::BACK title=words::BACK
             disabled=none on:click=back>
             <Icon d=ICON_BACK/>
         </button>
@@ -773,11 +762,11 @@ pub fn Toolbar(
             <div class="tbg glass">
                 {children.map(|ch| view! { {ch()} <span class="tb-div" aria-hidden="true"></span> })}
                 <report::ReportButton/>
-                <button class="tbb" type="button" aria-label="همگام‌سازی" title="همگام‌سازی"
+                <button class="tbb" type="button" aria-label=text::settings::sync::BUTTON title=text::settings::sync::BUTTON
                     disabled=move || c.syncing.get() class:turning=move || c.syncing.get()
                     on:click=move |_| sync_now()>
                     <Icon d=ICON_SYNC/>
-                    {move || if c.syncing.get() { "در حال همگام‌سازی…" } else { "" }}
+                    {move || if c.syncing.get() { text::settings::sync::RUNNING } else { "" }}
                 </button>
                 <crate::info::InfoButton/>
             </div>
@@ -799,8 +788,8 @@ fn StatusBanners() -> impl IntoView {
         Some(Ok(s)) => {
             let logged_out = (!s.logged_in).then(|| view! {
                 <div class="banner warn">
-                    <span>"هنوز وارد نشده‌ای؛ این‌ها داده‌های آخرین همگام‌سازی است."</span>
-                    <A href="/setup" attr:class="btn">"ورود…"</A>
+                    <span>{words::banner::SIGNED_OUT}</span>
+                    <A href="/setup" attr:class="btn">{words::banner::SIGN_IN}</A>
                 </div>
             });
             let error = s
@@ -811,9 +800,9 @@ fn StatusBanners() -> impl IntoView {
                     let this = e.clone();
                     view! {
                         <div class="banner" class:leaving=move || leaving.get() role="alert">
-                            <span class="banner-text">"همگام‌سازی قبلی به خطا خورد: " <span class="ltr">{e}</span></span>
-                            <A href="/settings" attr:class="btn">"ارسال گزارش…"</A>
-                            <button class="banner-x" type="button" aria-label="بستن" title="بستن"
+                            <span class="banner-text">{words::banner::SYNC_FAILED} <span class="ltr">{e}</span></span>
+                            <A href="/settings" attr:class="btn">{text::day::compare::REPORT}</A>
+                            <button class="banner-x" type="button" aria-label=text::day::CLOSE title=text::day::CLOSE
                                 on:click=move |_| {
                                     leaving.set(true);
                                     let this = this.clone();
@@ -843,8 +832,8 @@ fn StatusBanners() -> impl IntoView {
 pub fn CertWarning() -> impl IntoView {
     view! {
         <div class="banner warn" role="alert">
-            <span>"گواهی امنیتی سامانه بررسی نمی‌شود؛ هر کسی که در مسیر شبکه بنشیند می‌تواند خودش را جای سامانه جا بزند و رمزت را ببیند. وقتی لازم نداری، خاموشش کن."</span>
-            <A href="/settings" attr:class="btn">"تنظیمات"</A>
+            <span>{words::banner::CERTIFICATE}</span>
+            <A href="/settings" attr:class="btn">{text::settings::TITLE}</A>
         </div>
     }
 }
@@ -865,10 +854,10 @@ pub fn CertSwitch() -> impl IntoView {
     view! {
         <div class="row">
             <span style="display: flex; flex-direction: column; gap: 2px">
-                <span>"پذیرفتن گواهی بدون بررسی"</span>
-                <span class="sub" style="font-size: 12px">"برای وقتی که گواهی سامانه منقضی یا نامعتبر است. تا روشن است، هر کسی که در مسیر شبکه (وای‌فای، VPN، پروکسی) بنشیند می‌تواند خودش را جای سامانه جا بزند و رمزت را ببیند؛ گواهی که درست شد، خاموشش کن."</span>
+                <span>{text::settings::security::ACCEPT_ANY}</span>
+                <span class="sub" style="font-size: 12px">{words::banner::CERTIFICATE_HELP}</span>
             </span>
-            <crate::fields::Switch on=Signal::derive(on) label="پذیرفتن گواهی بدون بررسی" set=set/>
+            <crate::fields::Switch on=Signal::derive(on) label=text::settings::security::ACCEPT_ANY set=set/>
         </div>
     }
 }
@@ -975,7 +964,7 @@ pub fn App() -> impl IntoView {
 #[component]
 fn Screens() -> impl IntoView {
     view! {
-            <Routes fallback=|| view! { <p class="empty-state">"این صفحه پیدا نشد. " <A href="/">"برگرد به امروز"</A></p> }>
+            <Routes fallback=|| view! { <p class="empty-state">{words::not_found::TEXT} <A href="/">{words::not_found::BACK}</A></p> }>
                 <Route path=path!("/setup") view=pages::setup::Setup/>
                 // One Shell for every screen: the sidebar stays while the content changes.
                 <ParentRoute path=path!("") view=Shell>

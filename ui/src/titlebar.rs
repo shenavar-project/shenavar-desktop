@@ -10,6 +10,7 @@
 
 use leptos::prelude::*;
 use leptos::task::spawn_local;
+use text::titlebar as words;
 use wasm_bindgen::JsCast;
 
 use crate::app::Icon;
@@ -144,17 +145,17 @@ pub fn TitleBar() -> impl IntoView {
         <div class="titlebar" class:mac=mac data-tauri-drag-region="true">
             <div class="tb-side" data-tauri-drag-region="true"></div>
             // On macOS the system writes the window's title here itself.
-            <div class="tb-title" data-tauri-drag-region="true">{(!mac).then_some("شناور")}</div>
+            <div class="tb-title" data-tauri-drag-region="true">{(!mac).then_some(text::day::timeline::FLOAT)}</div>
             <div class="tb-controls">
-                <button class="tb-btn" type="button" aria-label="ویجت امروز" title="ویجت امروز"
+                <button class="tb-btn" type="button" aria-label=text::today::WIDGET title=text::today::WIDGET
                     on:click=|_| leptos::task::spawn_local(async { let _ = crate::api::toggle_widget().await; })
                     on:mousedown=|e: leptos::ev::MouseEvent| e.stop_propagation()><Icon d=ICON_WIDGET/></button>
                 <Show when=move || !mac>
-                    <button class="tb-btn" type="button" aria-label="کمینه" on:click=min on:mousedown=|e: leptos::ev::MouseEvent| e.stop_propagation()><Icon d=ICON_MIN/></button>
-                    <button class="tb-btn" type="button" aria-label=move || if maximized.get() { "بازگردانی" } else { "بیشینه" } on:click=toggle on:mousedown=|e: leptos::ev::MouseEvent| e.stop_propagation()>
+                    <button class="tb-btn" type="button" aria-label=words::MINIMIZE on:click=min on:mousedown=|e: leptos::ev::MouseEvent| e.stop_propagation()><Icon d=ICON_MIN/></button>
+                    <button class="tb-btn" type="button" aria-label=move || if maximized.get() { words::RESTORE } else { words::MAXIMIZE } on:click=toggle on:mousedown=|e: leptos::ev::MouseEvent| e.stop_propagation()>
                         <Icon d=if maximized.get() { ICON_RESTORE } else { ICON_MAX }/>
                     </button>
-                    <button class="tb-btn close" type="button" aria-label="بستن" on:click=close on:mousedown=|e: leptos::ev::MouseEvent| e.stop_propagation()><Icon d=ICON_CLOSE/></button>
+                    <button class="tb-btn close" type="button" aria-label=text::day::CLOSE on:click=close on:mousedown=|e: leptos::ev::MouseEvent| e.stop_propagation()><Icon d=ICON_CLOSE/></button>
                 </Show>
             </div>
         </div>

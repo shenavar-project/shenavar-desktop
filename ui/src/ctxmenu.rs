@@ -17,6 +17,7 @@
 
 use leptos::prelude::*;
 use leptos::task::spawn_local;
+use text::menu as words;
 use wasm_bindgen::JsCast;
 
 use crate::api;
@@ -160,22 +161,22 @@ pub fn rows(t: &Target) -> Vec<Row> {
         return vec![
             item(
                 Act::Cut,
-                "برش",
+                words::CUT,
                 ICON_CUT,
                 Keys::Ctrl("X"),
                 none || f.read_only,
             ),
-            item(Act::Copy, "کپی", ICON_COPY, Keys::Ctrl("C"), none),
+            item(Act::Copy, words::COPY, ICON_COPY, Keys::Ctrl("C"), none),
             item(
                 Act::Paste,
-                "چسباندن",
+                words::PASTE,
                 ICON_PASTE,
                 Keys::Ctrl("V"),
                 f.read_only,
             ),
             item(
                 Act::SelectAll,
-                "انتخاب همه",
+                words::SELECT_ALL,
                 ICON_ALL,
                 Keys::Ctrl("A"),
                 f.empty,
@@ -186,7 +187,7 @@ pub fn rows(t: &Target) -> Vec<Row> {
     if t.selected {
         out.push(item(
             Act::CopyText,
-            "کپی",
+            words::COPY,
             ICON_COPY,
             Keys::Ctrl("C"),
             false,
@@ -202,7 +203,7 @@ pub fn rows(t: &Target) -> Vec<Row> {
         }
         out.push(item(
             Act::Info,
-            "درباره‌ی این صفحه",
+            words::ABOUT_SCREEN,
             ICON_INFO,
             Keys::Key("F1"),
             false,
@@ -219,7 +220,7 @@ pub fn rows(t: &Target) -> Vec<Row> {
         out.push(Row::Head(d.label.clone()));
         out.push(item(
             Act::Go(format!("/day/{}", d.path)),
-            "جزئیات روز",
+            text::day::TITLE,
             ICON_DAY,
             Keys::None,
             false,
@@ -234,7 +235,7 @@ pub fn rows(t: &Target) -> Vec<Row> {
             };
             out.push(item(
                 form("punch"),
-                "ورود و خروج دستی…",
+                words::PUNCHES,
                 ICON_PUNCH,
                 Keys::None,
                 false,
@@ -242,14 +243,14 @@ pub fn rows(t: &Target) -> Vec<Row> {
             if !t.no_leave {
                 out.push(item(
                     form("daily"),
-                    "مرخصی روزانه…",
+                    words::DAILY_LEAVE,
                     ICON_LEAVE,
                     Keys::None,
                     false,
                 ));
                 out.push(item(
                     form("hourly"),
-                    "مرخصی ساعتی…",
+                    words::HOURLY_LEAVE,
                     ICON_LEAVE,
                     Keys::None,
                     false,
@@ -258,7 +259,7 @@ pub fn rows(t: &Target) -> Vec<Row> {
             if !t.no_overtime {
                 out.push(item(
                     form("overtime"),
-                    "مجوز اضافه‌کار…",
+                    words::OVERTIME,
                     ICON_OVERTIME,
                     Keys::None,
                     false,
@@ -269,22 +270,22 @@ pub fn rows(t: &Target) -> Vec<Row> {
     sep(&mut out);
     out.push(item(
         Act::Note(true),
-        "ورودم: الان",
+        words::ENTRY_NOW,
         ICON_IN,
         Keys::None,
         false,
     ));
     out.push(item(
         Act::Note(false),
-        "خروجم: الان",
+        words::EXIT_NOW,
         ICON_OUT,
         Keys::None,
         false,
     ));
     let sync = if t.syncing {
-        "در حال همگام‌سازی…"
+        words::SYNCING
     } else {
-        "همگام‌سازی"
+        text::settings::sync::BUTTON
     };
     out.push(item(Act::Sync, sync, ICON_SYNC, Keys::None, t.syncing));
     out.push(Row::Sep);
@@ -294,41 +295,46 @@ pub fn rows(t: &Target) -> Vec<Row> {
     };
     out.push(item(
         Act::Back,
-        "بازگشت",
+        text::shell::BACK,
         ICON_BACK,
         Keys::None,
         !t.can_back,
     ));
-    out.push(go("/", "امروز", ICON_TODAY, "today"));
+    out.push(go("/", text::calendar::nav::TODAY, ICON_TODAY, "today"));
     let calendar = if t.calendar.is_empty() {
         "/month"
     } else {
         &t.calendar
     };
-    out.push(go(calendar, "تقویم", ICON_CAL, "month"));
-    out.push(go("/balance", "تراز", crate::app::ICON_BAL, "balance"));
+    out.push(go(calendar, text::calendar::TITLE, ICON_CAL, "month"));
+    out.push(go(
+        "/balance",
+        text::balance::TITLE,
+        crate::app::ICON_BAL,
+        "balance",
+    ));
     out.push(go(
         "/reports",
-        "گزارش‌ها و اکسل",
+        text::calendar::toolbar::REPORTS_LABEL,
         crate::app::ICON_XLS,
         "reports",
     ));
     out.push(Row::Sep);
     out.push(item(
         Act::Info,
-        "درباره‌ی این صفحه",
+        words::ABOUT_SCREEN,
         ICON_INFO,
         Keys::Key("F1"),
         false,
     ));
     out.push(item(
         Act::Report,
-        "گزارش مشکل…",
+        text::settings::sync::REPORT_BUTTON,
         ICON_FLAG,
         Keys::None,
         false,
     ));
-    out.push(go("/settings", "تنظیمات", ICON_SET, "settings"));
+    out.push(go("/settings", text::settings::TITLE, ICON_SET, "settings"));
     out
 }
 
@@ -771,7 +777,7 @@ pub fn ContextMenu() -> impl IntoView {
                     match api::write_clipboard(&text).await {
                         Ok(()) if cut => field.insert(range, ""),
                         Ok(()) => {}
-                        Err(_) => failed("کپی نشد؛ Ctrl+C را امتحان کن."),
+                        Err(_) => failed(words::failed::COPY),
                     }
                 });
             }
@@ -782,7 +788,7 @@ pub fn ContextMenu() -> impl IntoView {
                 field.restore(range);
                 spawn_local(async move {
                     match api::read_clipboard().await {
-                        Ok(text) if text.is_empty() => failed("کلیپ‌بورد متنی ندارد."),
+                        Ok(text) if text.is_empty() => failed(words::failed::NOTHING_TO_PASTE),
                         Ok(text) => {
                             // A one-line field takes it on one line.
                             let text = match field {
@@ -795,7 +801,7 @@ pub fn ContextMenu() -> impl IntoView {
                             };
                             field.insert(range, &text);
                         }
-                        Err(_) => failed("چسبانده نشد؛ Ctrl+V را امتحان کن."),
+                        Err(_) => failed(words::failed::PASTE),
                     }
                 });
             }
@@ -812,7 +818,7 @@ pub fn ContextMenu() -> impl IntoView {
                 let text = g.text;
                 spawn_local(async move {
                     if api::write_clipboard(&text).await.is_err() {
-                        failed("کپی نشد؛ Ctrl+C را امتحان کن.");
+                        failed(words::failed::COPY);
                     }
                 });
             }
@@ -826,7 +832,7 @@ pub fn ContextMenu() -> impl IntoView {
             Act::Note(arrival) => spawn_local(async move {
                 let text = match api::note_now(arrival).await {
                     Ok(n) if n.noted => n.text,
-                    Ok(n) => format!("یادداشت نشد: {}", n.text),
+                    Ok(n) => words::failed::note(n.text),
                     Err(e) => api::error_text(&e),
                 };
                 crate::app::toast_to(toast, text);
@@ -898,7 +904,7 @@ pub fn ContextMenu() -> impl IntoView {
                 _ => None,
             })
         })
-        .unwrap_or_else(|| "منو".into())
+        .unwrap_or_else(|| words::TITLE.into())
     };
     let rows_view = move || {
         let mut n = 0usize;

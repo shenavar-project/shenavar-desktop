@@ -7,6 +7,7 @@
 
 use leptos::prelude::*;
 use leptos::task::spawn_local;
+use text::secret as words;
 
 use crate::api;
 use crate::app::{Icon, ctx};
@@ -274,7 +275,7 @@ fn Room() -> impl IntoView {
                     <span class="snd-radio" aria-hidden="true"></span>
                 </button>
                 <button type="button" class="tbb snd-play" class:playing=move || playing.get().as_deref() == Some(id)
-                    aria-label=format!("پخش {name}") title="پخش"
+                    aria-label=words::sound::play_name(name) title=words::sound::PLAY
                     on:click=move |_| hear(id)>
                     <Icon d=ICON_PLAY/>
                     <span class="eq" aria-hidden="true"><i></i><i></i><i></i></span>
@@ -293,19 +294,19 @@ fn Room() -> impl IntoView {
             <div class="modal secret" role="dialog" aria-modal="true" aria-labelledby="secret-title"
                 tabindex="-1" node_ref=sheet on:keydown=trap on:click=|e| e.stop_propagation()>
                 <header class="secret-head">
-                    <span class="secret-badge">"راز پیدا شد!"</span>
-                    <h2 id="secret-title" class="secret-title">"اتاق مخفی شناور"</h2>
-                    <p class="sub">"صدای اعلان‌ها را به سلیقه خودت عوض کن. ظاهر و رنگ برنامه در «تنظیمات ← ظاهر ← سبک» است."</p>
+                    <span class="secret-badge">{words::TITLE}</span>
+                    <h2 id="secret-title" class="secret-title">{words::ROOM}</h2>
+                    <p class="sub">{words::TEXT}</p>
                 </header>
                 <section class="stack" style="gap: 8px">
-                    <div class="cap">"صدای اعلان"</div>
+                    <div class="cap">{text::settings::sound::ALERTS}</div>
                     {move || (!sound_on()).then(|| view! {
                         <div class="banner warn">
-                            <span>"صدای اعلان‌ها خاموش است؛ صدایی که انتخاب کنی فقط با روشن بودنش پخش می‌شود."</span>
-                            <button class="btn" type="button" on:click=turn_on>"روشنش کن"</button>
+                            <span>{words::sound::OFF}</span>
+                            <button class="btn" type="button" on:click=turn_on>{words::sound::TURN_ON}</button>
                         </div>
                     })}
-                    <div class="grp sounds" role="radiogroup" aria-label="صدای اعلان">
+                    <div class="grp sounds" role="radiogroup" aria-label=text::settings::sound::ALERTS>
                         {SOUNDS.into_iter().enumerate().map(|(n, (id, name, line))| row(id, name, line, n)).collect_view()}
                         <div class="snd" class:on=move || chosen() == "custom" style="--i: 6">
                             <button type="button" class="snd-pick" role="radio" aria-checked=move || (chosen() == "custom").to_string()
@@ -313,42 +314,42 @@ fn Room() -> impl IntoView {
                                 <span class="snd-ico"><Icon d=sound_icon("custom")/></span>
                                 <span class="snd-text">
                                     <span class="snd-name">{sound_name("custom")}</span>
-                                    <span class="sub" class:ltr-name=move || custom().is_some()>{move || custom().unwrap_or_else(|| "فایل MP3، WAV، OGG یا FLAC؛ تا ۱۰ ثانیه‌اش پخش می‌شود".into())}</span>
+                                    <span class="sub" class:ltr-name=move || custom().is_some()>{move || custom().unwrap_or_else(|| words::sound::FILE_NOTE.into())}</span>
                                 </span>
                                 <span class="snd-radio" aria-hidden="true"></span>
                             </button>
                             {move || custom().is_some().then(|| view! {
                                 <button type="button" class="tbb snd-play" class:playing=move || playing.get().as_deref() == Some("custom")
-                                    aria-label="پخش فایل خودت" title="پخش" on:click=move |_| hear("custom")>
+                                    aria-label=words::sound::PLAY_OWN title=words::sound::PLAY on:click=move |_| hear("custom")>
                                     <Icon d=ICON_PLAY/>
                                     <span class="eq" aria-hidden="true"><i></i><i></i><i></i></span>
                                 </button>
                             })}
                             <button type="button" class="btn sm" on:click=pick>
-                                {move || if custom().is_some() { "فایل دیگر…" } else { "انتخاب فایل…" }}
+                                {move || if custom().is_some() { text::reports::import::OTHER_FILE } else { text::reports::import::PICK_BUTTON }}
                             </button>
                         </div>
                     </div>
                     {move || error.get().map(|e| view! { <div class="banner" role="alert">{e}</div> })}
-                    <p class="sub" style="font-size: 12px; margin: 0">"بلندی صدا در «تنظیمات ← اعلان و صدا» است."</p>
+                    <p class="sub" style="font-size: 12px; margin: 0">{words::sound::VOLUME}</p>
                 </section>
                 <section class="stack" style="gap: 8px">
-                    <div class="cap">"پیش‌نمایش تولد"</div>
+                    <div class="cap">{words::birthday::TITLE}</div>
                     <div class="row" style="gap: 8px; flex-wrap: wrap">
                         <button class="btn" type="button" on:click=move |_| {
                             let name = ctx().status.get_untracked().and_then(|s| s.ok()).and_then(|s| s.full_name);
                             crate::party::show(crate::party::Open::Mine { turns: Some(25), name });
-                        }>"تولد من"</button>
+                        }>{words::birthday::MINE}</button>
                         <button class="btn" type="button" on:click=move |_| {
                             let me = ctx().status.get_untracked().and_then(|s| s.ok()).and_then(|s| s.full_name);
-                            crate::party::show(crate::party::Open::Theirs { names: vec!["همکار نمونه".into()], me });
-                        }>"تولد همکار"</button>
+                            crate::party::show(crate::party::Open::Theirs { names: vec![words::birthday::SAMPLE_NAME.into()], me });
+                        }>{words::birthday::COLLEAGUE}</button>
                     </div>
-                    <p class="sub" style="font-size: 12px; margin: 0">"اگر تولد در سامانه جدید درست نمی‌آید، از این‌جا پیش‌نمایشش را ببین."</p>
+                    <p class="sub" style="font-size: 12px; margin: 0">{words::birthday::NOTE}</p>
                 </section>
                 <footer class="secret-foot">
-                    <span class="sub">"هر وقت خواستی برگرد: " <span class="keys ltr">"↑ ↑ ↓ ↓ ← → ← →"</span></span>
-                    <button class="btn pri" type="button" on:click=move |_| close()>"تمام"</button>
+                    <span class="sub">{words::COME_BACK} <span class="keys ltr">"↑ ↑ ↓ ↓ ← → ← →"</span></span>
+                    <button class="btn pri" type="button" on:click=move |_| close()>{words::DONE}</button>
                 </footer>
             </div>
         </div>

@@ -70,8 +70,8 @@ The UI never calls HTTP.
 Every text the window and the tray show is in the core's catalog, `core/text/*.toml` (a file per screen, and
 `common.toml`), as the `text` crate: `text::today::TITLE`, `text::today::headline::leave_at(clock(at))`, and a struct of
 named fields for a text with two or more placeholders. The phone reads the same file. Change a text there (in the
-core, then record it here), never in the code. Moving screen by screen since 1405/09/30; a moved file is listed in
-`ui/tests/no_persian.rs` and keeps no Persian literal. Spec: `core/docs/superpowers/specs/2026-12-21-text-catalog-design.md`.
+core, then record it here), never in the code: every screen, the tray and the notifications have moved (1405/09/30–1405/10/01), and
+`ui/tests/no_persian.rs` fails on a Persian literal in `ui/src` or `app/src` (month and weekday names aside). Spec: `core/docs/superpowers/specs/2026-12-21-text-catalog-design.md`.
 
 ## Hard rules (the desktop's; the core's are in core/CLAUDE.md and hold here too)
 

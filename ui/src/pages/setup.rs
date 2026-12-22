@@ -4,6 +4,7 @@ use dto::{ConnectionProblem, ConnectionTestDto};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use leptos_router::hooks::use_navigate;
+use text::setup as words;
 
 use crate::app::{CertSwitch, CertWarning, Icon, ctx};
 use crate::{api, format, report};
@@ -120,40 +121,40 @@ pub fn Setup() -> impl IntoView {
             // The winter and fall skins' falling snow and leaves, as on the other screens.
             <crate::season::SeasonFx/>
             // Reports before any login: "login doesn't work" is the likeliest report.
-            <nav class="setup-top tbg glass" aria-label="ابزار">
+            <nav class="setup-top tbg glass" aria-label=text::shell::TOOLS>
                 <button class="tbb" type="button" disabled=move || c.capturing.get()
                     on:click=move |_| report::open()>
-                    <Icon d=report::ICON_REPORT/>"گزارش مشکل"
+                    <Icon d=report::ICON_REPORT/>{text::settings::sync::REPORT}
                 </button>
                 <crate::info::InfoButton fixed=&crate::info::SETUP/>
             </nav>
-            <form on:submit=submit aria-label="اتصال به سامانه حضور">
+            <form on:submit=submit aria-label=words::TITLE>
                 <header class="stack" style="gap: 6px">
-                    <h1 class="lt">"به سامانه‌ی حضور و غیاب وصل شو"</h1>
-                    <p class="sub">"نشانی سامانه و شماره پرسنلی‌ات را یک بار بنویس تا شناور از روی ترددها بگوید کِی می‌توانی بروی."</p>
+                    <h1 class="lt">{words::HEADING}</h1>
+                    <p class="sub">{words::LEAD}</p>
                 </header>
                 <div>
-                    <div class="cap">"سامانه"</div>
+                    <div class="cap">{text::send::server::NAME}</div>
                     <div class="grp">
                         <div class="frow">
-                            <label for="baseurl">"نشانی سامانه"</label>
+                            <label for="baseurl">{words::ADDRESS}</label>
                             <input class="input ltr" id="baseurl" type="url" required placeholder="https://"
                                 prop:value=move || base_url.get() on:input=move |e| base_url.set(event_target_value(&e))/>
                         </div>
                         <div class="frow">
-                            <label for="user">"شماره پرسنلی"</label>
+                            <label for="user">{text::settings::account::PERSONNEL_NO}</label>
                             <input class="input ltr" id="user" type="text" autocomplete="username" required
                                 prop:value=move || username.get() on:input=move |e| username.set(event_target_value(&e))/>
                         </div>
                         <div class="frow">
-                            <label for="pass">"رمز"</label>
+                            <label for="pass">{text::info::settings::PASSWORD_TITLE}</label>
                             <input class="input ltr" id="pass" type="password" autocomplete="current-password" required
                                 prop:value=move || password.get() on:input=move |e| password.set(event_target_value(&e))/>
                         </div>
                     </div>
-                    <p class="sub" style="margin-top: 8px">"رمز فقط در مخزن کلید سیستم می‌ماند؛ نه در فایل تنظیمات، نه در لاگ."</p>
+                    <p class="sub" style="margin-top: 8px">{words::PASSWORD_NOTE}</p>
                     <Show when=is_mock>
-                        <p class="sub">"سرور آزمایشی: کاربرها punctual، late، early، missing، telework، multi، leaves؛ رمز demo."</p>
+                        <p class="sub">{words::MOCK_NOTE}</p>
                     </Show>
                 </div>
                 {move || error.get().map(|e| view! {
@@ -161,7 +162,7 @@ pub fn Setup() -> impl IntoView {
                         <span>{e}</span>
                         {taken.get().then(|| view! {
                             <button class="btn" type="button" disabled=move || busy.get()
-                                on:click=move |_| attempt.run(true)>"ادامه و بستن نشست دیگر"</button>
+                                on:click=move |_| attempt.run(true)>{words::button::CLOSE_OTHER}</button>
                         })}
                     </div>
                 })}
@@ -174,11 +175,11 @@ pub fn Setup() -> impl IntoView {
                 <div class="acts" style="justify-content: flex-end">
                     <button class="btn" type="button" style="margin-inline-end: auto"
                         disabled=move || testing.get() on:click=test>
-                        {move || if testing.get() { "در حال تست…" } else { "تست اتصال" }}
+                        {move || if testing.get() { words::button::TESTING } else { words::button::TEST }}
                     </button>
-                    <a class="btn" href="/">"انصراف"</a>
+                    <a class="btn" href="/">{text::calendar::menu::CANCEL}</a>
                     <button class="btn pri" type="submit" disabled=move || busy.get()>
-                        {move || if busy.get() { "در حال اتصال…" } else { "ورود" }}
+                        {move || if busy.get() { words::button::SIGNING_IN } else { text::calendar::table::column::ENTRY }}
                     </button>
                 </div>
             </form>
@@ -200,35 +201,29 @@ fn TestResult(result: Result<ConnectionTestDto, String>, user: String) -> impl I
     if t.reachable {
         lines.push(
             if t.tls_unchecked {
-                "سامانه در دسترس است (گواهی بررسی نشد)."
+                words::test::REACHABLE_UNCHECKED
             } else {
-                "سامانه در دسترس است؛ اتصالش هم امن است."
+                words::test::REACHABLE
             }
             .to_string(),
         );
         match t.user_known {
-            Some(true) => lines.push(format!("شماره پرسنلی {user} در سامانه هست.")),
+            Some(true) => lines.push(words::test::user_known(user)),
             Some(false) => {
                 ok = false;
-                lines.push(format!("شماره پرسنلی {user} در سامانه پیدا نشد."));
+                lines.push(words::test::user_unknown(user));
             }
             None => {}
         }
     } else {
         lines.push(
             match t.problem {
-                Some(ConnectionProblem::BadUrl) => "نشانی باید با https:// شروع شود.",
-                Some(ConnectionProblem::Unreachable) => {
-                    "به سامانه وصل نشد. نشانی را نگاه کن؛ سامانه فقط از شبکه اداره در دسترس است."
-                }
-                Some(ConnectionProblem::Certificate) => {
-                    "گواهی امنیتی سامانه پذیرفته نشد؛ شاید منقضی شده یا عوض شده. با «گزارش مشکل» خبر بده؛ تا درست شود، گزینه زیر را روشن کن."
-                }
-                Some(ConnectionProblem::Server) => "سامانه خطا داد؛ کمی بعد دوباره امتحان کن.",
-                Some(ConnectionProblem::NotElmo) => {
-                    "این نشانی پاسخ داد، ولی صفحه ورود سامانه حضور و غیاب نیست."
-                }
-                Some(ConnectionProblem::Unknown) | None => "وصل نشد. نشانی و شبکه را نگاه کن.",
+                Some(ConnectionProblem::BadUrl) => words::test::BAD_ADDRESS,
+                Some(ConnectionProblem::Unreachable) => words::test::UNREACHABLE,
+                Some(ConnectionProblem::Certificate) => words::test::CERTIFICATE,
+                Some(ConnectionProblem::Server) => words::test::SERVER,
+                Some(ConnectionProblem::NotElmo) => words::test::NOT_ELMO,
+                Some(ConnectionProblem::Unknown) | None => words::test::UNKNOWN,
             }
             .to_string(),
         );
@@ -238,7 +233,7 @@ fn TestResult(result: Result<ConnectionTestDto, String>, user: String) -> impl I
         <div class=class role="status" style="flex-direction: column; align-items: stretch; gap: 4px">
             {lines.into_iter().map(|l| view! { <span>{l}</span> }).collect_view()}
             {t.detail.map(|d| view! { <span class="sub ltr">{d}</span> })}
-            <span class="sub">"تست اتصال رمز را نمی‌فرستد، پس ورود ناموفق ثبت نمی‌شود."</span>
+            <span class="sub">{words::TEST_NOTE}</span>
         </div>
     }
     .into_any()
