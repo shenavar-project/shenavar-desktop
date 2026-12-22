@@ -145,7 +145,7 @@ pub fn TitleBar() -> impl IntoView {
         <div class="titlebar" class:mac=mac data-tauri-drag-region="true">
             <div class="tb-side" data-tauri-drag-region="true"></div>
             // On macOS the system writes the window's title here itself.
-            <div class="tb-title" data-tauri-drag-region="true">{(!mac).then_some(text::day::timeline::FLOAT)}</div>
+            <div class="tb-title" data-tauri-drag-region="true">{(!mac).then_some(text::common::APP_NAME)}</div>
             <div class="tb-controls">
                 <button class="tb-btn" type="button" aria-label=text::today::WIDGET title=text::today::WIDGET
                     on:click=|_| leptos::task::spawn_local(async { let _ = crate::api::toggle_widget().await; })

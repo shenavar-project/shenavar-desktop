@@ -209,7 +209,7 @@ pub fn Playground() -> impl IntoView {
                         <ClockInput id=format!("sim-{}-a-{}", what, r.key) value=r.from placeholder=words::times::OUT_EXAMPLE label=words::times::From { what, from }.to_string()/>
                         <span class="sub">{to}</span>
                         <ClockInput id=format!("sim-{}-b-{}", what, r.key) value=r.to placeholder=words::times::BACK_EXAMPLE label=words::times::From { what, from: to }.to_string()/>
-                        <button class="sim-del" type="button" title=text::day::inputs::WITHDRAW aria-label=words::times::remove(what)
+                        <button class="sim-del" type="button" title=text::common::REMOVE aria-label=words::times::remove(what)
                             on:click=move |_| list.update(|v| v.retain(|x| x.key != r.key))><Icon d=ICON_REMOVE/></button>
                     </span>
                 </div>

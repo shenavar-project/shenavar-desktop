@@ -286,7 +286,7 @@ pub fn tray_text(t: &TodayDto) -> (String, Option<String>) {
         ExitState::DayOff => (text::today::headline::DAY_OFF.into(), None),
         ExitState::DailyLeave => (text::today::headline::DAILY_LEAVE.into(), None),
         ExitState::Incomplete { .. } => (text::today::headline::INCOMPLETE.into(), None),
-        ExitState::Unknown => (text::day::timeline::FLOAT.into(), None),
+        ExitState::Unknown => (text::common::APP_NAME.into(), None),
     }
 }
 
@@ -433,7 +433,7 @@ fn note_now(core: Arc<AppCore>, app: AppHandle, kind: PunchKind) {
             }
         };
         if let Some(why) = cannot_note(kind, &today) {
-            tell(&app, text::send::result::NOT_FILED, why);
+            tell(&app, text::notice::noted::FAILED, why);
             return;
         }
         match core.note_now(kind).await {
@@ -446,7 +446,7 @@ fn note_now(core: Arc<AppCore>, app: AppHandle, kind: PunchKind) {
                 tracing::warn!(error = %e, "noting from the tray failed");
                 tell(
                     &app,
-                    text::send::result::NOT_FILED,
+                    text::notice::noted::FAILED,
                     text::notice::noted::TRY_AGAIN,
                 );
             }
@@ -456,13 +456,7 @@ fn note_now(core: Arc<AppCore>, app: AppHandle, kind: PunchKind) {
 
 /// Builds the tray; `run` keeps its lines up to date.
 pub fn build(app: &AppHandle, core: Arc<AppCore>) -> tauri::Result<Tray> {
-    let status = MenuItem::with_id(
-        app,
-        "status",
-        text::day::timeline::FLOAT,
-        false,
-        None::<&str>,
-    )?;
+    let status = MenuItem::with_id(app, "status", text::common::APP_NAME, false, None::<&str>)?;
     let balance = MenuItem::with_id(app, "balance", "", false, None::<&str>)?;
     let arrive = MenuItem::with_id(app, "arrive", text::menu::ENTRY_NOW, true, None::<&str>)?;
     let leave = MenuItem::with_id(app, "leave", text::menu::EXIT_NOW, true, None::<&str>)?;
@@ -492,7 +486,7 @@ pub fn build(app: &AppHandle, core: Arc<AppCore>) -> tauri::Result<Tray> {
         ],
     )?;
     let mut tray = TrayIconBuilder::with_id("main")
-        .tooltip(text::day::timeline::FLOAT)
+        .tooltip(text::common::APP_NAME)
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(move |app, event| {
@@ -606,8 +600,8 @@ fn names_text(names: &[String]) -> String {
     match names {
         [] => String::new(),
         [one] => one.clone(),
-        [rest @ .., last] => text::issues::header::DaysAnd {
-            days: rest.join(text::common::LIST_COMMA),
+        [rest @ .., last] => text::notice::birthday::NamesAnd {
+            names: rest.join(text::common::LIST_COMMA),
             last,
         }
         .to_string(),
@@ -617,9 +611,9 @@ fn names_text(names: &[String]) -> String {
 /// The notification of colleagues' birthdays today (Settings, «تولد همکاران»).
 fn birthdays_text(names: &[String]) -> (String, String) {
     let title = if names.len() == 1 {
-        text::secret::birthday::COLLEAGUE
+        text::notice::birthday::TITLE_ONE
     } else {
-        text::settings::alerts::COLLEAGUES
+        text::notice::birthday::TITLE_MANY
     };
     (
         title.to_string(),
@@ -713,7 +707,7 @@ pub async fn run(core: Arc<AppCore>, app: AppHandle, tray: Tray) {
         // Nothing is shown or notified until the disclaimer is accepted (asked 1405/09/25).
         if !core.disclaimer_accepted().await {
             let _ = tray.status.set_text(text::notice::noted::ACCEPT_FIRST);
-            let _ = tray.icon.set_tooltip(Some(text::day::timeline::FLOAT));
+            let _ = tray.icon.set_tooltip(Some(text::common::APP_NAME));
             tokio::select! {
                 _ = changed.notified() => {}
                 _ = tokio::time::sleep(Duration::from_secs(60)) => {}

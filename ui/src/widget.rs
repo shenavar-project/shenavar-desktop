@@ -254,7 +254,7 @@ fn card(d: Data) -> impl IntoView {
     };
     view! {
         <div class="wg-bar" data-tauri-drag-region="true">
-            <span class="wg-brand" data-tauri-drag-region="true">{text::day::timeline::FLOAT}</span>
+            <span class="wg-brand" data-tauri-drag-region="true">{text::common::APP_NAME}</span>
             <span class="wg-spacer" data-tauri-drag-region="true"></span>
             <button class="wg-btn" type="button" aria-label=words::bar::OPEN title=words::bar::OPEN on:click=open>
                 <svg class="ico" viewBox="0 0 24 24" aria-hidden="true">
@@ -293,7 +293,7 @@ fn card(d: Data) -> impl IntoView {
                 <span class="wg-fill" style=format!("width: {percent}%")></span>
             </div>
             <div class="wg-foot">
-                <span class="sub">{text::calendar::cell::since(required)}</span>
+                <span class="sub">{words::figure::of(required)}</span>
                 <button class="wg-link" type="button" on:click=sync>{text::settings::sync::BUTTON}</button>
             </div>
         </div>

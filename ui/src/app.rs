@@ -668,7 +668,7 @@ fn Sidebar() -> impl IntoView {
         <aside class="side glass" class:has-pill=move || pill.get().is_some() aria-label=words::SIDEBAR node_ref=side>
             <span class=move || if glide.get() { "nav-pill glide" } else { "nav-pill" } style=pill_style aria-hidden="true"></span>
             <div class="brand">
-                {text::settings::window::TITLE_BAR_OURS} <small>{words::SUBTITLE}</small>
+                {text::common::APP_NAME} <small>{words::SUBTITLE}</small>
                 // The build this window is, at the far end of the row: «درباره» spells it out.
                 <small class="ver" title=text::settings::sync::version_n(format::fa(env!("CARGO_PKG_VERSION")))>
                     {format::fa(env!("CARGO_PKG_VERSION"))}

@@ -527,7 +527,7 @@ pub fn Settings() -> impl IntoView {
                     <div class="row">
                         <span>{format::long_date(d.jalali(), d.weekday())}</span>
                         <button class="btn sm danger" type="button"
-                            on:click=move |_| save_remote(days.clone(), rest.clone(), remind)>{text::day::inputs::WITHDRAW}</button>
+                            on:click=move |_| save_remote(days.clone(), rest.clone(), remind)>{text::common::REMOVE}</button>
                     </div>
                 }
             })

@@ -185,7 +185,7 @@ pub fn NotedTimes(
                             error.set(None);
                             editing.set(true);
                         }>{words::CHANGE}</button>
-                        {any_note.then(|| view! { <button class="btn" type="button" on:click=move |_| save(None)>{text::day::inputs::WITHDRAW}</button> })}
+                        {any_note.then(|| view! { <button class="btn" type="button" on:click=move |_| save(None)>{text::common::REMOVE}</button> })}
                     </span>
                 </div>
             }.into_any()

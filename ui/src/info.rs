@@ -37,7 +37,7 @@ static TODAY: Info = Info {
     title: text::calendar::nav::TODAY,
     lead: words::today::LEAD,
     points: &[
-        (text::settings::alerts::LEAVE, words::today::LEAVE),
+        (words::today::LEAVE_TITLE, words::today::LEAVE),
         (words::today::CORE_TITLE, words::today::CORE),
         (words::today::MISSING_TITLE, words::today::MISSING),
     ],

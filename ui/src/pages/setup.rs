@@ -147,7 +147,7 @@ pub fn Setup() -> impl IntoView {
                                 prop:value=move || username.get() on:input=move |e| username.set(event_target_value(&e))/>
                         </div>
                         <div class="frow">
-                            <label for="pass">{text::info::settings::PASSWORD_TITLE}</label>
+                            <label for="pass">{words::PASSWORD}</label>
                             <input class="input ltr" id="pass" type="password" autocomplete="current-password" required
                                 prop:value=move || password.get() on:input=move |e| password.set(event_target_value(&e))/>
                         </div>
@@ -179,7 +179,7 @@ pub fn Setup() -> impl IntoView {
                     </button>
                     <a class="btn" href="/">{text::calendar::menu::CANCEL}</a>
                     <button class="btn pri" type="submit" disabled=move || busy.get()>
-                        {move || if busy.get() { words::button::SIGNING_IN } else { text::calendar::table::column::ENTRY }}
+                        {move || if busy.get() { words::button::SIGNING_IN } else { words::button::SIGN_IN }}
                     </button>
                 </div>
             </form>

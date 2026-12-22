@@ -49,7 +49,7 @@ fn view(a: AboutDto) -> impl IntoView {
         <header class="about-head">
             <img src="/assets/icon.png" alt="" width="72" height="72"/>
             <div class="stack" style="gap: 2px">
-                <h1 class="lt">{text::day::timeline::FLOAT}</h1>
+                <h1 class="lt">{text::common::APP_NAME}</h1>
                 <p class="sub">{words::SUBTITLE}</p>
                 <p class="sub">{words::Version { version: fa(&a.app_version), system: os_name(&a.os) }.to_string()}</p>
             </div>
