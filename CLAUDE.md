@@ -49,7 +49,7 @@ app/           Tauri app: commands (versioned DTOs), tray, notifications, update
 ui/            Leptos frontend; runs only in the app window, data only via Tauri commands (`ui/src/api.rs`)
 docs/updates.md        the updater: `latest.json` on the latest published release (the repo is public)
 docs/signing.md        Windows signing; docs/release-secrets.md: every release secret of both apps
-scripts/update-manifest.py  finishes the draft release's `latest.json` (notes, macOS keys) in the release workflow
+scripts/update-manifest.py  writes the draft release's `latest.json` from its `.sig` files in the release workflow
 ```
 
 Builds that carry a value from the environment (`option_env!`, never in the source, so the public repo names no

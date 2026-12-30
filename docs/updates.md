@@ -43,10 +43,10 @@ with the commands that set them: `docs/release-secrets.md`.
 ## Each desktop release
 
 1. As always: bump the version, the CHANGELOG section, `make tag`, push the tag.
-2. `release.yml` builds the draft. With the key set, the draft also has `*.sig` files and `latest.json`,
-   and its last job (`scripts/update-manifest.py`) puts the CHANGELOG section in as the notes and lists a
-   universal macOS build for both chips; without the key the run warns and installed copies won't hear
-   of this release.
+2. `release.yml` builds the draft. With the key set, the draft also has `*.sig` files, and once every build
+   is in, the last job (`scripts/update-manifest.py`) writes `latest.json` from them, with the CHANGELOG
+   section as the notes; it fails if an installer is missing. Without the key the run warns and installed
+   copies won't hear of this release. **Don't publish a draft whose run isn't green**: re-run its failed jobs.
 3. Review the draft, then **Publish release**.
 4. Installed copies see it within 6 hours (30 s after their next start), or at once from
    «درباره» → «بررسی به‌روزرسانی».

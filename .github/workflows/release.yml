@@ -15,8 +15,8 @@
 # warning. macOS stays ad-hoc signed: notarizing needs an Apple Developer ID.
 #
 # Updates (docs/updates.md): with TAURI_SIGNING_PRIVATE_KEY set, the bundles are also signed with the
-# updater key and the draft gets the .sig files and latest.json, which the last job finishes (the
-# CHANGELOG section as its notes). Installed copies read releases/latest/download/latest.json, so
+# updater key and the draft gets the .sig files; the last job writes latest.json from them, once every
+# build is in (the CHANGELOG section as its notes). Installed copies read releases/latest/download/latest.json, so
 # publishing the draft is what they see.
 #
 # The core is the `core/` submodule (shenavar-project/shenavar-core), fetched at the recorded commit by
@@ -251,6 +251,9 @@ jobs:
             Windows: signed with the company certificate; on a PC that doesn't trust it, choose "More info → Run anyway".
             macOS (not notarized): open the app once, then System Settings → Privacy & Security → "Open Anyway".
           releaseDraft: true
+          # Each build would download, edit and replace the same latest.json; two at once lost entries
+          # and failed a build (v1.2.0). The `manifest` job writes it instead.
+          includeUpdaterJson: false
       - name: Portable zip
         if: runner.os == 'Windows'
         shell: pwsh
@@ -291,19 +294,23 @@ jobs:
           if-no-files-found: error
 
   manifest:
-    name: Finish latest.json
+    name: Write latest.json
     needs: [build]
-    if: ${{ startsWith(github.ref, 'refs/tags/') && !failure() && !cancelled() }}
+    # Not `!failure()`: a build that never got a runner counts as cancelled and would pass it.
+    if: ${{ startsWith(github.ref, 'refs/tags/') && !cancelled() && needs.build.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - name: The CHANGELOG section as its notes, a universal macOS build for both chips
+      - name: From the draft's .sig files, with the CHANGELOG section as its notes
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if ! gh release download "$GITHUB_REF_NAME" -p latest.json -D "$RUNNER_TEMP"; then
-            echo "::warning::the draft has no latest.json (TAURI_SIGNING_PRIVATE_KEY unset?): installed copies won't see this release"
+          assets="$(gh release view "$GITHUB_REF_NAME" --json assets --jq '.assets[].name')"
+          if ! grep -q '\.sig$' <<< "$assets"; then
+            echo "::warning::the draft has no .sig files (TAURI_SIGNING_PRIVATE_KEY unset?): installed copies won't see this release"
             exit 0
           fi
-          python3 -I scripts/update-manifest.py desktop "$RUNNER_TEMP/latest.json" "${GITHUB_REF_NAME#v}"
+          gh release download "$GITHUB_REF_NAME" -p '*.sig' -D "$RUNNER_TEMP/sigs"
+          python3 -I scripts/update-manifest.py desktop "$RUNNER_TEMP/latest.json" "${GITHUB_REF_NAME#v}" \
+            "$RUNNER_TEMP/sigs" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME"
           gh release upload "$GITHUB_REF_NAME" "$RUNNER_TEMP/latest.json" --clobber
