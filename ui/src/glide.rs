@@ -90,10 +90,9 @@ fn next_frame(f: impl FnOnce() + 'static) {
 
 /// When all that was started together is over, and is cancelled. WebKitGTK keeps much of what an animation that has run
 /// to its end was for (its element, all that is in it, and what they were drawn with), even once the page has let go of
-/// it: 1.4 MB for each time the sheet opened and closed. With them cancelled and the pictures emptied (`fade_off`) it
-/// is 0.9; with reduced motion it levels off, so the rest comes with the motion too and isn't explained yet
-/// (1405/10/08). Later than any of them ends: the sheet and the
-/// pictures are gone by then, so nothing that faded off comes back.
+/// it: 1.4 MB for each time the sheet opened and closed. The rest was the pictures, kept until WebKit collected them
+/// (`empty`); it levels off (1405/10/09). Later than any of them ends: the sheet and the pictures are gone by then, so
+/// nothing that faded off comes back.
 const SPENT: std::time::Duration = std::time::Duration::from_millis(1200);
 
 /// Holds `m` at its start until the page has drawn what changed, and lets all that is held go in the same frame.
@@ -381,6 +380,8 @@ const WORDS: &str = ".ct-in";
 /// How a thing looked, to lie over what takes its place and fade off it.
 struct Picture {
     copy: web_sys::HtmlElement,
+    /// The days in it, which a script has had in its hands (`empty`).
+    days: Vec<web_sys::Element>,
     at: Place,
     /// What scrolls in it, by its class, and how far it had.
     scrolled: Option<i32>,
@@ -402,11 +403,12 @@ impl Picture {
             .dyn_into::<web_sys::HtmlElement>()
             .ok()?;
         // Only its picture: not to be found as a day, pressed or read out.
-        let days = copy.query_selector_all("[data-day]").ok()?;
-        for n in 0..days.length() {
-            if let Some(Ok(d)) = days.item(n).map(|d| d.dyn_into::<web_sys::Element>()) {
-                let _ = d.remove_attribute("data-day");
-            }
+        let found = copy.query_selector_all("[data-day]").ok()?;
+        let days: Vec<web_sys::Element> = (0..found.length())
+            .filter_map(|n| found.item(n)?.dyn_into().ok())
+            .collect();
+        for d in &days {
+            let _ = d.remove_attribute("data-day");
         }
         let going = window()
             .get_computed_style(&moving(&el).first().cloned().unwrap_or(el.clone()))
@@ -423,6 +425,7 @@ impl Picture {
             .filter(|&t| t > 0);
         Some(Picture {
             copy,
+            days,
             at,
             scrolled,
             going,
@@ -474,11 +477,10 @@ impl Picture {
         } else if by.1 != 0.0 {
             play(&self.copy, &[("transform", "none", &to)], go);
         }
-        // Emptied before it goes, or WebKitGTK keeps the whole of it (`SPENT`).
         let gone = frame.clone();
         let leave = move || {
-            gone.replace_children_with_node_0();
             gone.remove();
+            empty(gone, self.copy, self.days);
         };
         match play(
             &frame,
@@ -492,6 +494,23 @@ impl Picture {
             None => leave(),
         }
     }
+}
+
+/// Takes a picture that has left the page apart. What a script has held (the picture, each day in it) keeps all that is
+/// in it until WebKit next collects its garbage, and that is rare in a small page: the memory went up by some 50 MB
+/// before it did (1405/10/09). Not at once: the page's watcher (`follow_rows`) is told of what is taken out of a picture
+/// that has only just gone, and what it is told keeps it as long.
+fn empty(frame: web_sys::HtmlElement, copy: web_sys::HtmlElement, days: Vec<web_sys::Element>) {
+    set_timeout(
+        move || {
+            frame.replace_children_with_node_0();
+            copy.replace_children_with_node_0();
+            for d in &days {
+                d.replace_children_with_node_0();
+            }
+        },
+        std::time::Duration::from_millis(50),
+    );
 }
 
 /// What moves of `el`: the rows on each of its cards, or itself.

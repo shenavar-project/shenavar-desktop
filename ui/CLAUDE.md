@@ -125,7 +125,9 @@ https://claude.ai/artifact/SBS9JcNiiU9Q55VgvdBmar). The canvas gives looks and w
 - WebKitGTK gives a layer's graphics memory back only while it draws, three seconds after the layer's last use. A page at rest kept
   the last few screens' (1.5 GB where 0.6 is needed): `motion::follow_rest` draws one pixel a few times once the user stops.
 - WebKitGTK also keeps much of what a finished animation was for, and of a removed clone: `glide::begin` cancels what it started
-  once it is over (after `SPENT`; one that runs longer is left alone, and kept), and a picture is emptied before it is removed. 1.4 → 0.9 MB each time the sheet opens and closes.
+  once it is over (after `SPENT`; one that runs longer is left alone, and kept), and a picture is taken
+  apart once it is gone (`glide::empty`): whatever a script held keeps all that is in it until the next collection. Memory climbs for the first 100 or so
+  openings of the sheet and then stays: measure at least 200, or it looks like a leak without end (it did, at 26 and 78).
   Measuring it, count the `.cal-leaf`s too: with another sheet width there were none, and the figure looked twice as good.
 - WebKitGTK lifts a whole word by two pixels when its element ends in a tanwin («قبلاً» alone in a span): use another word there.
 - `.sel` alone is a drop-down (`style.css`, `inline-flex`): a chosen row needs a `display` of its own.

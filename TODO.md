@@ -15,8 +15,9 @@ Build order lives in [CLAUDE.md](CLAUDE.md), the rules in [core/CLAUDE.md](core/
 Built on the desktop (`docs/superpowers/plans/2026-12-28-desktop-redesign.md`; what was decided: `core/docs/decisions.md`).
 
 - [x] **At the release:** the version the slides are set for (`ui::tour::NEWS_FOR`, 1.2.0) is the version released
-- [ ] **Memory still grows with the calendar's motion**: 0.9 MB each time the sheet opens and closes (1.4 before `glide::SPENT`, none in
-      1.1.1, none with reduced motion). The pictures (`glide::Picture`) are most of it; what WebKit keeps of them isn't found
+- [x] **Memory with the calendar's motion** (1405/10/09): not a leak without end. Over 600 openings of the sheet it levels off after about 120,
+      at 239 MB in the table and 228 in the grid (282 and 238 before `glide::empty`; about 200 and 180 with reduced motion, over 160).
+      Measured in WebKitGTK only
 - [ ] **Look at it on Windows and macOS**: the clear look (acrylic, vibrancy), the bent glass (WebView2), Shenavar's own title
       bar, the window's size after a restart, the widget at 320×236. Only Linux could be looked at here
 - [ ] **The phone** has none of it yet and waits for the user's word (a note on a day and a day left out of the balance came
