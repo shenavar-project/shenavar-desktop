@@ -1,0 +1,240 @@
+/* Shenavar's tokens. The redesign's values (1405/10/07) under the names every screen already uses.
+   A skin sets a handful of them (css/skins.css): ink, card, page, sky, accent; the rest follows by
+   formula from those, per mode. Status colors are the same in every skin.
+
+   Two surfaces: `--page` (with `--sky`, `--sky2` and a skin's `--deco`) is behind everything, `--win` is a
+   card on it. Glass (`css/glass.css`) floats over both. */
+
+@font-face {
+  font-family: "Vazirmatn";
+  src: url("assets/fonts/Vazirmatn-wght.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: light;
+  /* Ink. The second one is 5.3:1 or better on the page and on a card. */
+  --label: #17191c;
+  --label2: #5e6267;
+  --label3: var(--label2);
+  /* Surfaces. */
+  --win: #ffffff;
+  --page: #eeeef0;
+  --sky: var(--page);
+  --sky2: var(--page);
+  /* The lamp's light on the page, in the page's own gray. Color is under the glass alone (`--tone`). */
+  --deco: radial-gradient(75% 85% at 100% 0%, rgba(255, 255, 255, .95), transparent 70%);
+  --off: color-mix(in srgb, var(--holiday) 15%, var(--win));
+  --group: var(--win);
+  --sep: color-mix(in srgb, var(--label) 10%, transparent);
+  --fill: color-mix(in srgb, var(--label) 6%, transparent);
+  --fill2: color-mix(in srgb, var(--label) 4%, transparent);
+  --zebra: color-mix(in srgb, var(--label) 2.5%, transparent);
+  --field: var(--fill);
+  --field-b: transparent;
+  --menu-ink: var(--label);
+
+  /* The accent: links, the main button, today, what is selected. */
+  --accent: #0a5ab5;
+  --on-accent: #ffffff;
+  --sel: color-mix(in srgb, var(--accent) 13%, transparent);
+  /* The accent as words on its own tint. */
+  --on: color-mix(in srgb, var(--accent) var(--om), var(--label));
+  --om: 72%;
+  /* Time at work: the ink itself. Every hue is taken by a meaning, or by what can be pressed (1405/10/08). Blue was
+     tried again and not wanted ("bring the timeline bar the newest design"): the words under a bar name its parts. */
+  --presence: color-mix(in srgb, var(--label) 74%, var(--win));
+  /* The app's own water blue: its mark. */
+  --w1: #2169dc;
+  --today: var(--accent);
+
+  /* Status (CLAUDE.md): green good, yellow leave, red a problem, sky blue remote, gray a day off. Orange is only a
+     warning. What waits for an approval has no hue but a shape, the half-filled disc (`.dot.pending`): it was yellow,
+     and so was leave (1405/10/08). `-t` is the same meaning as words, dark enough to read. */
+  --approved: #34c759;
+  --pending: color-mix(in srgb, var(--label) 58%, var(--win));
+  --rejected: #ff3b30;
+  --missing: #8e8e93;
+  --leave: #ffcc00;
+  --leave-hourly: color-mix(in srgb, var(--leave) 72%, #b38600);
+  --holiday: #8e8e93;
+  --telework: #1fa8dc;
+  --deficit: #ff3b30;
+  --core-deficit: #ff3b30;
+  --warn: #ff9500;
+  --approved-t: #19723a;
+  --rejected-t: #b4140a;
+  --deficit-t: #b4140a;
+  --warn-t: #985000;
+  --core-tint: #30b0c7;
+  /* A whole day's fill, mixed into the card. */
+  --day-leave: #ffcc00;
+  --day-leave-p: 22%; --day-short-p: 6%;
+  --day-off-p: 13%;
+  /* The calendar's bars: over the line, under it. */
+  --bar-ok: #2aa84f;
+  --bar-bad: #e0271c;
+  /* The user's own noted times: blue in every skin, an indigo one. The accent, remote work and this were three
+     blues a step apart (1405/10/08). */
+  --note: #4b54dc;
+  /* Badges that count problems. */
+  --badge: #d1190d;
+  /* Those with none that costs anything (asked 1405/09/25: yellow). */
+  --badge-low: #ffcc00;
+  /* Not statuses: Problems' tile, birthdays. */
+  --indigo: #5856d6;
+  --party: #ff2d55;
+  --muted: var(--label2);
+
+  /* Glass. `--gk` is how much of it («میزان شیشه», `app::apply_saved_shape`): 0 frosted, 1 clear, the usual look in the
+     middle. A pane is one tint (`--gt` a small one's, `--gtl` a large one's) over what is behind it: more glass is less
+     tint, less blur (`--gbk`) and a brighter edge. Each curve is bent so its middle is already clear (38, 36, 62, 78%).
+     A list or a dialog over the page keeps more, so its words stay readable at either end: `--glass` a capsule, `--sg`
+     the side bar and the sheet, `--menu` a list, `--dg` a dialog. */
+  --gk: .5;
+  --gt: var(--win);
+  --gtl: var(--win);
+  --glass: color-mix(in srgb, var(--gt) calc(90% - 130% * var(--gk) + 52% * var(--gk) * var(--gk)), transparent);
+  --sg: color-mix(in srgb, var(--gtl) calc(92% - 146% * var(--gk) + 68% * var(--gk) * var(--gk)), transparent);
+  --menu: color-mix(in srgb, var(--gtl) calc(96% - 80% * var(--gk) + 24% * var(--gk) * var(--gk)), transparent);
+  --dg: color-mix(in srgb, var(--gtl) calc(98% - 44% * var(--gk) + 8% * var(--gk) * var(--gk)), transparent);
+  --gbk: calc(1.7 - 1.3 * var(--gk));
+  --gs: calc(1.2 + .9 * var(--gk));
+  --g1: rgba(255, 255, 255, 1);
+  --g2: rgba(255, 255, 255, .75);
+  --g3: rgba(23, 25, 28, .085);
+  --g4: rgba(23, 25, 28, .13);
+  --g5: rgba(23, 25, 28, .15);
+  /* Glass is lit by one lamp, over the window's top right corner. `--edge` is what a pane's edge does with it: bright
+     where it faces the lamp, bright again at the far corner where the light comes out. `--shine` is the light on
+     top of a small pane; a large one has none, or it reads as brushed metal (1405/10/08). All of it is a shadow and a
+     gradient, drawn with the pane once: a ring cut out with a mask was drawn again on every frame anything moved. */
+  /* A trace of color in the glass and nowhere else: `--tone` in the side bar, the same all over; `--cast` in a small pane. */
+  --tone: color-mix(in srgb, var(--accent) 9%, transparent);
+  --cast: linear-gradient(color-mix(in srgb, var(--accent) 7%, transparent), color-mix(in srgb, var(--accent) 3%, transparent));
+  /* A press lights a pane from within. */
+  --lit: color-mix(in srgb, var(--accent) 34%, transparent);
+  /* How much of the page the toolbar's soft edge lets through (`--veil`, shell.css). */
+  --vk: 64%;
+  --shine: linear-gradient(rgba(255, 255, 255, calc(.7 * var(--gk))), rgba(255, 255, 255, 0) 58%);
+  --edge: inset -1.2px 1.2px 1px -.7px rgba(255, 255, 255, calc(.7 + .3 * var(--gk))), inset 1.2px -1.2px 1px -.7px rgba(255, 255, 255, calc(.5 + .5 * var(--gk))), inset 0 -2px 3px -2px rgba(23, 25, 28, calc(.22 * var(--gk))), 0 0 0 .5px rgba(23, 25, 28, calc(.1 + .1 * var(--gk)));
+  --lens: inset -1.2px 1.2px 1px -.7px #ffffff, inset 1.2px -1.2px 1px -.7px rgba(255, 255, 255, .9), 0 0 0 .5px rgba(23, 25, 28, .10), 0 2px 6px rgba(23, 25, 28, .14);
+  /* The light a small pane throws back under the pointer (`motion::follow_light`). */
+  --glow: rgba(255, 255, 255, calc(.35 + .6 * var(--gk)));
+  /* A large pane is thicker: a brighter edge with a line of shade inside it, and a softer, deeper shadow (`--deep`), which a
+     small one has only while the page passes under it. */
+  --edge-l: inset 0 0 0 1px rgba(255, 255, 255, calc(.5 + .4 * var(--gk))), inset -2px 2px 2px -1px #ffffff, inset 2px -2px 2px -1px rgba(255, 255, 255, .9), inset 0 -10px 18px -12px rgba(23, 25, 28, .12), 0 0 0 .5px rgba(23, 25, 28, .2);
+  --deep: 0 3px 8px -2px rgba(23, 25, 28, .12), 0 18px 44px -10px rgba(23, 25, 28, .3);
+  --deep-s: 0 2px 5px -1px rgba(23, 25, 28, .14), 0 8px 20px -4px rgba(23, 25, 28, .26);
+  --bead: rgba(255, 255, 255, .86);
+  /* A bead while it is held (switches, sliders, segments): clear glass, seen by its edge. */
+  --clear: rgba(255, 255, 255, .34);
+  --clear-e: inset 0 0 0 1.5px rgba(255, 255, 255, .95), inset 0 -3px 5px -2px rgba(23, 25, 28, .22), 0 0 0 .5px rgba(23, 25, 28, .28), 0 4px 11px rgba(23, 25, 28, .3);
+  --btn-sh: inset -1.2px 1.2px 1px -.7px rgba(255, 255, 255, .7), inset 1.2px -1.2px 1px -.7px rgba(255, 255, 255, .4), 0 1px 2px rgba(23, 25, 28, .16);
+  --glass-b: transparent;
+  --glass-sh: 0 10px 30px rgba(23, 25, 28, .10);
+  --hi: transparent;
+  /* The first run's water: a lit crest and the shade under it. */
+  --wl: rgba(255, 255, 255, .85);
+  --wd: color-mix(in srgb, var(--label) 6.4%, transparent);
+
+  /* Every radius is multiplied by it: the look's own share (`--kr`, 0 in one without round corners) times the user's
+     («گردی گوشه‌ها», `app::apply_saved_shape`). */
+  --kr: 1;
+  --ur: 1;
+  --r: calc(var(--kr) * var(--ur));
+  /* The pointer's light on a capsule: none in a skin without glass. */
+  --gloss: 1;
+  --side-w: 212px;
+  --bar-h: 0px;
+
+  /* Motion: four times and two curves for the whole app (`motion::T1` … `T4`, `EASE`, `SPRING`; `ui/tests/rhythm.rs`).
+     A press · a color, a fade, what leaves · what moves, folds or comes in · a day's sheet, a month, a dialog.
+     `ease` is for colors and fades. The springs were `linear()` lists of points; these are the same to the eye. */
+  --t1: .12s;
+  --t2: .18s;
+  --t3: .28s;
+  --t4: .44s;
+  --ease-out: cubic-bezier(.22, .9, .24, 1);
+  --ease-move: cubic-bezier(.2, .15, .2, 1);
+  --sp: cubic-bezier(.3, 1.3, .5, 1);
+}
+/* Shenavar's own title bar is on (`titlebar::TitleBar`). */
+html[data-own-bar] { --bar-h: 36px; }
+
+:root[data-mode="dark"] {
+  color-scheme: dark;
+  /* Graphite, as the light one is a neutral gray: the only blue is the accent's (1405/10/08). */
+  --label: #ededee;
+  --label2: #a6a8ad;
+  --win: #232427;
+  --page: #161719;
+  --sky: var(--page);
+  --sky2: var(--page);
+  --deco: radial-gradient(70% 90% at 100% 0%, rgba(168, 186, 210, .17), transparent 72%), radial-gradient(65% 75% at 0% 100%, rgba(168, 186, 210, .085), transparent 74%);
+  --sep: color-mix(in srgb, var(--label) 12%, transparent);
+  --fill: color-mix(in srgb, var(--label) 11%, transparent);
+  --fill2: color-mix(in srgb, var(--label) 7%, transparent);
+  --zebra: color-mix(in srgb, var(--label) 3.5%, transparent);
+  --accent: #6bb6ff;
+  --on-accent: #062033;
+  --sel: color-mix(in srgb, var(--accent) 18%, transparent);
+  --om: 52%;
+  --w1: #1f62cc;
+  --approved: #30d158;
+  --rejected: #ff453a;
+  --missing: #98989d;
+  --leave: #ffd60a;
+  --leave-hourly: color-mix(in srgb, #ffd60a 70%, #ffffff);
+  --holiday: #98989d;
+  --telework: #4cc3ee;
+  --deficit: #ff453a;
+  --core-deficit: #ff453a;
+  --warn: #ff9f0a;
+  --approved-t: #5fe08a;
+  --rejected-t: #ff8a80;
+  --deficit-t: #ff8a80;
+  --warn-t: #ffb74d;
+  --core-tint: #40c8e0;
+  --day-leave: #ffae00;
+  --day-leave-p: 24%; --day-short-p: 11%;
+  --day-off-p: 8%;
+  --bar-ok: #2fa552;
+  --bar-bad: #e0352b;
+  --indigo: #5e5ce6;
+  --note: #8d95ff;
+  --party: #ff375f;
+  --gt: color-mix(in srgb, var(--label) 22%, var(--win));
+  --gtl: color-mix(in srgb, var(--label) 9%, var(--win));
+  --gs: calc(1.1 + .6 * var(--gk));
+  --g1: rgba(255, 255, 255, .34);
+  --g2: color-mix(in srgb, var(--label) 16%, transparent);
+  --g3: rgba(0, 0, 0, .26);
+  --g4: rgba(0, 0, 0, .5);
+  --g5: rgba(0, 0, 0, .42);
+  --shine: linear-gradient(rgba(255, 255, 255, calc(.24 * var(--gk))), rgba(255, 255, 255, 0) 60%);
+  --edge: inset -1.2px 1.2px 1px -.7px rgba(255, 255, 255, calc(.24 + .68 * var(--gk))), inset 1.2px -1.2px 1px -.7px rgba(255, 255, 255, calc(.1 + .5 * var(--gk))), inset 0 0 0 .5px rgba(255, 255, 255, calc(.07 + .14 * var(--gk))), 0 0 0 .5px rgba(0, 0, 0, .5);
+  --lens: inset -1.2px 1.2px 1px -.7px rgba(255, 255, 255, .46), inset 1.2px -1.2px 1px -.7px rgba(255, 255, 255, .22), inset 0 0 0 .5px rgba(255, 255, 255, .1), 0 2px 8px rgba(0, 0, 0, .3);
+  --glow: rgba(255, 255, 255, calc(.08 + .16 * var(--gk)));
+  --tone: color-mix(in srgb, var(--accent) 8%, transparent);
+  --cast: linear-gradient(transparent, transparent);
+  --lit: rgba(255, 255, 255, .26);
+  --vk: 44%;
+  --edge-l: var(--edge);
+  --deep: 0 18px 44px -10px rgba(0, 0, 0, .5);
+  --deep-s: 0 8px 20px -4px rgba(0, 0, 0, .5);
+  --bead: rgba(255, 255, 255, .16);
+  --glass-sh: 0 12px 34px rgba(0, 0, 0, .42);
+  --wl: color-mix(in srgb, var(--label) 15%, transparent);
+  --wd: color-mix(in srgb, var(--label) 6%, transparent);
+}
+/* The first frame, before the page's own code says which mode it is (index.html's splash). */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-mode]) { color-scheme: dark; --label: #ededee; --label2: #a6a8ad; --page: #161719; --accent: #6bb6ff; --fill: rgba(237, 237, 238, .11); }
+}
+
+/* Less see-through, stronger lines: the system's settings. */
+@media (prefers-contrast: more) {
+  :root { --sep: color-mix(in srgb, var(--label) 38%, transparent); --field-b: color-mix(in srgb, var(--label) 60%, transparent); --glass-b: color-mix(in srgb, var(--label) 40%, transparent); }
+}

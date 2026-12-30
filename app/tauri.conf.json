@@ -11,9 +11,11 @@
   },
   "app": {
     "withGlobalTauri": true,
+    "macOSPrivateApi": true,
     "windows": [
       {
         "title": "شناور",
+        "create": false,
         "visible": false,
         "width": 1240,
         "height": 820,

@@ -38,7 +38,7 @@ fn the_app_keeps_no_persian_literals() {
             "crates/sound/src",
             "crates/webshot/src",
         ],
-        &[("ui/src/format.rs", DATES)],
+        &[("ui/src/format.rs", DATES), ("app/src/reminder.rs", DATES)],
     );
     assert!(
         found.is_empty(),

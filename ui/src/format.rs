@@ -55,19 +55,25 @@ pub fn span(m: Minutes) -> String {
     fa(&format!("{}:{:02}", a / 60, a % 60))
 }
 
-/// A leave balance in days of `day` and the rest: `۱۴ روز و ۳:۱۵`, `۲ روز`, `۰:۴۵`,
+/// A leave balance in days of `day` and the rest: `۱۴ روز و ۳:۱۵`, `۲۱ روز و ۵ ساعت`, `۲ روز`, `۰:۴۵`,
 /// `−۰:۳۰` (overdrawn).
 pub fn days_hours(m: Minutes, day: Minutes) -> String {
     let sign = if m < Minutes::ZERO { "−" } else { "" };
     let a = m.0.abs();
     let day = day.0.max(1);
     let (d, rest) = (a / day, Minutes(a % day));
+    // Whole hours are said as such; `۵:۰۰` beside days reads as a clock.
+    let hours = if rest.0 % 60 == 0 {
+        words::duration::hours(num(rest.0 / 60))
+    } else {
+        span(rest)
+    };
     let text = match (d, rest.0) {
-        (0, _) => span(rest),
+        (0, _) => hours,
         (d, 0) => words::duration::days(num(d)),
         (d, _) => words::duration::DaysAnd {
             days: num(d),
-            span: span(rest),
+            span: hours,
         }
         .to_string(),
     };
@@ -176,6 +182,11 @@ pub fn day_month(j: JalaliDate) -> String {
     format!("{} {}", num(j.day), month_name(j.month))
 }
 
+/// `شنبه ۱۱ مهر`.
+pub fn weekday_day(d: Date) -> String {
+    format!("{} {}", weekday_name(d.weekday()), day_month(d.jalali()))
+}
+
 /// `مهر ۱۴۰۵`.
 pub fn month_year(j: JalaliDate) -> String {
     format!("{} {}", month_name(j.month), num(j.year))
@@ -202,6 +213,16 @@ pub fn period_title(label: JalaliDate, range: DateRange) -> String {
         month_year(label)
     } else {
         words::period::title(month_year(label))
+    }
+}
+
+/// `period_title` without its year, for the period today is in.
+pub fn period_name(label: JalaliDate, range: DateRange) -> String {
+    let month = month_name(label.month);
+    if is_jalali_month(range) {
+        month.into()
+    } else {
+        words::period::title(month)
     }
 }
 
@@ -299,7 +320,7 @@ mod tests {
     #[test]
     fn leave_balances_in_days() {
         let day = hm(9, 0);
-        assert_eq!(days_hours(hm(129, 0), day), "۱۴ روز و ۳:۰۰");
+        assert_eq!(days_hours(hm(129, 0), day), "۱۴ روز و ۳ ساعت");
         assert_eq!(days_hours(hm(18, 0), day), "۲ روز");
         assert_eq!(days_hours(hm(0, 45), day), "۰:۴۵");
         assert_eq!(days_hours(Minutes(-136), day), "−۲:۱۶");
@@ -361,7 +382,7 @@ mod tests {
         let month = DateRange::jalali_month(1405, 7).unwrap();
         let pay = DateRange::period(1405, 7, 21).unwrap();
         assert_eq!(period_title(label, month), "مهر ۱۴۰۵");
-        assert_eq!(period_title(label, pay), "دوره مهر ۱۴۰۵");
+        assert_eq!(period_title(label, pay), "دوره‌ی مهر ۱۴۰۵");
         assert_eq!(range_text(pay), "۲۱ شهریور تا ۲۰ مهر");
         assert_eq!((period_word(month), period_word(pay)), ("ماه", "دوره"));
     }

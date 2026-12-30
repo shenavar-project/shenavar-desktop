@@ -1,0 +1,107 @@
+/* Settings, and the calendar's own on its sheet. A row says what it sets on the reading side and shows it on the
+   other; what a choice opens folds open under it. */
+.body.settings { --page-w: 1080px; gap: 12px; padding-top: 14px; }
+.settings > .lt { margin: 0; padding: 0 4px; }
+[data-side="later"] > .set-pane:not([hidden]) { --way: -20px; animation: side-in var(--t3) var(--ease-out) backwards; }
+[data-side="earlier"] > .set-pane:not([hidden]) { --way: 20px; animation: side-in var(--t3) var(--ease-out) backwards; }
+@keyframes side-in { from { opacity: 0; transform: translateX(var(--way)); } }
+.set-pane:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px 16px; align-items: start; }
+.settings .lbl, .panel-b .lbl { gap: 0; }
+.set-col { display: flex; flex-direction: column; gap: 24px; min-width: 0; }
+@container page (max-width: 700px) { .set-pane:not([hidden]) { grid-template-columns: minmax(0, 1fr); } }
+.settings .row > .lbl, .panel-b .row > .lbl { flex: 1 1 0; min-width: 120px; }
+.row > b.v { font-weight: 600; overflow-wrap: anywhere; }
+.row.set-acts { justify-content: flex-start; gap: 8px; }
+.row .hint.bad, .hint.bad { color: var(--rejected-t); overflow-wrap: anywhere; }
+.row > .lbl, .row.off > * { transition: opacity var(--t2) ease; }
+.row.off > .lbl { opacity: .5; }
+.row.block { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 8px; padding: 12px 16px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chips .chipb { --bh: 30px; padding: 0 12px; }
+.settings .chips { gap: 8px; }
+.settings .chips .chipb { padding: 0 16px; }
+.chipb[aria-pressed="true"] { animation: chip-on var(--t3) var(--sp); }
+@keyframes chip-on { 40% { transform: scale(1.07); } }
+/* A row that comes (`.fold-row`): what is under it makes way (`glide::follow_rows`). */
+:is(.settings, .panel-b) .row:has(> .sw, > .sel, > .input, > .acts) { min-height: 54px; flex-wrap: nowrap; }
+:is(.set-pane, .panel-b) .row > .input { width: 130px; text-align: center; font-weight: 600; }
+:is(.set-pane, .panel-b) .clockf { width: 60px; min-width: 0; text-align: center; }
+:is(.set-pane, .panel-b) .acts { flex-wrap: nowrap; }
+:is(.set-pane, .panel-b) .row > .numf { width: 64px; min-width: 0; }
+:is(.settings, .panel-b) .row .sel-btn { width: var(--sel-w, 130px); min-width: 0; }
+.settings .seg button { padding: 0 16px; }
+.saved-mark { display: inline-flex; align-items: center; gap: 4px; margin-inline-start: 8px; font-size: 12px; font-weight: 500; color: var(--approved-t); animation: pop var(--t3) var(--sp) backwards; }
+.saved-mark .ico { width: 13px; height: 13px; stroke-width: 2.4; }
+.saved-mark path { stroke-dasharray: 24; animation: tick-draw var(--t3) .1s var(--ease-out) backwards; }
+
+
+/* The skins as little pictures of themselves. */
+.skins-row { flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 12px; padding-block: 14px 18px; }
+.skins-all > .skins-row { border-bottom: 0; }
+.skins-all { border-bottom: 1px solid var(--sep); }
+.skins-all:last-child { border-bottom: 0; }
+.skins.rest { padding: 8px 16px 18px; }
+/* Four to a row, as many as there are at once (`look::FRONT`). */
+.skins { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px 8px; container-type: inline-size; }
+/* The picture, and the ring around it: no wider than its column. */
+.skin { --sw: min(92px, calc((100cqi - 24px) / 4)); --sh: calc(var(--sw) * .565); }
+.skin { position: relative; display: flex; flex-direction: column; align-items: center; gap: 7px; padding: 0; border: 0; background: none; color: var(--label); font: inherit; font-size: 12px; cursor: pointer; }
+.skin svg { width: var(--sw); height: var(--sh); border-radius: calc(13px * var(--r)); box-shadow: 0 0 0 1px var(--sep); transition: transform var(--t3) var(--sp), box-shadow var(--t3) ease; }
+.skin:hover svg { transform: translateY(-3px) scale(1.04); box-shadow: 0 0 0 1px var(--sep), 0 8px 18px -8px rgba(0, 0, 0, .4); }
+.skin:active svg { transform: scale(.96); }
+.skin[aria-checked="true"] { color: var(--on); font-weight: 700; }
+/* The chosen one's ring is a box of its own: WebKit repaints a growing shadow in strips. */
+.skin::before {
+  content: ""; position: absolute; top: -4px; left: calc(50% - var(--sw) / 2 - 4px); width: calc(var(--sw) + 8px); height: calc(var(--sh) + 8px); box-sizing: border-box;
+  border: 2px solid var(--accent); border-radius: calc(13px * var(--r) + 4px); opacity: 0; transform: scale(.88); transition: transform var(--t4) var(--sp), opacity var(--t2) ease; pointer-events: none;
+}
+.skin[aria-checked="true"]::before, .skin:focus-visible::before { opacity: 1; transform: none; }
+.skin[aria-checked="true"]:hover svg { transform: none; }
+.skin:focus-visible { outline: none; }
+.skin:focus-visible::before { border-width: 3px; }
+.skin-bar { transform-box: fill-box; transform-origin: 100% 50%; transition: transform var(--t4) var(--sp); }
+.skin:hover .skin-bar { transform: scaleX(1.3); }
+
+/* The rules: a changed one gets a dot, and its default as a button; both pop in. What is typed waits in the bar. */
+.settings .rule-row { flex-wrap: nowrap; }
+.settings .rule-row.block { flex-wrap: nowrap; }
+.rule-days { display: flex; align-items: center; justify-content: space-between; min-height: 26px; }
+.rule-acts { flex-wrap: nowrap; justify-content: flex-end; }
+.rule-dot { display: inline-block; width: 7px; height: 7px; margin-inline-start: 6px; border-radius: 50%; vertical-align: middle; background: var(--label); animation: dot-pop var(--t4) var(--sp) backwards; }
+.btn.rule-reset { color: var(--on); animation: pop var(--t3) var(--sp) backwards; }
+.rule-acts .clockf { width: 70px; min-width: 0; text-align: center; }
+.unit-field { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 70px; height: 34px; padding: 0 12px; border: 1px solid transparent; border-radius: calc(10px * var(--r)); background: var(--fill); font-weight: 600; cursor: text; transition: background-color var(--t2) ease, border-color var(--t2) ease, box-shadow var(--t2) ease; }
+.unit-field:hover { background: color-mix(in srgb, var(--label) 9%, transparent); }
+.unit-field:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent); }
+.unit-field .input, .unit-field .input:hover, .unit-field .input:focus { width: var(--n, 2ch); box-sizing: content-box; min-width: 0; height: 30px; padding: 0; border: 0; background: none; box-shadow: none; text-align: center; font-weight: 600; }
+.rule-row:has(+ .unfold.shut) { border-bottom-color: transparent; }
+.rules-bar.glass { --rad: 22px; --e: 2; --gb: 16px; --pane: var(--menu); position: sticky; bottom: 12px; z-index: 5; grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; min-height: 52px; padding: 8px 16px; transition: box-shadow var(--t3) ease, transform var(--t3) var(--sp); }
+.rules-bar.dirty { transform: translateY(-3px); }
+.rules-bar .btn { --bh: 34px; }
+.rules-state { display: inline-flex; align-items: center; gap: 8px; color: var(--label2); animation: fade var(--t3) ease backwards; }
+.rules-state.bad { color: var(--rejected-t); }
+.btn.shake { animation: row-bad var(--t4) ease; }
+
+/* The look's sliders: beside each name, a small piece of what it changes. */
+.shape-n { display: inline-flex; align-items: center; gap: 10px; }
+.shape-n i { flex: none; width: 22px; height: 22px; }
+.shape-radius { border: 2px solid var(--label2); border-bottom-color: transparent; border-left-color: transparent; border-radius: 0 calc(11px * var(--r)) 0 0; }
+.shape-see { border-radius: calc(7px * var(--r)); box-shadow: inset 0 0 0 1px var(--sep);
+  background: linear-gradient(color-mix(in srgb, var(--page) calc(100% - var(--see)), transparent) 0 0), repeating-conic-gradient(var(--label2) 0 25%, transparent 0 50%) 0 0 / 8px 8px; }
+.shape-glass { border-radius: 50%; background: linear-gradient(90deg, var(--label2) 50%, var(--fill) 0); position: relative; overflow: hidden; }
+.shape-glass::after { content: ""; position: absolute; inset: 4px; border-radius: 50%; background: var(--glass); box-shadow: var(--edge); }
+.row.shape { flex-wrap: wrap; gap: 6px 12px; padding-block: 12px; }
+.shape-v { font-weight: 700; }
+.shape-s { display: flex; align-items: center; gap: 10px; flex: 1 0 100%; }
+.shape-s .range { max-width: none; }
+.row.shape.off > * { opacity: .5; }
+.row.shape.off > .shape-n { opacity: 1; }
+/* The glass, tried on a few days: it comes in over them once, then goes with the pointer. */
+.row.try-row { padding: 0; }
+.glass-try { position: relative; flex: 1; height: 116px; overflow: clip; border-radius: calc(16px * var(--r)) calc(16px * var(--r)) 0 0; }
+.try-days { position: absolute; inset: 14px; display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
+.try-days i { --sw: var(--presence); display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: 8px 8px 10px; border-radius: calc(12px * var(--r)); background: var(--cf, var(--fill2)); font-style: normal; font-size: 15px; }
+.try-days span { width: 100%; max-width: 46px; height: 12px; border-radius: calc(6px * var(--r)); background: var(--sw); }
+.try-pane { position: absolute; left: calc(50% - 66px); top: 28px; width: 132px; height: 60px; transition: transform var(--t4) var(--sp); }
+.try-pane .glass { --rad: 30px; --e: 2; display: grid; place-items: center; height: 100%; font-size: 20px; font-weight: 800; animation: try-in 1s .15s var(--ease-out) backwards; }
+@keyframes try-in { from { transform: translateX(-190px); } }

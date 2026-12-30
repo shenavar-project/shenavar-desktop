@@ -62,6 +62,12 @@ fn paths(portable: Option<&PathBuf>) -> anyhow::Result<Paths> {
     Paths::discover().context("no home directory")
 }
 
+/// What the window opens with again: its size, its place, and whether it filled the screen.
+const WINDOW_KEPT: tauri_plugin_window_state::StateFlags =
+    tauri_plugin_window_state::StateFlags::SIZE
+        .union(tauri_plugin_window_state::StateFlags::POSITION)
+        .union(tauri_plugin_window_state::StateFlags::MAXIMIZED);
+
 /// Syncs every `poll_minutes` while logged in; the UI refetches on `synced`. Optionally
 /// notifies when syncing starts failing, and, once the system is reachable again (or first,
 /// after the app starts), of remote days noted here but not yet entered there.
@@ -86,22 +92,51 @@ async fn poll(app: Arc<AppCore>, handle: AppHandle) {
             if let Some(body) = reminder::sync_failure_notice(failing, error)
                 && config.notify_sync_failure
             {
+                let kept = reminder::Kept::new(
+                    dto::NoticeKind::SyncFailed,
+                    text::notice::list::SYNC_FAILED,
+                    "",
+                );
+                reminder::keep(&handle, vec![kept]).await;
                 reminder::notify(&handle, text::notice::sync::TITLE, body);
             }
             if error.is_none() && (!reached || failing) && config.notify_remote {
                 match app.remote_not_entered().await {
                     Ok(days) => {
                         if let Some(body) = reminder::remote_notice(&days) {
+                            let kept = days
+                                .iter()
+                                .map(|(d, _)| reminder::Kept {
+                                    about: Some(*d),
+                                    ..reminder::Kept::new(
+                                        dto::NoticeKind::Remote,
+                                        text::common::day_kind::TELEWORK,
+                                        text::notice::list::REMOTE,
+                                    )
+                                })
+                                .collect();
+                            reminder::keep(&handle, kept).await;
                             reminder::notify(&handle, text::notice::remote::TITLE, &body);
                         }
                     }
                     Err(e) => tracing::warn!(error = %e, "remote days not checked"),
                 }
             }
+            for d in app.take_note_differs() {
+                let (title, body) = reminder::differs_notice(&d);
+                let kept = reminder::Kept::new(dto::NoticeKind::NoteDiffers, &title, &body);
+                let kept = reminder::Kept {
+                    about: Some(d.date),
+                    ..kept
+                };
+                reminder::keep(&handle, vec![kept]).await;
+                reminder::notify(&handle, &title, &body);
+            }
             let decided = app.take_decisions();
             if config.notify_decisions
                 && let Some((title, body)) = reminder::decisions_notice(&decided)
             {
+                reminder::keep(&handle, reminder::decisions_kept(&decided)).await;
                 reminder::notify(&handle, &title, &body);
             }
             reached |= error.is_none();
@@ -109,6 +144,15 @@ async fn poll(app: Arc<AppCore>, handle: AppHandle) {
         }
         let minutes = app.config().await.poll_minutes.max(1);
         tokio::time::sleep(Duration::from_secs(u64::from(minutes) * 60)).await;
+    }
+}
+
+/// Listens for the linked phones, and has every screen read again when one brought something.
+async fn links(app: Arc<AppCore>, handle: AppHandle) {
+    app.links_open(true).await;
+    loop {
+        app.link_changed().await;
+        let _ = handle.emit("changed", ());
     }
 }
 
@@ -149,6 +193,7 @@ fn main() -> anyhow::Result<()> {
     let at_login = std::env::args().any(|a| a == AUTOSTART_ARG);
     let poller = app.clone();
     let reminders = app.clone();
+    let linked = app.clone();
     tauri::Builder::default()
         // First, so a second launch only shows this one's window.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
@@ -160,6 +205,15 @@ fn main() -> anyhow::Result<()> {
                 .build(),
         )
         .plugin(tauri_plugin_notification::init())
+        // The window opens as large as it was left, where it was. Whether it opens at all, and its bar, are ours.
+        .plugin({
+            use tauri_plugin_window_state::Builder;
+            let file = paths.config.with_file_name("window.json");
+            Builder::new()
+                .with_state_flags(WINDOW_KEPT)
+                .with_filename(file.to_string_lossy())
+                .build()
+        })
         // The save and open dialogs for Excel (`commands::export_range`, `commands::pick_excel`); asked from Rust only.
         .plugin(tauri_plugin_dialog::init())
         // Updates from the private releases repo (`update.rs`; the key and address in tauri.conf.json).
@@ -176,6 +230,7 @@ fn main() -> anyhow::Result<()> {
             tune: Default::default(),
             close_to_tray: config.close_to_tray.into(),
             shown: Default::default(),
+            clear: config.clear_window,
             picked: Default::default(),
             clipboard: Default::default(),
         })
@@ -183,6 +238,17 @@ fn main() -> anyhow::Result<()> {
             // Only the main window: the widget is its own window (its «×» hides it from the page).
             if window.label() != "main" {
                 return;
+            }
+            // Its size and place are written as it is left, not only as Shenavar exits: the computer is
+            // often shut down with it in the tray, which ends it with no exit of its own.
+            if matches!(
+                event,
+                tauri::WindowEvent::CloseRequested { .. } | tauri::WindowEvent::Focused(false)
+            ) {
+                use tauri_plugin_window_state::AppHandleExt;
+                if let Err(e) = window.app_handle().save_window_state(WINDOW_KEPT) {
+                    tracing::debug!(error = %e, "window size not kept");
+                }
             }
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 let shell = window.state::<commands::Shell>();
@@ -205,6 +271,7 @@ fn main() -> anyhow::Result<()> {
                 }
             }
             tauri::async_runtime::spawn(poll(poller, handle.clone()));
+            tauri::async_runtime::spawn(links(linked, handle.clone()));
             tauri::async_runtime::spawn(update::run(handle.clone()));
             // A missing tray (no AppIndicator support) must not stop the app.
             let tray = match reminder::build(&handle, reminders.clone()) {
@@ -222,6 +289,7 @@ fn main() -> anyhow::Result<()> {
             // The sound chosen in the secret room (the punch clock unless one was).
             *shell.tune.lock().expect("not poisoned") =
                 shell.sound_for(&config.sound, config.custom_sound.as_deref());
+            commands::open_main(&handle, config.clear_window)?;
             // The bar chosen, before the window is first shown: it never changes under the user's eyes.
             let own_bar = config.title_bar == store::TitleBar::Shenavar;
             if let Err(e) = commands::apply_title_bar(&handle, own_bar) {
@@ -245,6 +313,8 @@ fn main() -> anyhow::Result<()> {
             commands::pair_start,
             commands::pair_status,
             commands::pair_stop,
+            commands::links,
+            commands::unlink,
             update::update_status,
             update::update_check,
             update::update_install,
@@ -258,11 +328,20 @@ fn main() -> anyhow::Result<()> {
             commands::set_title_bar,
             commands::set_typed_arrival,
             commands::note,
+            commands::note_side,
+            commands::preview_note,
+            commands::set_day_note,
+            commands::set_skipped,
+            commands::set_remote_day,
+            commands::notices,
+            commands::read_notices,
             commands::note_now,
             commands::set_tour_seen,
             commands::accept_disclaimer,
             commands::simulate_day,
             commands::quit,
+            commands::set_clear_window,
+            commands::reopen,
             commands::read_clipboard,
             commands::write_clipboard,
             commands::set_remote,
@@ -314,6 +393,7 @@ fn main() -> anyhow::Result<()> {
             commands::import_preview,
             commands::import_apply,
             commands::open_contact,
+            commands::reveal_own,
             commands::capture_window,
             commands::discard_screenshot,
             commands::report,

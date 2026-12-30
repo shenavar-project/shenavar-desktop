@@ -1,31 +1,54 @@
-//! One day beside the calendar (`month::Month`): the timeline, every term of the formula, the
-//! inputs, the system's own figures, and requests for the day.
+//! One day beside the calendar (`month::Month`), on its sheet of glass: what it came to, its hours as
+//! a bar, the times you noted, the formula, requests for it, your own note, whether it is remote or
+//! left out of the balance, and what the system has for it.
+//!
+//! The day's data comes in as a signal and each part follows only what it shows, so a sync or a
+//! switch changes the parts that changed, in motion, and leaves the rest as it is.
 
-use domain::Minutes;
-use dto::{Approval, DayDetailDto, DayState, LeaveKind, PunchKind};
+use domain::{Date, Minutes};
+use dto::{Approval, DayDetailDto, DayKind, DayState, LeaveKind, PunchKind};
 use leptos::prelude::*;
+use leptos::task::spawn_local;
 use leptos_router::components::A;
-
-use crate::app::{Icon, ctx};
-use crate::fields::Select;
-use crate::format::{balance, clock, jalali_path, long_date, num, result_text, span};
-use crate::noted::NotedTimes;
-use crate::send;
-use crate::status::{approval_class, approval_text, day_reason, issue_line, kind_text};
-use domain::Date;
 use text::common as words;
 use text::day as t;
 
-const ICON_CLOSE: &str = "M6 6l12 12M18 6L6 18";
+use crate::api;
+use crate::app::{Ctx, Icon, ctx, toast_undo};
+use crate::axis::{Axis, Bar};
+use crate::fields::{Select, Switch};
+use crate::format::{
+    balance, clock, jalali_path, long_date, month_year, result_text, span, weekday_day,
+    weekday_name,
+};
+use crate::icons;
+use crate::motion::Swap;
+use crate::noted::{Ask, exit_start};
+use crate::pages::leaves::{Prefill, Replace, leave_menu};
+use crate::panel::PanelHead;
+use crate::send;
+use crate::status::{
+    approval_class, approval_text, day_reason, issue_line, kind_text, whole_day_name,
+};
 
-/// The day's presence on the timeline (the punches that count: rejected ones ignored, the noted
+/// The day's presence on the bar (the punches that count: rejected ones ignored, the noted
 /// times when the day uses them), as `rules` counts it: wherever more Ins than Outs have
 /// happened. Overlapping punches are one interval, not empty pairs (a manual In after the
 /// device's In, an Out at the same minute), and the interval keeps the unapproved mark of any
 /// punch in it. Also the time of an unpaired punch, if any.
-fn pairs(d: &DayDetailDto) -> (Vec<(Minutes, Minutes, bool)>, Option<Minutes>) {
-    let source = if d.day.noted { &d.noted } else { &d.punches };
-    presence(source)
+pub(crate) fn pairs(d: &DayDetailDto) -> (Vec<(Minutes, Minutes, bool)>, Option<Minutes>) {
+    if !d.day.noted {
+        return presence(&d.punches);
+    }
+    // A noted time fills only the side the system hasn't got.
+    let has = |k| {
+        d.punches
+            .iter()
+            .any(|p| p.kind == k && p.status != Approval::Rejected)
+    };
+    let mut all = d.punches.clone();
+    all.extend(d.noted.iter().filter(|p| !has(p.kind)).copied());
+    presence(&all)
 }
 
 /// `pairs`, on the punches themselves.
@@ -69,643 +92,1053 @@ fn presence(punches: &[dto::PunchDto]) -> (Vec<(Minutes, Minutes, bool)>, Option
     (out, lone)
 }
 
-/// A `<details>` section of the day panel: remembers whether it was left open or closed
-/// (`app::set_day_section`), so the next day opens it the same way.
-fn remember(name: &'static str) -> impl Fn(web_sys::Event) + Clone + 'static {
-    move |e| {
-        if let Some(d) = e
-            .target()
-            .and_then(|t| wasm_bindgen::JsCast::dyn_into::<web_sys::HtmlDetailsElement>(t).ok())
-        {
-            crate::app::set_day_section(name, d.open());
-        }
+/// The day's time on `kind`'s side: the system's own, and the noted one.
+fn sides(d: &DayDetailDto, kind: PunchKind) -> (Option<Minutes>, Option<Minutes>) {
+    let system = d
+        .punches
+        .iter()
+        .find(|p| p.kind == kind && p.status != Approval::Rejected);
+    let noted = d.noted.iter().find(|p| p.kind == kind);
+    (system.map(|p| p.at), noted.map(|p| p.at))
+}
+
+/// Today, as the note's line names it: «سه‌شنبه ۲۱ مهر».
+fn today_name(c: Ctx) -> String {
+    c.status
+        .get()
+        .and_then(Result::ok)
+        .map(|s| weekday_day(s.today))
+        .unwrap_or_default()
+}
+
+/// What the balance takes for the day, or would.
+fn figure(d: &DayDetailDto) -> Option<Minutes> {
+    match d.day.state {
+        DayState::Complete { breakdown, counted } => Some(counted.unwrap_or(breakdown).result),
+        DayState::Incomplete { counted, .. } => counted.map(|b| b.result),
+        _ => None,
     }
 }
 
-/// The day's panel; its X goes to `close` (the calendar alone).
-/// `motion` is the panel's entrance (`month::Month` picks it): `enter` slides it in, `switch`
-/// and `fade` bring another day's details in, `""` none (the same day, after a sync).
-/// `kind` is the request the address asked for (`/day/…?kind=daily`, the right-click menu's
-/// forms), the form's first kind.
-pub fn panel(
-    d: DayDetailDto,
-    close: String,
-    motion: &'static str,
-    kind: Option<crate::pages::leaves::Kind>,
-) -> impl IntoView {
-    let pol = d.policy;
-    let day = d.day.clone();
-    let title = match day.state {
-        // Late with no leave: its own figure, and the whole day in the balance until one is filed.
+/// The sheet's title: what the day came to.
+fn title(d: &DayDetailDto) -> String {
+    use t::state as w;
+    let day = &d.day;
+    if day.skipped {
+        return w::LEFT_OUT.into();
+    }
+    match day.state {
+        DayState::Complete { .. } => figure(d).map(result_text).unwrap_or_default(),
+        DayState::Incomplete { .. } if day.waiting => w::WAITING.into(),
+        DayState::Incomplete { .. } => w::INCOMPLETE_TITLE.into(),
+        DayState::DailyLeave => w::daily_leave(whole_day_name(day.leave)),
+        DayState::Off => day
+            .holiday
+            .clone()
+            .unwrap_or_else(|| kind_text(day.kind).into()),
+        DayState::InProgress => w::IN_PROGRESS.into(),
+        DayState::Future => w::AHEAD.into(),
+        DayState::Unknown => w::UNKNOWN.into(),
+    }
+}
+
+/// The line under the title: a mark and where the day's figures come from.
+fn source(d: &DayDetailDto) -> Option<(&'static str, String)> {
+    use t::source as w;
+    let day = &d.day;
+    let ((sys_in, _), (sys_out, _)) = (sides(d, PunchKind::In), sides(d, PunchKind::Out));
+    if day.skipped {
+        return figure(d)
+            .filter(|r| *r != Minutes::ZERO)
+            .map(|r| ("out", w::left_out(result_text(r))));
+    }
+    Some(match day.state {
+        DayState::Incomplete { .. } if day.waiting => ("missing", w::WAITING.into()),
+        DayState::Incomplete { reason, .. } => ("missing", day_reason(day, reason).into()),
         DayState::Complete {
             breakdown,
-            counted: Some(c),
-        } => t::state::Counted {
-            result: result_text(breakdown.result),
-            counted: result_text(c.result),
+            counted: Some(_),
+        } => ("core-deficit", w::own_result(result_text(breakdown.result))),
+        DayState::DailyLeave => {
+            let l = d
+                .leaves
+                .iter()
+                .find(|l| !matches!(l.kind, LeaveKind::Hourly { .. }))?;
+            (approval_class(l.status), approval_text(l.status).into())
         }
-        .to_string(),
-        DayState::Complete { breakdown, .. } => result_text(breakdown.result),
-        DayState::Incomplete { reason, .. } => t::state::incomplete(day_reason(&day, reason)),
-        DayState::DailyLeave => t::state::daily_leave(crate::status::whole_day_name(day.leave)),
-        DayState::Off => match &day.holiday {
-            Some(h) => format!("{}: {h}", kind_text(day.kind)),
-            None => kind_text(day.kind).into(),
-        },
-        DayState::InProgress => t::state::IN_PROGRESS.into(),
-        DayState::Future => t::state::FUTURE.into(),
-        DayState::Unknown => t::state::UNKNOWN.into(),
-    };
-
-    // Timeline from 08:00 (or earlier) to 17:00 (or later).
-    let (prs, lone) = pairs(&d);
-    let first = prs.first().map(|p| p.0).or(lone).unwrap_or(pol.float_start);
-    let last = prs.last().map(|p| p.1).or(lone).unwrap_or(pol.float_end);
-    let lo = (first.min(pol.float_start).0 / 60) * 60;
-    let hi = (last.max(pol.float_end).0 + 59) / 60 * 60;
-    let width = f64::from((hi - lo).max(60));
-    let pos = move |m: Minutes| format!("{:.2}%", f64::from(m.0 - lo) / width * 100.0);
-    let len = move |a: Minutes, b: Minutes| format!("{:.2}%", f64::from((b - a).0) / width * 100.0);
-    let ticks: Vec<i32> = (lo / 60..=hi / 60).step_by(2).collect();
-
-    let leaves = d.leaves.clone();
-    let editing: RwSignal<Option<crate::pages::leaves::Replace>> = RwSignal::new(None);
-    let hourly: Vec<(Minutes, Minutes, Approval)> = leaves
-        .iter()
-        .filter_map(|l| match l.kind {
-            LeaveKind::Hourly { start, end } if l.status != Approval::Rejected => {
-                Some((start, end, l.status))
+        _ if day.noted => (
+            "noted-mark",
+            match (sys_in, sys_out) {
+                (Some(_), None) => w::NOTED_EXIT,
+                (None, Some(_)) => w::NOTED_ENTRY,
+                _ => w::NOTED,
             }
-            _ => None,
+            .into(),
+        ),
+        _ if day.provisional => ("pending", w::PENDING.into()),
+        _ if d.punches.iter().any(|p| p.status == Approval::Approved) => {
+            ("approved", w::APPROVED.into())
+        }
+        _ if !d.punches.is_empty() => ("rejected", w::REJECTED.into()),
+        _ => return None,
+    })
+}
+
+/// A status mark: a dot, or the left-out sign.
+fn mark(m: &'static str) -> AnyView {
+    if m == "out" {
+        view! { <Icon d=icons::OUT_OF_BALANCE/> }.into_any()
+    } else {
+        view! { <span class=format!("dot {m}")></span> }.into_any()
+    }
+}
+
+/// What a part shows of the day: it is drawn again only when that changes.
+fn part<T: PartialEq + Send + Sync + 'static>(
+    d: Signal<DayDetailDto>,
+    pick: impl Fn(&DayDetailDto) -> T + Send + Sync + 'static,
+) -> Memo<T> {
+    Memo::new(move |_| d.with(|d| pick(d)))
+}
+
+/// The day's sheet. `asked` is the request the address asks for (`/day/…?kind=daily`, the
+/// right-click menu's forms) and `note` whether it asks for the day's note to be written
+/// (`?note=1`); `home` puts the address back to the day alone.
+#[component]
+pub fn Day(
+    d: Signal<DayDetailDto>,
+    close: Callback<()>,
+    asked: Signal<Option<Prefill>>,
+    note: Signal<bool>,
+    home: Callback<()>,
+) -> impl IntoView {
+    let editing = RwSignal::new(None::<Replace>);
+    let form = Memo::new(move |_| match editing.get() {
+        Some(r) => Some(Prefill::of_edit(&r)),
+        None => asked.get(),
+    });
+    let back = Callback::new(move |()| {
+        if editing.get_untracked().is_some() {
+            editing.set(None);
+        } else {
+            home.run(());
+        }
+    });
+    let over = Signal::derive(move || {
+        d.with(|d| {
+            format!(
+                "{} · {}",
+                long_date(d.day.jalali, d.day.weekday),
+                kind_text(d.day.kind)
+            )
+        })
+    });
+    // The form takes the sheet, and the day comes back when it is done with.
+    move || match form.get() {
+        Some(prefill) => view! {
+            <crate::pages::requests::Writer prefill=prefill back=back back_label=t::requests::BACK/>
+        }
+        .into_any(),
+        None => view! { <Details d=d over=over close=close editing=editing note=note/> }.into_any(),
+    }
+}
+
+#[component]
+fn Details(
+    d: Signal<DayDetailDto>,
+    over: Signal<String>,
+    close: Callback<()>,
+    editing: RwSignal<Option<Replace>>,
+    note: Signal<bool>,
+) -> impl IntoView {
+    let title = part(d, title);
+    let source = part(d, source);
+    let work = part(d, |d| {
+        matches!(d.day.kind, DayKind::Work | DayKind::Telework)
+    });
+    // Left out of the balance: that switch and what it does come first. Decided as the day opens,
+    // so nothing jumps from under the pointer when it is switched here.
+    let out_first = d.with_untracked(|d| d.day.skipped);
+    let bar = part(d, |d| (pairs(d), d.leaves.clone(), d.day.state, d.policy));
+    view! {
+        <PanelHead title=title over=over close=close>
+            {move || source.get().map(|(m, text)| view! {
+                <p class="st">{mark(m)}<span class="swap">{text}</span></p>
+            })}
+        </PanelHead>
+        <div class="panel-b">
+            {move || bar.with(|(p, l, state, policy)| hours(p, l, *state, policy))}
+            {out_first.then(|| view! { <Show when=move || work.get()><Out d=d alone=true/></Show> })}
+            {move || problems(d)}
+            <Times d=d/>
+            {calc(d)}
+            <Show when=move || work.get()><Requests d=d/></Show>
+            <Note d=d asked=note/>
+            <Show when=move || work.get()>
+                <div class="grp"><Remote d=d/>{(!out_first).then(|| view! { <Out d=d alone=false/> })}</div>
+            </Show>
+            {system(d, editing)}
+        </div>
+    }
+}
+
+/// The day's hours as a bar, and a line for each thing on it a glance can't tell.
+fn hours(
+    (prs, lone): &(Vec<(Minutes, Minutes, bool)>, Option<Minutes>),
+    leaves: &[dto::LeaveDto],
+    state: DayState,
+    pol: &dto::PolicyBounds,
+) -> Option<AnyView> {
+    use t::timeline as w;
+    let mut bars: Vec<Bar> = prs
+        .iter()
+        .map(|&(a, b, pending)| Bar {
+            from: a,
+            to: b,
+            class: if pending {
+                "presence unapproved"
+            } else {
+                "presence"
+            },
+            tip: if pending {
+                w::PresencePending {
+                    start: clock(a),
+                    end: clock(b),
+                }
+                .to_string()
+            } else {
+                w::Presence {
+                    start: clock(a),
+                    end: clock(b),
+                }
+                .to_string()
+            },
         })
         .collect();
-
-    // The terms the formula takes off, on the timeline: L from core start to the first
-    // presence, E from the last presence to core end.
-    let (late, early) = match day.state {
-        DayState::Complete { breakdown: b, .. }
-        | DayState::Incomplete {
-            counted: Some(b), ..
-        } => (b.late, b.early),
-        _ => (Minutes::ZERO, Minutes::ZERO),
+    let mut says: Vec<(&'static str, String)> = Vec::new();
+    for l in leaves.iter().filter(|l| l.status != Approval::Rejected) {
+        if let LeaveKind::Hourly { start, end } = l.kind {
+            let tip = w::Leave {
+                start: clock(start),
+                end: clock(end),
+            }
+            .to_string();
+            says.push(("leave", tip.clone()));
+            bars.push(Bar {
+                from: start,
+                to: end,
+                class: if l.status == Approval::Pending {
+                    "leave unapproved"
+                } else {
+                    "leave"
+                },
+                tip,
+            });
+        }
+    }
+    if bars.is_empty() && lone.is_none() {
+        return None;
+    }
+    // What the formula takes off: from the core start to the first presence, from the last one to
+    // the core end.
+    if let DayState::Complete { breakdown: b, .. }
+    | DayState::Incomplete {
+        counted: Some(b), ..
+    } = state
+    {
+        if let (true, Some(f)) = (b.late > Minutes::ZERO, prs.first()) {
+            bars.push(Bar {
+                from: pol.core_start,
+                to: f.0,
+                class: "penalty",
+                tip: w::late(span(b.late)),
+            });
+            says.push(("core-deficit", w::late(span(b.late))));
+        }
+        if let (true, Some(l)) = (b.early > Minutes::ZERO, prs.last()) {
+            bars.push(Bar {
+                from: l.1,
+                to: pol.core_end,
+                class: "penalty",
+                tip: w::early(span(b.early)),
+            });
+            says.push(("core-deficit", w::early(span(b.early))));
+        }
+    }
+    // What the bar itself is, first: a color alone was a riddle.
+    let there: Vec<String> = prs
+        .iter()
+        .map(|&(a, b, _)| {
+            w::Presence {
+                start: clock(a),
+                end: clock(b),
+            }
+            .to_string()
+        })
+        .collect();
+    if !there.is_empty() {
+        let there = there.join(text::common::LIST_COMMA);
+        says.insert(0, ("presence", format!("{} {there}", w::legend::PRESENCE)));
+    }
+    let core = w::Presence {
+        start: clock(pol.core_start),
+        end: clock(pol.core_end),
     };
-    // An incomplete past day shows what the balance counted for it (asked 1405/09/25): only its
-    // whole pairs, or the day without the leave that doesn't fit.
-    let counted = match day.state {
-        DayState::Incomplete {
-            reason,
-            counted: Some(_),
-        } => Some(reason),
-        _ => None,
-    };
-
-    let window = t::calc::Window {
-        from: clock(pol.count_from),
-        until: clock(pol.count_until),
+    says.push(("core", format!("{} {core}", w::CORE)));
+    if prs.iter().any(|p| p.2) {
+        says.push(("unapproved", w::legend::UNAPPROVED.into()));
+    }
+    let lone: Vec<(Minutes, String)> = lone
+        .iter()
+        .map(|&m| (m, format!("{} {}", w::UNPAIRED, clock(m))))
+        .collect();
+    says.extend(lone.iter().map(|(_, s)| ("missing", s.clone())));
+    let limited = (pol.count_from, pol.count_until) != (Minutes::ZERO, Minutes::hm(24, 0));
+    let counts = limited.then(|| {
+        (
+            pol.count_from,
+            pol.count_until,
+            w::before(clock(pol.count_from)),
+            w::after(clock(pol.count_until)),
+        )
+    });
+    let label = w::Label {
+        from: clock(pol.core_start),
+        until: clock(pol.core_end),
     }
     .to_string();
-    let limited = (pol.count_from, pol.count_until) != (Minutes::ZERO, Minutes::hm(24, 0));
-    // Entered after the core start with no leave (1405/09/25): the balance takes the whole day.
-    let absent = match day.state {
-        DayState::Complete {
-            counted: Some(c), ..
-        } => Some(c),
-        _ => None,
-    };
-    let calc = match day.state {
-        DayState::Complete { breakdown: b, .. }
-        | DayState::Incomplete {
-            counted: Some(b), ..
-        } => Some(view! {
-            {counted.map(|r| view! {
-                <div class="row"><span class="st" style="color: var(--label)"><span class="dot missing"></span>{if r == dto::IncompleteReason::InvalidLeave {
-                    t::calc::COUNTED_WITHOUT_LEAVE.to_string()
-                } else {
-                    t::calc::counted_pairs(day_reason(&day, r))
-                }}</span></div>
-            })}
-            <div class="row"><span>{if limited { t::calc::presence_window(&window) } else { t::calc::PRESENCE.to_string() }}</span><span class="v">{span(b.presence)}</span></div>
-            {(b.outside > Minutes::ZERO).then(|| view! {
-                <div class="row outside-row" title=t::calc::OUTSIDE_TIP>
-                    <span class="st" style="color: var(--label)"><span class="dot missing"></span>{t::calc::outside(&window)}</span>
-                    <span class="v sub">{span(b.outside)}</span>
-                </div>
-            })}
-            {(b.bridged > Minutes::ZERO).then(|| view! {
-                <div class="row" title=t::calc::BRIDGED_TIP>
-                    <span class="sub">{t::calc::bridged(span(pol.gap_free))}</span>
-                    <span class="v sub">{span(b.bridged)}</span>
-                </div>
-            })}
-            <div class="row"><span>{t::calc::LEAVE}</span><span class="v">{span(b.leave)}</span></div>
-            <div class="row">
-                <span class="st" style="color: var(--label)"><span class="dot core-deficit"></span>{t::calc::late(clock(pol.core_start))}</span>
-                <span class="v">{span(b.late)}</span>
-            </div>
-            <div class="row">
-                <span class="st" style="color: var(--label)"><span class="dot core-deficit"></span>{t::calc::early(clock(pol.core_end))}</span>
-                <span class="v">{span(b.early)}</span>
-            </div>
-            <div class="row tot"><span>{t::calc::WORKED}</span><span class="v">{span(b.worked)}</span></div>
-            {(b.doubled > Minutes::ZERO).then(|| view! {
-                <div class="row" title=t::calc::DOUBLED_TIP>
-                    <span class="st" style="color: var(--label)"><span class="dot core-deficit"></span>{t::calc::DOUBLED}</span>
-                    <span class="v">{span(b.doubled)}</span>
-                </div>
-            })}
-            <div class="row tot">
-                <span>{if b.doubled > Minutes::ZERO {
-                    t::calc::ResultDoubled { required: span(pol.required), worked: span(b.worked), doubled: span(b.doubled) }.to_string()
-                } else {
-                    t::calc::Result { required: span(pol.required), worked: span(b.worked) }.to_string()
-                }}</span>
-                <span class="v">{result_text(b.result)}</span>
-            </div>
-            {absent.map(|c| view! {
-                <div class="row tot" title=t::calc::ABSENT_TIP>
-                    <span class="st" style="color: var(--label)"><span class="dot core-deficit"></span>{t::calc::absent(clock(pol.core_start))}</span>
-                    <span class="v">{result_text(c.result)}</span>
-                </div>
-            })}
-            // The shortage as the system reports it: the fixed day filled, evening overtime not
-            // covering a late arrival (asked 1405/09/11). `result` above is the day's تراز, with
-            // the doubling on the same fixed-day shortage when that rule is on.
-            <div class="row" title={t::calc::DeficitTip { float_start: clock(pol.float_start), float_end: clock(pol.float_end) }.to_string()}>
-                <span>{t::calc::DEFICIT}</span>
-                <span class="v">{span(b.deficit)}</span>
-            </div>
-        }),
-        _ => None,
-    };
-    // The day's own figure: the system doesn't charge a late day as absent.
-    let ours = match day.state {
-        DayState::Complete { breakdown, .. }
-        | DayState::Incomplete {
-            counted: Some(breakdown),
-            ..
-        } => Some(breakdown.result),
-        // A whole-day leave's result is 0 (the rules), so it has a figure to compare too.
-        DayState::DailyLeave => Some(Minutes::ZERO),
-        _ => None,
-    };
-    let show_calc = ours.is_some() || d.system.is_some();
-    // Ours against the system's own daily result (gross deficit and overtime, netted here).
-    let compare = {
-        let net = d.system.map(|s| s.deficit - s.overtime);
-        let (cls, word) = match (ours, net) {
-            (Some(o), Some(n)) if o == n => ("approved", t::compare::SAME),
-            // The system counts only what is approved: a pending request explains the gap.
-            (Some(_), Some(_)) if day.provisional => ("pending", t::compare::PENDING),
-            (Some(_), Some(_)) => ("deficit", t::compare::DIFFERS),
-            (_, None) => ("missing", t::compare::NO_SYSTEM),
-            (None, Some(_)) => ("missing", t::compare::NO_OURS),
-        };
-        let differs = cls == "deficit";
+    Some(
         view! {
-            <div class="row">
-                <span style="display: flex; gap: 16px; flex-wrap: wrap">
-                    <span>{t::compare::OURS} <b>{ours.map_or_else(|| "–".to_string(), result_text)}</b></span>
-                    <span>{t::compare::SYSTEM} <b>{net.map_or_else(|| t::compare::NO_DATA.to_string(), result_text)}</b></span>
-                </span>
-                <span class="st"><span class=format!("dot {cls}")></span>{word}</span>
+            <div class="day-hours">
+                <Axis bars=bars core=(pol.core_start, pol.core_end) counts=counts lone=lone label=label/>
+                {(!says.is_empty()).then(|| view! {
+                    <div class="axis-says">{says.into_iter().map(|(m, s)| view! { <span class="st">{mark(m)}{s}</span> }).collect_view()}</div>
+                })}
             </div>
-            {differs.then(|| view! {
-                <div class="row"><span class="diff">{t::compare::REPORT_HINT}</span>
-                <A href="/settings" attr:class="btn">{t::compare::REPORT}</A></div>
-            })}
         }
-    };
-    let system = d.system.map(|s| {
-        view! {
-            <details class="more" open=crate::app::saved_day_section("system")
-                on:toggle=remember("system")>
-                <summary>{t::system::TITLE}</summary>
-                <div class="grp">
-                    <div class="row"><span class="k">{t::system::PRESENCE}</span><span class="v">{span(s.presence)}</span></div>
-                    <div class="row"><span class="k">{t::system::LEAVE}</span><span class="v">{span(s.leave)}</span></div>
-                    {(s.mission > Minutes::ZERO).then(|| view! { <div class="row"><span class="k">{t::system::MISSION}</span><span class="v">{span(s.mission)}</span></div> })}
-                    <div class="row"><span class="k">{t::system::OVERTIME}</span><span class="v">{span(s.overtime)}</span></div>
-                    <div class="row"><span class="k">{t::system::DEFICIT}</span><span class="v">{span(s.deficit)}</span></div>
-                    <div class="row"><span>{t::system::NET}</span><span class="v"><span class="ltr">{balance(s.deficit - s.overtime)}</span></span></div>
-                </div>
-            </details>
-        }
-    });
+        .into_any(),
+    )
+}
 
-    // Where the day's figures come from.
-    let source = if day.noted {
-        Some(("missing noted", t::source::NOTED))
-    } else if day.provisional {
-        Some(("pending", t::source::PENDING))
-    } else if d.punches.iter().any(|p| p.status == Approval::Approved) {
-        Some(("approved", t::source::APPROVED))
-    } else if !d.punches.is_empty() {
-        Some(("rejected", t::source::REJECTED))
-    } else {
-        None
-    };
-    let issues = day.issues.clone();
-    let noted_in = d
-        .noted
-        .iter()
-        .find(|p| p.kind == PunchKind::In)
-        .map(|p| p.at);
-    let noted_out = d
-        .noted
-        .iter()
-        .find(|p| p.kind == PunchKind::Out)
-        .map(|p| p.at);
-    let sys_in = d
-        .punches
-        .iter()
-        .find(|p| p.kind == PunchKind::In && p.status != dto::Approval::Rejected)
-        .map(|p| p.at);
-    let sys_out = d
-        .punches
-        .iter()
-        .find(|p| p.kind == PunchKind::Out && p.status != dto::Approval::Rejected)
-        .map(|p| p.at);
-    let today = day.is_today;
-    let now = crate::app::ctx()
-        .status
-        .get_untracked()
-        .and_then(Result::ok)
-        .map(|s| s.now);
-    // A remote day computed from noted times, in and out: they can go to the system as two
-    // manual punches. (Not an office day: its device punch arrives on its own.)
-    let remote_pair = (day.noted && day.kind == dto::DayKind::Telework)
-        .then_some(())
-        .and(noted_in.zip(noted_out))
-        .map(|(a, b)| {
-            let date = day.date;
-            let punch = move |at, kind| dto::RequestDto::ManualPunch {
-                date,
-                at,
-                kind,
-                note: words::request::TELEWORK_NOTE.into(),
-            };
-            vec![punch(a, PunchKind::In), punch(b, PunchKind::Out)]
-        });
-    // New requests for this day, prefilled.
-    let path = jalali_path(day.jalali);
-    let workday = matches!(day.kind, dto::DayKind::Work | dto::DayKind::Telework);
-    let lone_dir = match day.state {
-        DayState::Incomplete { .. } if lone.is_some() => "&dir=out",
-        _ => "",
-    };
-    let path2 = path.clone();
-    let links = move || {
-        if !workday {
-            return ().into_any();
-        }
-        let path = path2.clone();
-        let link = |q: String, label: &'static str| {
-            view! { <A href=format!("/requests?{q}") attr:class="btn">{label}</A> }
-        };
-        // Every kind of leave the system files in one pull-down: one click to the form with its
-        // type chosen. Overtime permits only where the system takes them.
-        let status = ctx().status.get_untracked().and_then(Result::ok);
-        let overtime = status.as_ref().is_none_or(|s| s.can_overtime);
-        let navigate = leptos_router::hooks::use_navigate();
-        let leave_path = path.clone();
-        view! {
-            <details class="more" open=crate::app::saved_day_section("requests")
-                on:toggle=remember("requests")>
-                <summary>{t::requests::TITLE}</summary>
-                <div style="display: flex; flex-wrap: wrap; gap: 6px">
-                    {link(format!("kind=punch&date={path}{lone_dir}"), t::requests::PUNCH)}
-                    <Select id="day-leave" label=t::requests::LEAVE_LABEL menu=t::requests::LEAVE
-                        options=crate::pages::leaves::leave_menu(status.as_ref())
-                        value=String::new()
-                        on_change=Callback::new(move |kind: String| {
-                            navigate(&format!("/requests?kind={kind}&date={leave_path}"), Default::default());
-                        })/>
-                    {overtime.then(|| link(format!("kind=overtime&date={path}"), t::requests::OVERTIME))}
-                </div>
-            </details>
-        }
-        .into_any()
-    };
-    // Settings → «آزمایشی»: the form itself, right here, instead of a link to its screen. It
-    // starts as the kind the address asked for, else a manual entry/exit (the day's missing one
-    // first), and its chips change the kind.
-    let exp = crate::app::ctx().exp;
-    let prefill = crate::pages::leaves::Prefill {
-        kind: Some(kind.unwrap_or(crate::pages::leaves::Kind::Punch)),
-        date: path.clone(),
-        ..Default::default()
-    };
-    let request_links = move || {
-        if !workday {
-            return ().into_any();
-        }
-        if exp.get().requests_in_calendar {
+/// What needs something of the user on this day.
+fn problems(d: Signal<DayDetailDto>) -> impl IntoView {
+    let lines = part(d, |d| {
+        (
+            d.day.skipped,
+            d.day
+                .issues
+                .iter()
+                // That one is in the line under the title, and nothing to do.
+                .filter(|&&i| i != dto::IssueKind::PendingRequest)
+                .map(|&i| issue_line(i, &d.day))
+                .collect::<Vec<_>>(),
+        )
+    });
+    move || {
+        let (skipped, lines) = lines.get();
+        (!lines.is_empty()).then(|| {
             view! {
-                <details class="more" open=crate::app::saved_day_section("requests")
-                    on:toggle=remember("requests")>
-                    <summary>{t::requests::TITLE}</summary>
-                    <crate::pages::leaves::RequestForm prefill=prefill.clone() compact=true/>
-                </details>
+                <section>
+                    <h3 class="cap">{if skipped { t::issues::STILL } else { t::issues::TITLE }}</h3>
+                    <div class="grp">{lines.into_iter().map(|l| view! { <div class="row"><span>{l}</span></div> }).collect_view()}</div>
+                </section>
             }
-            .into_any()
+        })
+    }
+}
+
+/// «یادداشت ساعت»: the day's entry and exit, the system's or your own, while the system lacks one.
+#[component]
+fn Times(d: Signal<DayDetailDto>) -> impl IntoView {
+    use t::noted as w;
+    use text::noted::rows as r;
+    let c = ctx();
+    let all = part(d, |d| {
+        (
+            sides(d, PunchKind::In),
+            sides(d, PunchKind::Out),
+            d.can_note && !d.note_readonly,
+            d.day.noted,
+            d.note_late,
+            d.day.kind == DayKind::Telework,
+            d.day.is_today,
+        )
+    });
+    let date = d.with_untracked(|d| d.day.date);
+    // Forgetting the arrival forgets both.
+    let forget = move |kind: PunchKind| {
+        spawn_local(async move {
+            if let Err(e) = api::note_side(date, kind == PunchKind::In, None).await {
+                crate::app::toast_to(c.toast, api::error_text(&e));
+            }
+            c.refresh();
+        });
+    };
+    let ask = move |kind: PunchKind| {
+        let (day_in, day_out) =
+            d.with_untracked(|d| (sides(d, PunchKind::In), sides(d, PunchKind::Out)));
+        let (entry, exit) = (day_in.0.or(day_in.1), day_out.0.or(day_out.1));
+        let (pol, is_today) = d.with_untracked(|d| (d.policy, d.day.is_today));
+        let now = is_today
+            .then(|| c.status.get_untracked().and_then(Result::ok).map(|s| s.now))
+            .flatten();
+        // A departure needs an arrival: asked first, the other comes after it.
+        let first = kind == PunchKind::Out && entry.is_none();
+        let kind = if first { PunchKind::In } else { kind };
+        let entry_side = kind == PunchKind::In;
+        let start = entry.unwrap_or(pol.float_start);
+        c.note_time.set(Some(Ask {
+            date,
+            kind,
+            at: if entry_side {
+                now.map_or(start, |n| n.min(start))
+            } else {
+                exit.unwrap_or_else(|| exit_start(start, pol.required, now))
+            },
+            other: if entry_side { exit } else { entry },
+            now,
+            noted: if entry_side {
+                day_in.1.is_some()
+            } else {
+                day_out.1.is_some()
+            },
+            then_exit: first,
+            full: pol.required,
+        }));
+    };
+    let side = move |kind: PunchKind, (sys, noted): (Option<Minutes>, Option<Minutes>)| {
+        let name = if kind == PunchKind::In {
+            words::punch::ENTRY
         } else {
-            links()
+            words::punch::EXIT
+        };
+        let value = match (sys, noted) {
+            (Some(at), _) => view! {
+                <span class="time-is"><span class="st"><span class="dot approved"></span>{r::DEVICE}</span><b>{clock(at)}</b></span>
+            }
+            .into_any(),
+            (None, Some(at)) => view! {
+                <span class="time-is">
+                    <button class="time-v" type="button" title=r::change(name) aria-label=[r::change(name), clock(at)].join(text::common::LIST_COMMA)
+                        on:click=move |_| ask(kind)><Swap value=clock(at)/></button>
+                    <button class="ibtn" type="button" title=r::forget(name) aria-label=r::forget(name)
+                        on:click=move |_| forget(kind)><Icon d=icons::X/></button>
+                </span>
+            }
+            .into_any(),
+            (None, None) => view! {
+                <button class="btn sm" type="button" on:click=move |_| ask(kind)>{r::WRITE}</button>
+            }
+            .into_any(),
+        };
+        view! { <div class="row time-row"><span>{name}</span>{value}</div> }
+    };
+    move || {
+        let (a, b, open, noted, late, remote, today) = all.get();
+        let (entry, exit) = (a.0.or(a.1), b.0.or(b.1));
+        if !open {
+            // The system has the day. The note says nothing more, unless the device brought other times.
+            let differs = |(sys, mine): (Option<Minutes>, Option<Minutes>)| {
+                sys.zip(mine).is_some_and(|(s, m)| s != m)
+            };
+            return (differs(a) || differs(b)).then(|| arrived(date, a, b, forget).into_any());
+        }
+        // What isn't in the system yet goes there as requests, once both times are known. An
+        // office day still running brings its own.
+        let send = (noted && entry.is_some() && exit.is_some() && (remote || !today)).then(|| {
+            let reason = move || {
+                c.status
+                    .get_untracked()
+                    .and_then(Result::ok)
+                    .map(|s| s.request_reason)
+                    .unwrap_or_default()
+            };
+            let go = move |_| {
+                let punch = |at: Minutes, kind| dto::RequestDto::ManualPunch {
+                    date,
+                    at,
+                    kind,
+                    note: if remote {
+                        words::request::TELEWORK_NOTE.into()
+                    } else {
+                        reason()
+                    },
+                };
+                let mut all = Vec::new();
+                if let (None, Some(at)) = a {
+                    all.push(punch(at, PunchKind::In));
+                }
+                if let (None, Some(at)) = b {
+                    all.push(punch(at, PunchKind::Out));
+                }
+                send::confirm(all);
+            };
+            view! { <button class="btn wide" class:pri=late type="button" on:click=go>{w::SEND}</button> }
+        });
+        let under = match (a, b) {
+            _ if exit.is_none() && noted => w::EXIT_LEFT,
+            ((Some(_), _), (None, Some(_))) => w::ONLY_ENTRY,
+            ((None, Some(_)), (Some(_), _)) => w::ONLY_EXIT,
+            _ if !noted => w::LOCAL_ONLY,
+            _ if remote => w::UNTIL_SENT,
+            _ => w::UNTIL_DEVICE,
+        };
+        Some(
+            view! {
+                <section>
+                    <h3 class="cap">{r::TITLE}</h3>
+                    {late.then(|| view! {
+                        <div class="banner warn-line" role="note">
+                            <span class="ban-ic warn"><Icon d=icons::PROB/></span>
+                            <span class="two"><b>{w::late(today_name(c))}</b><span class="sub">{w::LATE_SUB}</span></span>
+                        </div>
+                    })}
+                    <div class="grp">
+                        {side(PunchKind::In, a)}
+                        // Without its arrival a departure can't stay, so the two go together.
+                        {side(PunchKind::Out, b)}
+                    </div>
+                    <p class="under">{under}</p>
+                    {send}
+                </section>
+            }
+            .into_any(),
+        )
+    }
+}
+
+/// The device brought other times than the noted ones: both, side by side, and the system's count.
+fn arrived(
+    date: Date,
+    a: (Option<Minutes>, Option<Minutes>),
+    b: (Option<Minutes>, Option<Minutes>),
+    forget: impl Fn(PunchKind) + Copy + Send + Sync + 'static,
+) -> impl IntoView {
+    use t::noted as w;
+    let line = |name: &'static str, (sys, mine): (Option<Minutes>, Option<Minutes>)| {
+        let text = |m: Option<Minutes>| m.map_or_else(|| "–".to_string(), clock);
+        let old = sys != mine && mine.is_some();
+        view! {
+            <div class="row three"><span>{name}</span><b class:was=old>{text(mine)}</b><b>{text(sys)}</b></div>
         }
     };
-    let noted_section = ((d.can_note && !d.note_readonly) || !d.noted.is_empty()).then(|| {
-        let date = day.date;
-        let label = if day.kind == dto::DayKind::Telework {
-            t::noted::LABEL_TELEWORK
-        } else if today {
-            t::noted::LABEL_TODAY
-        } else {
-            t::noted::LABEL
-        };
-        view! {
-            <details class="more" open=crate::app::saved_day_section("noted")
-                on:toggle=remember("noted")>
-                <summary>{t::noted::TITLE}</summary>
-                <div class="grp">
-                    {(!d.punches.is_empty() && !d.noted.is_empty()).then(|| view! {
-                        <div class="row"><span class="sub">{t::noted::SUPERSEDED}</span></div>
-                    })}
-                    {remote_pair.clone().map(|reqs| view! {
-                        <div class="row">
-                            <span class="sub">{t::noted::NOT_SENT}</span>
-                            <button class="btn pri" type="button"
-                                on:click=move |_| {
-                                    send::confirm(t::noted::SEND_TITLE, reqs.clone());
-                                }>
-                                {t::noted::SEND}
-                            </button>
-                        </div>
-                    })}
-                    {if d.can_note && !d.note_readonly {
-                        view! {
-                            <NotedTimes date=date arrival=noted_in departure=noted_out
-                                arrival_locked=sys_in departure_locked=sys_out
-                                now=if today { now } else { None } label=label/>
-                        }.into_any()
-                    } else {
-                        d.noted.iter().map(|p| view! {
-                            <div class="row">
-                                <span>{if p.kind == PunchKind::In { words::punch::ENTRY } else { words::punch::EXIT }}</span>
-                                <span class="v">{clock(p.at)}</span>
-                            </div>
-                        }).collect_view().into_any()
-                    }}
-                </div>
-            </details>
-        }
-    });
-    let inputs = (!d.punches.is_empty() || !leaves.is_empty()).then(|| view! {
-        <details class="more" open=crate::app::saved_day_section("inputs")
-            on:toggle=remember("inputs")>
-            <summary>{t::inputs::TITLE}</summary>
-            <div class="grp">
-                {d.punches.iter().map(|p| {
-                    // Only a manual punch still waiting is a request of the user's own: a
-                    // mission's ends are edited as the mission («درخواست‌های من»), and the
-                    // device's punches are never requests.
-                    let pending = p.status == dto::Approval::Pending && p.source == dto::PunchSource::Manual;
-                    let replace = crate::pages::leaves::Replace::punch(day.date, p.at, p.kind);
-                    let withdraw = dto::RequestDto::WithdrawPunch { date: day.date, at: p.at, kind: p.kind };
-                    view! {
-                        <div class="row">
-                            <span>{format!("{} {}", if p.kind == PunchKind::In { words::punch::ENTRY } else { words::punch::EXIT }, clock(p.at))}{match p.source { dto::PunchSource::Manual => t::inputs::MANUAL, dto::PunchSource::Unlisted => t::inputs::UNLISTED, dto::PunchSource::Mission => t::inputs::MISSION, _ => "" }}</span>
-                            <span class="req-end">
-                                <span class="st"><span class=format!("dot {}", approval_class(p.status))></span>{approval_text(p.status)}</span>
-                                {pending.then(|| view! {
-                                    <span class="req-acts">
-                                        <button class="btn sm" type="button" on:click=move |_| editing.set(Some(replace.clone()))>{t::inputs::EDIT}</button>
-                                        <button class="btn sm danger" type="button" on:click=move |_| { crate::send::confirm(t::inputs::WITHDRAW_TITLE.to_string(), vec![withdraw.clone()]); }>{t::inputs::WITHDRAW}</button>
-                                    </span>
-                                })}
-                            </span>
-                        </div>
-                    }
-                }).collect_view()}
-                {d.punches.iter().any(|p| p.source == dto::PunchSource::Unlisted).then(|| view! {
-                    <div class="row fold-row unlisted-note" role="status">
-                        <span class="sub">{t::inputs::UNLISTED_NOTE}</span>
-                    </div>
-                })}
-                {leaves.iter().map(|l| {
-                    // A day of a multi-day leave (`id@date`) is one request with the other
-                    // days: it is edited or withdrawn whole, from «درخواست‌های من», where the
-                    // row names every day it takes with it.
-                    let pending = l.status == dto::Approval::Pending && !l.id.contains('@');
-                    let base = l.id.clone();
-                    let replace = crate::pages::leaves::Replace::leave_until(&base, day.date, None, l.kind);
-                    let withdraw = dto::RequestDto::WithdrawLeave { id: base.clone(), date: day.date, until: None };
-                    view! {
-                        <div class="row">
-                            <span>{match l.kind {
-                                LeaveKind::Hourly { start, end } => t::inputs::HourlyLeave { start: clock(start), end: clock(end) }.to_string(),
-                                k @ (LeaveKind::Daily | LeaveKind::Sick | LeaveKind::Women | LeaveKind::Unpaid) => {
-                                    t::inputs::whole_day_leave(crate::status::whole_day_name(Some(k)))
-                                }
-                                LeaveKind::Unknown => t::inputs::UNKNOWN_LEAVE.into(),
-                            }}</span>
-                            <span class="req-end">
-                                <span class="st"><span class=format!("dot {}", approval_class(l.status))></span>{approval_text(l.status)}</span>
-                                {pending.then(|| view! {
-                                    <span class="req-acts">
-                                        {replace.clone().map(|r| view! { <button class="btn sm" type="button" on:click=move |_| editing.set(Some(r.clone()))>{t::inputs::EDIT}</button> })}
-                                        <button class="btn sm danger" type="button" on:click=move |_| { crate::send::confirm(t::inputs::WITHDRAW_TITLE.to_string(), vec![withdraw.clone()]); }>{t::inputs::WITHDRAW}</button>
-                                    </span>
-                                })}
-                            </span>
-                        </div>
-                    }
-                }).collect_view()}
-            </div>
-        </details>
-    });
-    let has_timeline = !prs.is_empty() || lone.is_some() || !hourly.is_empty();
-    let zones = [
-        (
-            pol.float_start,
-            pol.core_start,
-            t::timeline::FLOAT.to_string(),
-        ),
-        (
-            pol.core_start,
-            pol.core_end,
-            if pol.core_double {
-                t::timeline::CORE_DOUBLE
-            } else {
-                t::timeline::CORE
-            }
-            .to_string(),
-        ),
-        (pol.core_end, pol.float_end, t::timeline::FLOAT.to_string()),
-    ];
-    let first_presence = prs.first().map(|p| p.0);
-    let last_presence = prs.last().map(|p| p.1);
-
+    let href = format!("/day/{}?kind=punch", jalali_path(date.jalali()));
     view! {
-        <section class=format!("day-panel {motion}") aria-label=long_date(day.jalali, day.weekday)>
-            <div class="tb">
-                <span class="tbt">{t::TITLE}</span>
-                <div class="tbg glass">
-                    <A href=close scroll=false attr:class="tbb" attr:aria-label=t::CLOSE_LABEL attr:title=t::CLOSE><Icon d=ICON_CLOSE/></A>
-                </div>
+        <section>
+            <h3 class="cap">{text::noted::rows::TITLE}</h3>
+            <div class="grp">
+                <div class="row three head"><span></span><span>{w::YOURS}</span><span>{w::SYSTEM}</span></div>
+                {line(words::punch::ENTRY, a)}
+                {line(words::punch::EXIT, b)}
             </div>
-            <div class="day-body">
-                <header class="stack" style="gap: 2px">
-                    <span class="sub">{format!("{} · {}", long_date(day.jalali, day.weekday), kind_text(day.kind))}</span>
-                    <h2 class="lt">{title}</h2>
-                    {source.map(|(cls, text)| view! { <span class="st"><span class=format!("dot {cls}")></span>{text}</span> })}
-                </header>
-
-                {(!issues.is_empty()).then(|| view! {
-                    <details class="more" open=crate::app::saved_day_section("issues")
-                        on:toggle=remember("issues")>
-                        <summary>{t::issues::TITLE}</summary>
-                        <div class="grp">{issues.into_iter().map(|i| {
-                            let text = match (i, day.first_in) {
-                                // Asked 1405/09/25: an entry after the core start needs a leave, whatever else.
-                                (dto::IssueKind::LateEntry, Some(f)) => t::issues::LateEntry { at: clock(f), core_start: clock(pol.core_start) }.to_string(),
-                                _ => issue_line(i, &day),
-                            };
-                            view! { <div class="row"><span>{text}</span></div> }
-                        }).collect_view()}</div>
-                    </details>
-                })}
-
-                {has_timeline.then(|| view! {
-                    <details class="more" open=crate::app::saved_day_section("timeline")
-                        on:toggle=remember("timeline")>
-                        <summary>{t::timeline::Title { from: num(lo / 60), until: num(hi / 60) }.to_string()}</summary>
-                        <div class="grp" style="padding-bottom: 10px">
-                            <div class="zones" aria-hidden="true">
-                                {zones.into_iter().map(|(a, b, label)| view! {
-                                    <span style=format!("inset-inline-start: {}; width: {}", pos(a), len(a, b))>{label}</span>
-                                }).collect_view()}
-                            </div>
-                            <div class="tl" role="img" aria-label=t::timeline::LABEL>
-                                <div class="core" style=format!("inset-inline-start: {}; width: {}", pos(pol.core_start), len(pol.core_start, pol.core_end))></div>
-                                // Before the window and after it: time there doesn't count.
-                                {(pol.count_from.0 > lo).then(|| view! {
-                                    <div class="off-window" style=format!("inset-inline-start: 0; width: {}", len(Minutes(lo), pol.count_from)) title=t::timeline::before(clock(pol.count_from))></div>
-                                })}
-                                {(pol.count_until.0 < hi).then(|| view! {
-                                    <div class="off-window" style=format!("inset-inline-start: {}; width: {}", pos(pol.count_until), len(pol.count_until, Minutes(hi))) title=t::timeline::after(clock(pol.count_until))></div>
-                                })}
-                                {prs.iter().enumerate().map(|(n, &(a, b, pending))| view! {
-                                    <div class=if pending { "bar presence unapproved" } else { "bar presence" } style=format!("inset-inline-start: {}; width: {}; --i: {n}", pos(a), len(a, b)) title=if pending { t::timeline::PresencePending { start: clock(a), end: clock(b) }.to_string() } else { t::timeline::Presence { start: clock(a), end: clock(b) }.to_string() }></div>
-                                }).collect_view()}
-                                {hourly.iter().map(|&(a, b, s)| view! {
-                                    <div class=if s == Approval::Pending { "bar leave unapproved" } else { "bar leave" } style=format!("inset-inline-start: {}; width: {}", pos(a), len(a, b)) title={t::timeline::Leave { start: clock(a), end: clock(b) }.to_string()}></div>
-                                }).collect_view()}
-                                {(late > Minutes::ZERO).then(|| first_presence.map(|f| view! {
-                                    <div class="bar penalty" style=format!("inset-inline-start: {}; width: {}", pos(pol.core_start), len(pol.core_start, f)) title=t::timeline::late(span(late))></div>
-                                })).flatten()}
-                                {(early > Minutes::ZERO).then(|| last_presence.map(|l| view! {
-                                    <div class="bar penalty" style=format!("inset-inline-start: {}; width: {}", pos(l), len(l, pol.core_end)) title=t::timeline::early(span(early))></div>
-                                })).flatten()}
-                                {lone.map(|a| view! { <div class="bar missing" style=format!("inset-inline-start: {}; width: 3px", pos(a)) title=t::timeline::UNPAIRED></div> })}
-                                <div class="ticks">{ticks.into_iter().map(|h| view! { <span style=format!("inset-inline-start: {}", pos(Minutes::hm(h, 0)))>{num(h)}</span> }).collect_view()}</div>
-                            </div>
-                            <div class="axis-legend" style="border-top: 1px solid var(--sep)">
-                                <span class="st"><span class="dot presence"></span>{t::timeline::legend::PRESENCE}</span>
-                                <span class="st"><span class="dot leave"></span>{t::timeline::legend::HOURLY_LEAVE}</span>
-                                <span class="st"><span class="dot core-deficit"></span>{t::timeline::legend::CORE_DEFICIT}</span>
-                                <span class="st"><span class="dot unapproved"></span>{t::timeline::legend::UNAPPROVED}</span>
-                                <span class="st"><span class="dot missing"></span>{t::timeline::legend::UNPAIRED}</span>
-                            </div>
-                        </div>
-                    </details>
-                })}
-
-                {noted_section}
-
-                {show_calc.then(|| view! {
-                    <details class="more" open=crate::app::saved_day_section("calc")
-                        on:toggle=remember("calc")>
-                        <summary>{t::calc::TITLE}</summary>
-                        <div class="grp">
-                            {calc}
-                            {compare}
-                        </div>
-                    </details>
-                })}
-                {system}
-
-                {inputs}
-                {move || editing.get().map(|r| {
-                    let pf = prefill_for_replace(&r, day.date);
-                    view! {
-                        <div class="grp" style="margin-bottom: 8px">
-                            <crate::pages::leaves::RequestForm prefill=pf compact=true/>
-                            <div class="row"><button class="btn" type="button" on:click=move |_| editing.set(None)>{t::CLOSE}</button></div>
-                        </div>
-                    }
-                })}
-                // While a pending request is being edited above, its form stands in for these.
-                {move || editing.with(Option::is_none).then(&request_links)}
+            <p class="under">{w::SYSTEM_COUNTS}</p>
+            <div class="acts">
+                <button class="btn pri" type="button" on:click=move |_| forget(PunchKind::In)>{w::GOT_IT}</button>
+                <A href=href scroll=false attr:class="btn">{w::CORRECT}</A>
             </div>
         </section>
     }
 }
 
-/// Build a form prefill from a pending request being edited in the day panel.
-fn prefill_for_replace(
-    r: &crate::pages::leaves::Replace,
-    date: Date,
-) -> crate::pages::leaves::Prefill {
-    use crate::pages::leaves::Kind;
-    let mut p = crate::pages::leaves::Prefill {
-        date: crate::format::jalali_path(date.jalali()),
-        ..Default::default()
-    };
-    match &r.was {
-        dto::RequestDto::ManualPunch { at, kind, .. } => {
-            p.kind = Some(Kind::Punch);
-            if *kind == dto::PunchKind::In {
-                p.from = crate::format::latin(&crate::format::clock(*at));
-            } else {
-                p.to = crate::format::latin(&crate::format::clock(*at));
-            }
+/// «محاسبه»: every term of the day's formula, and the system's own figure beside ours.
+fn calc(d: Signal<DayDetailDto>) -> impl IntoView {
+    use t::calc as w;
+    let all = part(d, |d| {
+        (
+            d.day.clone(),
+            d.policy,
+            d.system.map(|s| s.deficit - s.overtime),
+        )
+    });
+    move || {
+        let (day, pol, system) = all.get();
+        let (b, reason, absent) = match day.state {
+            DayState::Complete { breakdown, counted } => (Some(breakdown), None, counted),
+            // An incomplete past day shows what the balance counted for it (asked 1405/09/25): only
+            // its whole pairs, or the day without the leave that doesn't fit.
+            DayState::Incomplete {
+                reason,
+                counted: Some(b),
+            } => (Some(b), Some(reason), None),
+            _ => (None, None, None),
+        };
+        // The day's own figure: the system doesn't charge a late day as absent. A whole-day leave's
+        // result is 0 (the rules), so it has a figure to compare too.
+        let ours = b
+            .map(|b| b.result)
+            .or(matches!(day.state, DayState::DailyLeave).then_some(Minutes::ZERO));
+        if ours.is_none() && system.is_none() {
+            return None;
         }
-        dto::RequestDto::HourlyLeave { start, end, .. } => {
-            p.kind = Some(Kind::Hourly);
-            p.from = crate::format::latin(&crate::format::clock(*start));
-            p.to = crate::format::latin(&crate::format::clock(*end));
+        let window = w::Window {
+            from: clock(pol.count_from),
+            until: clock(pol.count_until),
         }
-        dto::RequestDto::DailyLeave { until, .. } => {
-            p.kind = Some(Kind::Daily);
-            if let Some(u) = until {
-                p.until = crate::format::jalali_path(u.jalali());
-            }
-        }
-        dto::RequestDto::SickLeave { until, .. } => {
-            p.kind = Some(Kind::Sick);
-            if let Some(u) = until {
-                p.until = crate::format::jalali_path(u.jalali());
-            }
-        }
-        dto::RequestDto::WomenLeave { until, .. } => {
-            p.kind = Some(Kind::Women);
-            if let Some(u) = until {
-                p.until = crate::format::jalali_path(u.jalali());
-            }
-        }
-        dto::RequestDto::OvertimePermit { start, end, .. } => {
-            p.kind = Some(Kind::Overtime);
-            p.from = crate::format::latin(&crate::format::clock(*start));
-            p.to = crate::format::latin(&crate::format::clock(*end));
-        }
-        dto::RequestDto::Mission { start, end, .. } => {
-            p.kind = Some(Kind::Mission);
-            p.from = crate::format::latin(&crate::format::clock(*start));
-            p.to = crate::format::latin(&crate::format::clock(*end));
-        }
-        _ => {}
+        .to_string();
+        let limited = (pol.count_from, pol.count_until) != (Minutes::ZERO, Minutes::hm(24, 0));
+        // One term: quiet while it is nothing, and left out where the day has little to say (your own
+        // times, no punches at all).
+        let brief = day.noted || b.is_some_and(|b| b.presence == Minutes::ZERO);
+        let term = |name: String, value: Minutes, tip: String| {
+            (value != Minutes::ZERO || !brief).then(|| view! {
+                <div class="row" class:quiet=value == Minutes::ZERO title=(!tip.is_empty()).then_some(tip)>
+                    <span>{name}</span><span class="v"><Swap value=span(value)/></span>
+                </div>
+            })
+        };
+        let terms = b.map(|b| view! {
+            {reason.map(|r| view! {
+                <div class="row" title=w::COUNTED_TIP><span class="st">{mark("missing")}{if r == dto::IncompleteReason::InvalidLeave {
+                    w::COUNTED_WITHOUT_LEAVE.to_string()
+                } else {
+                    w::counted_pairs(day_reason(&day, r))
+                }}</span></div>
+            })}
+            {term(w::PRESENCE.into(), b.presence, if limited { w::presence_window_tip(&window) } else { w::PRESENCE_TIP.into() })}
+            {(b.outside > Minutes::ZERO).then(|| term(w::outside(&window), b.outside, w::OUTSIDE_TIP.into()))}
+            {(b.bridged > Minutes::ZERO).then(|| term(w::BRIDGED.into(), b.bridged, w::bridged_tip(span(pol.gap_free))))}
+            {term(w::LEAVE.into(), b.leave, String::new())}
+            {term(w::late(clock(pol.core_start)), b.late, String::new())}
+            {term(w::early(clock(pol.core_end)), b.early, String::new())}
+            <div class="row sum"><span>{w::WORKED}</span><span class="v"><Swap value=span(b.worked)/></span></div>
+            {(b.doubled > Minutes::ZERO).then(|| term(w::DOUBLED.into(), b.doubled, w::DOUBLED_TIP.into()))}
+            // The day came out even: the title says so already.
+            {(b.result != Minutes::ZERO).then(|| view! {
+                <div class="row">
+                    <span>{if b.doubled > Minutes::ZERO {
+                        w::ResultDoubled { required: span(pol.required), worked: span(b.worked), doubled: span(b.doubled) }.to_string()
+                    } else {
+                        w::Result { required: span(pol.required), worked: span(b.worked) }.to_string()
+                    }}</span>
+                    <span class="v">{result_text(b.result)}</span>
+                </div>
+            })}
+            {absent.map(|c| view! {
+                <div class="row" title=w::ABSENT_TIP><span class="st">{mark("core-deficit")}{w::ABSENT}</span><span class="v">{result_text(c.result)}</span></div>
+            })}
+            // The shortage as the system reports it, where it isn't the result: the fixed day filled,
+            // evening overtime not covering a late arrival (asked 1405/09/11).
+            {(b.deficit != b.result.max(Minutes::ZERO)).then(|| term(
+                w::DEFICIT.into(),
+                b.deficit,
+                w::DeficitTip { float_start: clock(pol.float_start), float_end: clock(pol.float_end) }.to_string(),
+            ))}
+        });
+        Some(view! {
+            <section>
+                <h3 class="cap">{w::TITLE}</h3>
+                <div class="grp calc">{terms}{compare(ours, system, day.provisional)}</div>
+            </section>
+        })
     }
-    p.replace = Some(r.clone());
-    p
+}
+
+/// Ours against the system's own daily result (gross deficit and overtime, netted).
+fn compare(ours: Option<Minutes>, system: Option<Minutes>, provisional: bool) -> impl IntoView {
+    use t::compare as w;
+    let (class, word) = match (ours, system) {
+        (Some(o), Some(n)) if o == n => ("approved", w::SAME),
+        // The system counts only what is approved: a pending request explains the gap.
+        (Some(_), Some(_)) if provisional => ("pending", w::PENDING),
+        (Some(_), Some(_)) => ("deficit", w::DIFFERS),
+        (_, None) => ("missing", w::NO_SYSTEM),
+        (None, Some(_)) => ("missing", w::NO_OURS),
+    };
+    let both = ours.zip(system).filter(|(o, n)| o != n);
+    view! {
+        <div class="row quiet"><span>{w::TITLE}</span><span class="st">{mark(class)}{word}</span></div>
+        {both.map(|(o, n)| view! {
+            <div class="row"><span class="sub">{w::OURS}<b>{result_text(o)}</b></span><span class="sub">{w::SYSTEM}<b>{result_text(n)}</b></span></div>
+        })}
+        {(class == "deficit").then(|| view! {
+            <div class="row"><span class="sub">{w::REPORT_HINT}</span>
+                <button class="btn sm" type="button" on:click=move |_| crate::report::open()>{w::REPORT}</button></div>
+        })}
+    }
+}
+
+/// «درخواست برای این روز»: a button for each kind the system takes, the leaves all under one that asks
+/// which (asked 1405/10/07). They open the form in this sheet, or on the Requests screen when requests
+/// have one of their own.
+#[component]
+fn Requests(d: Signal<DayDetailDto>) -> impl IntoView {
+    use t::requests as w;
+    let c = ctx();
+    let (path, lone_out) = d.with_untracked(|d| {
+        (
+            jalali_path(d.day.jalali),
+            matches!(d.day.state, DayState::Incomplete { .. }) && pairs(d).1.is_some(),
+        )
+    });
+    let href = {
+        let path = path.clone();
+        move |kind: &str, here: bool| {
+            if here {
+                format!("/day/{path}?kind={kind}")
+            } else {
+                let dir = if lone_out && kind == "punch" {
+                    "&dir=out"
+                } else {
+                    ""
+                };
+                format!("/requests?kind={kind}&date={path}{dir}")
+            }
+        }
+    };
+    let navigate = leptos_router::hooks::use_navigate();
+    move || {
+        let here = c.exp.get().requests_in_calendar;
+        let status = c.status.get().and_then(Result::ok);
+        let menu = leave_menu(status.as_ref());
+        // Overtime permits and missions only where the system takes them.
+        let overtime = status.as_ref().is_none_or(|s| s.can_overtime);
+        let mission = status.as_ref().is_some_and(|s| s.can_mission);
+        let link = |kind: &'static str, label: &'static str| {
+            view! { <A href=href(kind, here) scroll=false attr:class="btn sm">{label}</A> }
+        };
+        let (go, to) = (navigate.clone(), href.clone());
+        view! {
+            <section>
+                <h3 class="cap">{w::TITLE}</h3>
+                <div class="day-asks">
+                    {link("punch", w::PUNCH)}
+                    {(!menu.is_empty()).then(|| view! {
+                        <Select id="day-leave" label=w::LEAVE_LABEL menu=w::LEAVE options=menu value=String::new()
+                            on_change=Callback::new(move |kind: String| go(&to(&kind, here), leptos_router::NavigateOptions { scroll: false, ..Default::default() }))/>
+                    })}
+                    {mission.then(|| link("mission", w::MISSION))}
+                    {overtime.then(|| link("overtime", w::OVERTIME))}
+                </div>
+            </section>
+        }
+    }
+}
+
+/// «یادداشت روز»: the user's own words on the day; the system never gets them.
+#[component]
+fn Note(d: Signal<DayDetailDto>, asked: Signal<bool>) -> impl IntoView {
+    use t::note as w;
+    let c = ctx();
+    let date = d.with_untracked(|d| d.day.date);
+    let text = part(d, |d| d.note.clone().unwrap_or_default());
+    let writing = RwSignal::new(false);
+    let typed = RwSignal::new(String::new());
+    let failed = RwSignal::new(None::<String>);
+    let field = NodeRef::<leptos::html::Textarea>::new();
+    let start = move || {
+        typed.set(text.get_untracked());
+        failed.set(None);
+        writing.set(true);
+    };
+    Effect::new(move |_| {
+        if asked.get() {
+            start();
+        }
+    });
+    Effect::new(move |_| {
+        if let Some(el) = field.get() {
+            let end = typed.with_untracked(|t| t.encode_utf16().count() as u32);
+            let _ = el.focus();
+            let _ = el.set_selection_range(end, end);
+        }
+    });
+    let too_long = move || typed.with(|t| t.trim().chars().count() > dto::DAY_NOTE_MAX);
+    let keep = move |new: String| {
+        spawn_local(async move {
+            match api::set_day_note(date, &new).await {
+                Ok(_) => {
+                    writing.try_set(false);
+                    c.refresh();
+                }
+                Err(e) => {
+                    failed.try_set(Some(api::error_text(&e)));
+                }
+            }
+        });
+    };
+    let save = move || {
+        if !too_long() {
+            keep(typed.get_untracked());
+        }
+    };
+    view! {
+        <section class="memo-s">
+            <h3 class="cap">{w::TITLE}</h3>
+            {move || if writing.get() {
+                view! {
+                    <div class="memo-w">
+                        <textarea class="input area" rows="3" node_ref=field aria-label=w::TITLE
+                            prop:value=typed.get_untracked()
+                            on:input=move |e| typed.set(event_target_value(&e))
+                            on:keydown=move |e| match e.key().as_str() {
+                                "Escape" => {
+                                    e.prevent_default();
+                                    e.stop_propagation();
+                                    writing.set(false);
+                                }
+                                "Enter" if e.ctrl_key() || e.meta_key() => {
+                                    e.prevent_default();
+                                    save();
+                                }
+                                _ => {}
+                            }></textarea>
+                        <div class="acts">
+                            <button class="btn pri grow" type="button" disabled=too_long on:click=move |_| save()>{w::SAVE}</button>
+                            <button class="btn" type="button" on:click=move |_| writing.set(false)>{w::CANCEL}</button>
+                            {(!text.with_untracked(String::is_empty)).then(|| view! {
+                                <button class="btn bad" type="button" on:click=move |_| keep(String::new())>{w::REMOVE}</button>
+                            })}
+                        </div>
+                        <p class="under">{move || match failed.get() {
+                            Some(e) => e,
+                            None if too_long() => w::too_long(crate::format::num(dto::DAY_NOTE_MAX)),
+                            None => w::LOCAL_ONLY.to_string(),
+                        }}</p>
+                    </div>
+                }.into_any()
+            } else if text.with(String::is_empty) {
+                view! {
+                    <button class="grp memo-add" type="button" on:click=move |_| start()><Icon d=icons::MEMO/>{w::ADD}</button>
+                }.into_any()
+            } else {
+                view! {
+                    <div class="grp row memo-t"><p>{text.get()}</p>
+                        <button class="ibtn" type="button" title=w::EDIT aria-label=w::EDIT on:click=move |_| start()><Icon d=icons::EDIT/></button></div>
+                }.into_any()
+            }}
+        </section>
+    }
+}
+
+/// «روز دورکاری»: this day's own, over what its weekday says.
+#[component]
+fn Remote(d: Signal<DayDetailDto>) -> impl IntoView {
+    use t::switches as w;
+    let c = ctx();
+    let (date, weekday) = d.with_untracked(|d| (d.day.date, d.day.weekday));
+    let is = part(d, |d| d.day.kind == DayKind::Telework);
+    let on = follow(is);
+    let set = Callback::new(move |remote: bool| {
+        on.set(remote);
+        spawn_local(async move {
+            if let Err(e) = api::set_remote_day(date, remote).await {
+                crate::app::toast_to(c.toast, api::error_text(&e));
+                on.try_set(!remote);
+            }
+            c.refresh();
+        });
+    });
+    let why = move || {
+        let by_weekday =
+            matches!(c.status.get(), Some(Ok(s)) if s.remote_weekdays.contains(&weekday));
+        let name = weekday_name(weekday);
+        match (on.get(), by_weekday) {
+            (true, true) => w::by_weekday(name),
+            (true, false) => w::ONLY_TODAY.to_string(),
+            (false, true) => w::except(name),
+            (false, false) => String::new(),
+        }
+    };
+    view! {
+        <div class="row sw-row">
+            <span class="two"><span>{w::REMOTE}</span>
+                <Show when=move || !why().is_empty()><span class="sub"><Swap value=Signal::derive(why)/></span></Show></span>
+            <Switch on=on label=w::REMOTE set=set/>
+        </div>
+    }
+}
+
+/// «در تراز محاسبه نشود», and with it on, what that does to the period's balance.
+#[component]
+fn Out(d: Signal<DayDetailDto>, alone: bool) -> impl IntoView {
+    use t::switches as w;
+    let c = ctx();
+    let date = d.with_untracked(|d| d.day.date);
+    let on = follow(part(d, |d| d.day.skipped));
+    let either = part(d, |d| {
+        d.left_out
+            .map(|l| (l, figure(d).is_some_and(|r| r < Minutes::ZERO)))
+    });
+    let set = Callback::new(move |out: bool| {
+        on.set(out);
+        leave_out(c, date, out);
+    });
+    let row = move || {
+        view! {
+            <div class="row sw-row">
+                <span class="two"><span>{w::SKIP}</span><span class="sub">{w::SKIP_SUB}</span></span>
+                <Switch on=on label=w::SKIP set=set/>
+            </div>
+        }
+    };
+    let effect = move || {
+        either.get().map(|(l, overtime)| {
+            // A positive result is a shortage.
+            let short = l.without > Minutes::ZERO;
+            let tone = if short { "bad" } else { "ok" };
+            view! {
+                <div class=if alone { "grp eff-in" } else { "eff-in" }>
+                    <div class="row eff">
+                        <span class="two"><span>{w::balance(month_year(l.month))}</span><span class="sub">{w::WITHOUT}</span></span>
+                        <span class="from-to"><bdi dir="ltr" class="was">{balance(l.with)}</bdi><Icon d=icons::NEXT/>
+                            <b class=tone><bdi dir="ltr">{balance(l.without)}</bdi></b></span>
+                    </div>
+                    {overtime.then(|| view! { <div class="row"><span class="sub">{w::OVERTIME_OUT}</span></div> })}
+                </div>
+            }
+        })
+    };
+    if alone {
+        view! { <div class="contents-2"><div class="grp">{row()}</div>{effect}</div> }.into_any()
+    } else {
+        view! { {row()}{effect} }.into_any()
+    }
+}
+
+/// Leaves `date` out of the balance or puts it back, and says so with a way to undo it.
+pub fn leave_out(c: Ctx, date: Date, out: bool) {
+    use t::switches as w;
+    spawn_local(async move {
+        match api::set_skipped(&[date], out).await {
+            Ok(()) => {
+                let name = weekday_day(date);
+                toast_undo(
+                    c,
+                    if out {
+                        w::left_out(name)
+                    } else {
+                        w::back_in(name)
+                    },
+                    w::UNDO,
+                    Callback::new(move |()| {
+                        spawn_local(async move {
+                            let _ = api::set_skipped(&[date], !out).await;
+                            c.refresh();
+                        });
+                    }),
+                );
+            }
+            Err(e) => crate::app::toast_to(c.toast, api::error_text(&e)),
+        }
+        c.refresh();
+    });
+}
+
+/// A switch's own state: what the day says, ahead of it from the press until the day answers.
+fn follow(is: Memo<bool>) -> RwSignal<bool> {
+    let on = RwSignal::new(is.get_untracked());
+    Effect::new(move |_| on.set(is.get()));
+    on
+}
+
+/// What the system has for the day: two lines that open.
+fn system(d: Signal<DayDetailDto>, editing: RwSignal<Option<Replace>>) -> impl IntoView {
+    use t::system as w;
+    let has = part(d, |d| {
+        (!d.punches.is_empty() || !d.leaves.is_empty(), d.system)
+    });
+    move || {
+        let (inputs, figures) = has.get();
+        (inputs || figures.is_some()).then(|| {
+            view! {
+                <div class="grp">
+                    {inputs.then(|| view! { <Fold name="inputs" title=t::inputs::TITLE>{filed(d, editing)}</Fold> })}
+                    {figures.map(|s| {
+                        let line = |k: &'static str, m: Minutes| view! { <div class="row"><span class="k">{k}</span><span class="v">{span(m)}</span></div> };
+                        view! {
+                            <Fold name="system" title=w::TITLE>
+                                {line(w::PRESENCE, s.presence)}
+                                {line(w::LEAVE, s.leave)}
+                                {(s.mission > Minutes::ZERO).then(|| line(w::MISSION, s.mission))}
+                                {line(w::OVERTIME, s.overtime)}
+                                {line(w::DEFICIT, s.deficit)}
+                                <div class="row"><span>{w::NET}</span><span class="v"><bdi dir="ltr">{balance(s.deficit - s.overtime)}</bdi></span></div>
+                            </Fold>
+                        }
+                    })}
+                </div>
+            }
+        })
+    }
+}
+
+/// A line that opens to what is under it, and is found the same way on the next day.
+#[component]
+fn Fold(name: &'static str, title: &'static str, children: Children) -> impl IntoView {
+    let open = RwSignal::new(crate::app::saved_day_section(name));
+    view! {
+        <crate::fold::Fold title=title.to_string() open
+            on_toggle=move |on| crate::app::set_day_section(name, on)>{children()}</crate::fold::Fold>
+    }
+}
+
+/// The punches and leaves in the system, each with its approval; a pending request of the user's own
+/// can be edited or withdrawn.
+fn filed(d: Signal<DayDetailDto>, editing: RwSignal<Option<Replace>>) -> impl IntoView {
+    use t::inputs as w;
+    let all = part(d, |d| (d.day.date, d.punches.clone(), d.leaves.clone()));
+    let row = move |name: String, status: Approval, replace: Option<Replace>| {
+        let withdraw = replace.clone();
+        view! {
+            <div class="row filed">
+                <span>{name}</span>
+                <span class="st">{mark(approval_class(status))}{approval_text(status)}</span>
+                {replace.is_some().then(|| view! {
+                    <span class="acts">
+                        {replace.map(|r| view! { <button class="btn sm" type="button" on:click=move |_| editing.set(Some(r.clone()))>{w::EDIT}</button> })}
+                        {withdraw.map(|x| view! { <button class="btn sm bad" type="button" on:click=move |_| { send::withdraw(x.was.clone(), x.withdraw.clone()); }>{w::WITHDRAW}</button> })}
+                    </span>
+                })}
+            </div>
+        }
+    };
+    move || {
+        let (date, punches, leaves) = all.get();
+        let unlisted = punches
+            .iter()
+            .any(|p| p.source == dto::PunchSource::Unlisted);
+        view! {
+            {punches.into_iter().map(|p| {
+                let name = format!(
+                    "{} {}{}",
+                    if p.kind == PunchKind::In { words::punch::ENTRY } else { words::punch::EXIT },
+                    clock(p.at),
+                    match p.source {
+                        dto::PunchSource::Manual => w::MANUAL,
+                        dto::PunchSource::Unlisted => w::UNLISTED,
+                        dto::PunchSource::Mission => w::MISSION,
+                        _ => "",
+                    }
+                );
+                // Only a manual punch still waiting is a request of the user's own: a mission's
+                // ends are edited as the mission («درخواست‌های من»), and the device's punches are
+                // never requests.
+                let mine = p.status == Approval::Pending && p.source == dto::PunchSource::Manual;
+                row(
+                    name,
+                    p.status,
+                    mine.then(|| Replace::punch(date, p.at, p.kind)),
+                )
+            }).collect_view()}
+            {unlisted.then(|| view! { <p class="under in" role="status">{w::UNLISTED_NOTE}</p> })}
+            {leaves.into_iter().map(|l| {
+                let name = match l.kind {
+                    LeaveKind::Hourly { start, end } => w::HourlyLeave { start: clock(start), end: clock(end) }.to_string(),
+                    LeaveKind::Unknown => w::UNKNOWN_LEAVE.into(),
+                    k => w::whole_day_leave(whole_day_name(Some(k))),
+                };
+                // A day of a multi-day leave (`id@date`) is one request with the other days: it is
+                // edited or withdrawn whole, from «درخواست‌های من», where the row names every day it
+                // takes with it.
+                let mine = l.status == Approval::Pending && !l.id.contains('@');
+                row(
+                    name,
+                    l.status,
+                    mine.then(|| Replace::leave_until(&l.id, date, None, l.kind)).flatten(),
+                )
+            }).collect_view()}
+        }
+    }
 }
 
 #[cfg(test)]

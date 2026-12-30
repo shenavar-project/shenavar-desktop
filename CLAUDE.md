@@ -11,10 +11,11 @@ Liquid Glass style. The full spec lives in the design doc; this file and `core/C
 working contract for code. Where they disagree with it, they win for code; flag the conflict.
 
 - Design doc (Persian, Claude Docs): https://claude.ai/artifact/6a6Rtq8TFudzewtPpNEKMn
-- Screen designs (14 artboards, light/dark): https://claude.ai/artifact/47Wytx9TF8h5QFGamgonU6
-  The mockups' numbers are illustrative; `rules` is the source of truth.
+- Screen designs (the redesign's boards, built on the desktop since 1405/10/07): https://claude.ai/artifact/SBS9JcNiiU9Q55VgvdBmar
+  (the first 14 artboards: https://claude.ai/artifact/47Wytx9TF8h5QFGamgonU6). The mockups' numbers are illustrative;
+  `rules` is the source of truth.
 
-UI decisions against the artboards (what was adopted, what was kept, what isn't built): `ui/CLAUDE.md`.
+What the user decided about the interface, its building blocks and its traps: `ui/CLAUDE.md`.
 
 ## Stack
 
@@ -75,8 +76,9 @@ core, then record it here), never in the code: every screen, the tray and the no
 
 ## Hard rules (the desktop's; the core's are in core/CLAUDE.md and hold here too)
 
-- Every user-visible change gets a line in `CHANGELOG.md` (Persian, under «نسخه بعد»; the app shows
-  it on the «تغییرات» screen). On release, rename that heading to the version and date.
+- Every user-visible change gets a line in `CHANGELOG.md` (Persian, under «نسخه بعد», in the group it belongs to; the app
+  shows it on the «تغییرات» screen and in the update's window). A thing that moved is «کجا بود ← کجاست» under «جابه‌جا شد»,
+  written against the last released version. On release, rename that heading to the version and date.
 - Requests leave only from the confirm dialog (`ui/src/send.rs`), which lists each request and the server it goes
   to. Never from the poll loop, the tray or a notification.
 

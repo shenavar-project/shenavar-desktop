@@ -58,6 +58,16 @@ lint: ## Clippy on the workspace, the UI for wasm, and webshot and sound for Win
 test: ## All tests
 	cargo test --workspace --no-fail-fast
 
+##@ Assets
+
+# Everything the bundles and the window take, from the one drawing; the phone has its own.
+ICON_OUT := $(or $(CARGO_TARGET_DIR),$(CURDIR)/target)/icons
+.PHONY: icons
+icons: ## The icon files, from app/icons/icon.svg
+	cd app && cargo tauri icon icons/icon.svg -o $(ICON_OUT)
+	cd $(ICON_OUT) && cp 32x32.png 64x64.png 128x128.png 128x128@2x.png icon.png icon.icns icon.ico $(CURDIR)/app/icons/
+	cp $(ICON_OUT)/128x128@2x.png ui/assets/icon.png
+
 ##@ Run
 
 .PHONY: mock

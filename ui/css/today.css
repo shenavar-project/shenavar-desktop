@@ -1,0 +1,135 @@
+/* Today («امروز»): one answer to read first, then the day as a bar, then the rest. */
+.today { --page-w: 1200px; gap: 24px; }
+.today .contents.gone { display: none; }
+.hero-head { padding: 0 4px; }
+.hero-head .hero { text-wrap: balance; }
+/* The leaving time: the one thing on the page read from across the room. */
+.hero.at { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 14px; font-size: 26px; font-weight: 600; line-height: 1.2; color: var(--label2); }
+.hero.at b { font-size: clamp(72px, 9cqi, 104px); font-weight: 800; line-height: 1.15; letter-spacing: -.01em; color: var(--label); }
+.hero-sub { margin: 4px 0 0; font-size: 14px; color: var(--label2); }
+
+/* The day's bar. */
+.day-card { --rad: 20px; border-radius: calc(20px * var(--r)); padding: 16px 20px; display: flex; flex-direction: column; gap: 12px; }
+.day-line { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.day-worked { font-size: 15px; color: var(--label2); }
+.day-worked b { font-size: 20px; font-weight: 700; line-height: 1.5; color: var(--label); }
+.day-share { font-size: 12px; margin-inline-start: 12px; }
+.day-left { font-size: 14px; color: var(--label2); }
+.day-left.good, .key.good { color: var(--approved-t); }
+.day-left.bad, .key.bad { color: var(--deficit-t); }
+.daybar { position: relative; height: 30px; }
+.daybar .core { position: absolute; top: 0; bottom: 0; border-radius: calc(7px * var(--r)); background: var(--fill2); }
+.daybar .day-tube { position: absolute; inset: 6px 0; height: 18px; border-radius: calc(7px * var(--r)); background: var(--fill); overflow: hidden; }
+.lq { position: absolute; top: 0; bottom: 0; border-radius: calc(7px * var(--r)); background: var(--presence); }
+.lq.over { background: var(--approved); }
+.lq.leave { background: var(--leave); }
+.daybar .lq, .daybar .core { transition: right .84s var(--ease-out), width .84s var(--ease-out); }
+.ticks { position: relative; height: 18px; margin-top: 4px; font-size: 12px; color: var(--label2); }
+.tk { position: absolute; top: 0; white-space: nowrap; transform: translateX(50%); transition: right .84s var(--ease-out); }
+.tk.first { transform: none; }
+.tk.last { right: auto !important; left: 0; transform: none; }
+
+/* Before the first entry. */
+.ask-entry { border-radius: calc(20px * var(--r)); padding: 16px 20px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.ask-entry > b { font-size: 16px; font-weight: 600; }
+
+/* The two columns. */
+.today-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+.today-cols.one { grid-template-columns: minmax(0, 1fr); }
+.today-cols.one > .stack { order: 2; }
+.today-cols.one > .stack:empty, .today-cols > .stack:empty { display: none; }
+.today-cols > .stack { gap: 12px; }
+.today .acts { display: flex; align-items: center; gap: 12px; }
+.two { display: flex; flex-direction: column; min-width: 0; }
+.two .sub { font-size: 12px; }
+.key { font-size: 18px; font-weight: 800; line-height: 1.3; white-space: nowrap; }
+.row.quiet { color: var(--label2); }
+.row-btn { position: relative; width: 100%; border: 0; background: none; color: inherit; font: inherit; text-align: start; text-decoration: none; cursor: pointer; transition: background-color var(--t2) ease; }
+.row-btn:not(:last-child) { border-bottom: 1px solid var(--sep); }
+.row-btn:hover { background: var(--fill2); }
+.row-btn:active { background: var(--fill); }
+.grp > .row-btn:first-child { border-start-start-radius: inherit; border-start-end-radius: inherit; }
+.grp > .row-btn:last-child { border-end-start-radius: inherit; border-end-end-radius: inherit; }
+/* A line that opens to a second one. */
+.row-btn:has(> .line2) { row-gap: 0; }
+.line2 { flex: 0 0 100%; font-size: 12px; }
+.line2:not(.shut) { margin-top: 6px; }
+.time-btn { border: 0; background: none; color: inherit; font: inherit; font-weight: 600; padding: 2px 8px; margin: -2px -8px; border-radius: calc(9px * var(--r)); cursor: pointer; transition: background-color var(--t2) ease, transform var(--t1) ease; }
+.time-btn:hover { background: var(--fill); color: var(--on); }
+.time-btn:active { transform: scale(.96); }
+.note-row { justify-content: flex-start; flex-wrap: nowrap; }
+
+/* This week. */
+.week { display: flex; overflow: hidden; }
+.week a {
+  flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 4px; padding: 12px 8px;
+  border-inline-start: 1px solid var(--sep); color: inherit; text-decoration: none; transition: background-color var(--t2) ease;
+}
+.week a:first-child { border-inline-start: 0; }
+.week a:hover { background: var(--fill2); }
+.week a:active { background: var(--fill); }
+.week .d { font-size: 12px; color: var(--label2); }
+.week .w-v { position: relative; }
+.week .w-v .dot { position: absolute; inset-inline-start: -14px; top: calc(50% - 4px); }
+.week .is-today .d { color: var(--accent); font-weight: 700; }
+.week .is-today .w-v { font-weight: 700; }
+
+/* A birthday, or what the day is known for: one line that opens. */
+.day-event { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 16px; border: 0; color: inherit; font: inherit; text-align: start; border-radius: calc(16px * var(--r)); }
+button.day-event { cursor: pointer; transition: background-color var(--t2) ease, transform var(--t1) ease; }
+button.day-event:hover { background: color-mix(in srgb, var(--label) 4%, var(--win)); }
+button.day-event:active { transform: scale(.99); }
+.day-event .ico { width: 20px; height: 20px; flex: none; }
+.day-event .ev-ic { color: #d42a50; animation: pop var(--t4) .3s var(--sp) backwards; }
+.day-event .ev-ic.star { color: var(--accent); }
+.day-event .chev { width: 15px; height: 15px; transition: transform var(--t3) var(--sp); }
+button.day-event:hover .chev { transform: translateX(-3px); }
+button.day-event:hover .ev-ic { animation: cake-hop var(--t4) var(--ease-out); }
+@keyframes cake-hop { 40% { transform: translateY(-4px) rotate(-6deg); } }
+
+/* Shapes while the first days arrive. */
+.today-skel { gap: 16px; }
+.today-skel .over { padding: 0 4px; }
+.skel-card { padding: 16px; display: flex; flex-direction: column; gap: 16px; }
+.skel-card.day-card { padding: 20px; }
+
+@container (max-width: 640px) {
+  .today-cols { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* The bell, its dot, and the list under it. */
+.bell { position: relative; display: grid; }
+.bell .ico { transform-origin: 50% 12%; }
+.bell .rings .ico { animation: bell-ring .9s ease; }
+@keyframes bell-ring { 15% { transform: rotate(15deg); } 32% { transform: rotate(-12deg); } 50% { transform: rotate(8deg); } 68% { transform: rotate(-5deg); } 84% { transform: rotate(2deg); } }
+.bell-dot {
+  position: absolute; top: 7px; inset-inline-start: 7px; width: 7px; height: 7px; border-radius: 50%; background: var(--accent);
+  pointer-events: none; animation: dot-pop var(--t3) var(--sp) backwards;
+}
+@keyframes dot-pop { from { transform: scale(0); } }
+.notices {
+  position: fixed; z-index: 30; top: calc(56px + var(--bar-h, 0px)); left: 18px; width: 380px; max-width: calc(100vw - 36px);
+  max-height: calc(100vh - 76px - var(--bar-h, 0px)); --rad: 24px; padding: 16px; display: flex; flex-direction: column; gap: 12px; outline: none;
+  transform-origin: 22px 0; animation: pop-in var(--t4) var(--sp) backwards;
+}
+.notices.leaving { animation: pop-out var(--t2) ease forwards; pointer-events: none; }
+.notices-h { display: flex; align-items: center; gap: 8px; }
+.notices-h h2 { font-size: 19px; font-weight: 800; margin: 0; margin-inline-end: auto; }
+.notices-h .btn { --bh: 32px; }
+/* The list alone scrolls; its groups' thin edge isn't cut by it. */
+.notices-l { display: flex; flex-direction: column; gap: 12px; overflow: auto; margin: 0 -4px -4px; padding: 0 4px 4px; }
+.notices-l section + section .grp { animation-delay: 120ms; }
+.notice { width: 100%; border: 0; border-bottom: 1px solid var(--sep); background: none; text-align: start; gap: 12px; cursor: pointer; color: inherit; font: inherit; min-height: 58px; }
+.notice:last-child { border-bottom: 0; }
+.notice .two { flex: 1; min-width: 0; }
+.notice .n { font-weight: 500; }
+.notice.new .n { font-weight: 700; }
+.notice .when { flex: none; }
+.notice .ig { --ir: 10px; }
+.ig.no { --ic: #d1190d; } .ig.ok { --ic: #1c7c3a; } .ig.leave { --ic: #8a6a00; } .ig.plain { --ic: #56656f; }
+.ig.remote { --ic: #0d6e9e; } .ig.party { --ic: #b8326b; } .ig.new { --ic: #0b57b7; }
+.new-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); flex: none; transition: transform var(--t2) ease, opacity var(--t2) ease; }
+.new-dot.none { background: none; }
+.reading .new-dot { transform: scale(0); opacity: 0; }
+.notices-0 { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 18px 12px; text-align: center; animation: page-in var(--t3) var(--ease-out) backwards; }
+.notices-0 .ico { width: 28px; height: 28px; color: var(--label2); }

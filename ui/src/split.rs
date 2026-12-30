@@ -6,10 +6,10 @@ use leptos::prelude::*;
 use wasm_bindgen::JsCast;
 
 /// The panel's width when none is remembered, and the narrowest it gets (px).
-pub const DEFAULT: f64 = 400.0;
+pub const DEFAULT: f64 = 350.0;
 pub const MIN: f64 = 320.0;
 /// What the calendar keeps beside the panel (px): cells about 70px wide, so a day's hours
-/// («۱۰:۳۰») still show whole. `.day-panel`'s max-width in style.css keeps it too when the
+/// («۱۰:۳۰») still show whole. `.cal-panel`'s max-width (css/calendar.css) keeps it too when the
 /// window shrinks.
 const MIN_CALENDAR: f64 = 500.0;
 /// One arrow key press; with Shift, four.

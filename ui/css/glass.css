@@ -1,0 +1,114 @@
+/* Liquid Glass: one pane, for the side bar, the toolbar's capsules, menus, panels and dialogs.
+   What makes it: a clear blur of what is behind under a tint, one lamp's light in its edge (`--edge`) and on top of a
+   small one (`--shine`), and the shadow it floats on. How much of each: `--gk` (tokens.css), the user's.
+   `--e` is how high it floats, `--gb` its blur. No pane on a pane (Apple's rule): what is chosen on one is a tint.
+   Never put `opacity`, `filter`, `mask` or another pane around it: any of these on an ancestor cuts
+   it off from the page behind. Animate the pane itself. */
+.glass {
+  position: relative;
+  border: 0;
+  border-radius: calc(var(--rad, 22px) * var(--r));
+  background: var(--shine), var(--pane, var(--glass)), var(--cast);
+  -webkit-backdrop-filter: blur(min(30px, calc(var(--gb, 7px) * var(--gbk)))) saturate(var(--gs));
+  backdrop-filter: blur(min(30px, calc(var(--gb, 7px) * var(--gbk)))) saturate(var(--gs));
+  box-shadow: var(--gsh, var(--edge), 0 1px 2px var(--g3), 0 calc(4px * var(--e, 1)) calc(12px * var(--e, 1)) calc(-2px * var(--e, 1)) var(--g5));
+}
+/* A capsule of the toolbar's height, and the side bar: the two shapes the lens fits (scripts/make-glass-lens.py). */
+.pane-36 { --rad: 18px; --gb: 4px; height: 36px; }
+.side.glass { --rad: 24px; --e: 2; --gb: 8px; --pane: var(--sg); --shine: none; --cast: linear-gradient(transparent, transparent); }
+:root:not([data-clear]) .side.glass { --cast: linear-gradient(var(--tone), var(--tone)); --label2: color-mix(in srgb, var(--label) 74%, transparent); }
+.side.glass, .sheet-glass, .dialog-glass, .modal { --edge: var(--edge-l); }
+/* The deep part of a pane's shadow is a layer of its own, so that it comes and goes without painting the pane again:
+   a small one's is there while the page passes under it (Apple's: deeper over words, lighter over plain ground). */
+.side.glass::before, .pane-36::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none; box-shadow: var(--deep); transition: opacity var(--t4) ease; }
+.pane-36::before { box-shadow: var(--deep-s); opacity: 0; }
+:root[data-scrolled] .pane-36::before { opacity: 1; }
+/* Another window has the keyboard (`data-away`, `native::settle`): the glass sinks back. What is chosen on it loses its
+   color there too (css/native.css). */
+:root[data-away] :is(.side.glass, .pane-36)::before { opacity: 0; }
+.nav-pill::before { transition: background-color var(--t4) ease; }
+/* The light of the pointer on a small pane: it comes with it and goes with it. */
+.pane-36::after {
+  content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none; opacity: 0; transition: opacity var(--t3) ease;
+  background: radial-gradient(84px circle at var(--mx, 50%) var(--my, 0px), var(--glow), transparent);
+}
+.pane-36 { isolation: isolate; }
+.pane-36:hover::after { opacity: var(--gloss); }
+/* A press lights the pane from within: it starts under the pointer, spreads through it and reaches the capsules beside
+   it (`motion::glow`; WWDC25, "Meet Liquid Glass"). */
+.lit { position: absolute; inset: 0; z-index: -1; overflow: clip; border-radius: inherit; pointer-events: none; }
+.lit b { position: absolute; width: 340px; height: 340px; margin: -170px; border-radius: 50%; background: radial-gradient(closest-side, var(--lit), color-mix(in srgb, var(--lit) 50%, transparent) 55%, transparent); opacity: 0; animation: lit .62s var(--ease-out); }
+.side > .lit { opacity: .62; }
+.side > .lit b { width: 560px; height: 560px; margin: -280px; }
+.lit.far b { animation: lit-far var(--t4) .1s var(--ease-out); }
+@keyframes lit { 0% { opacity: 0; transform: scale(.08); } 18% { opacity: 1; } 100% { opacity: 0; transform: none; } }
+@keyframes lit-far { 0% { opacity: 0; transform: scale(.3); } 35% { opacity: .6; } 100% { opacity: 0; transform: none; } }
+
+/* A look of an older system has no light in its panes, and its beads stay solid. */
+:root:is([data-skin="win98"], [data-skin="winxp"], [data-skin="win7"], [data-skin="terminal"]) :is(.side.glass::before, .pane-36::before, .lit) { display: none; }
+:root:is([data-skin="win98"], [data-skin="winxp"], [data-skin="win7"], [data-skin="terminal"]) { --clear: #ffffff; --clear-e: 0 0 0 1px rgba(0, 0, 0, .3), 0 2px 4px rgba(0, 0, 0, .28); --mid: var(--bead); --held: var(--bead); }
+
+/* Chromium alone draws an SVG filter behind a pane; WebKit and Firefox accept the line and then show nothing,
+   so it is asked for by what only Chromium has. Everywhere else the blur above stays. */
+@supports (-webkit-app-region: none) and (not (-moz-appearance: none)) and (not (font: -apple-system-body)) {
+  :root[data-mode="light"]:not([data-round]) .pane-36 { -webkit-backdrop-filter: url(#lens-cap-light); backdrop-filter: url(#lens-cap-light); }
+  :root[data-mode="dark"]:not([data-round]) .pane-36 { -webkit-backdrop-filter: url(#lens-cap-dark); backdrop-filter: url(#lens-cap-dark); }
+  :root[data-mode="light"]:not([data-round]) .side.glass { -webkit-backdrop-filter: url(#lens-side-light); backdrop-filter: url(#lens-side-light); }
+  :root[data-mode="dark"]:not([data-round]) .side.glass { -webkit-backdrop-filter: url(#lens-side-dark); backdrop-filter: url(#lens-side-dark); }
+}
+/* A sheet of glass with groups on it (the calendar's panels, dialogs): the groups are only a lighter tint of the
+   same light, with no blur or rim of their own. */
+.sheet-glass { --rad: 26px; --e: 2; --gb: 8px; --pane: var(--sg); --shine: none; --label2: color-mix(in srgb, var(--label) 74%, transparent); --rejected-t: color-mix(in srgb, var(--red0) 86%, var(--label)); }
+.dialog-glass { --rad: 28px; --e: 3; --gb: 26px; --pane: var(--dg); --shine: none; --label2: color-mix(in srgb, var(--label) 72%, transparent); }
+
+:root { --red0: #b4140a; }
+:root[data-mode="dark"] { --red0: #ff8a80; }
+.sheet-glass .grp, .dialog-glass .grp { border-radius: calc(var(--rad) * var(--r)); background: var(--in, color-mix(in srgb, var(--win) 72%, transparent)); }
+:root[data-mode="dark"] :is(.sheet-glass, .dialog-glass, .modal) { --in: color-mix(in srgb, var(--label) 5%, transparent); }
+
+/* Nothing passes behind the side bar (asked 1405/10/08: "why have seems something under it"), so a blur there is work on
+   every frame for nothing, unless the skin draws something there or the desktop shows through. */
+:root[data-mode]:not([data-clear], [data-skin="fall"], [data-skin="winter"], [data-skin="xmas"], [data-skin="sparkle"], [data-skin="chromehearts"]) .side.glass { -webkit-backdrop-filter: none; backdrop-filter: none; }
+/* In a small window the sheet floats over the calendar (css/calendar.css): there it is blurred for real. */
+@media (min-width: 1041px) { :root:not([data-clear], [data-skin="fall"], [data-skin="winter"], [data-skin="xmas"], [data-skin="sparkle"], [data-skin="chromehearts"]) .cal-panel.sheet-glass { -webkit-backdrop-filter: none; backdrop-filter: none; } }
+
+/* An icon on its own colored tile (`app::Tile`), and the round pale one (`.so`). */
+.ig {
+  position: relative; display: grid; place-items: center; flex: none; width: var(--iz, 30px); height: var(--iz, 30px);
+  color: #ffffff; background: var(--ic, var(--missing)); border-radius: calc(var(--ir, 9px) * var(--r));
+}
+.ig .ico { width: calc(var(--iz, 30px) * .56); height: calc(var(--iz, 30px) * .56); stroke-width: 2; }
+.ig.so { --ic: color-mix(in srgb, var(--tone, var(--label2)) 15%, var(--win)); --ir: 99px; color: var(--tone, var(--label2)); }
+/* A white line needs a deeper ground than the status colors have. */
+:root { --tile-rejected: #d1190d; --tile-missing: #6b6b72; --tile-telework: #1273b0; --tile-leave: #8a6a00; --tile-approved: #1c7c3a; }
+.ig.dark-ink { color: #3d2e00; }
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  :root { --veil: var(--sky); }
+  .glass, :root[data-scrolled] .info-t { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; background: var(--win) !important; }
+  .side.glass, .sheet-glass, .dialog-glass { background: var(--page) !important; }
+  .sheet-glass .grp, .dialog-glass .grp { background: var(--win); }
+}
+
+/* The least glass (Settings → «ظاهر و شروع» → «میزان شیشه», at 0): the same panes, nothing blurred or bent behind
+   them. */
+:root[data-glass="light"] { --veil: var(--sky); }
+:root[data-glass="light"] :is(.glass, .info-t.info-t) { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; background: color-mix(in srgb, var(--win) 93%, transparent) !important; }
+:root[data-glass="light"] .side.glass, :root[data-glass="light"] .sheet-glass, :root[data-glass="light"] .dialog-glass { background: color-mix(in srgb, var(--page) 95%, transparent) !important; }
+:root[data-glass="light"] :is(.sheet-glass, .dialog-glass) .grp { background: var(--win); }
+
+/* The app's mark. The hands go once around as it appears and the water runs under it; pointed at, the water
+   goes on running. */
+.logo { overflow: hidden; }
+.logo svg { overflow: visible; }
+.logo-w1, .logo-w2 { animation: logo-tide 1.6s var(--ease-out) backwards; }
+.logo-w2 { animation-duration: 2.1s; --from: 6.5px; }
+@keyframes logo-tide { from { transform: translateX(var(--from, -6.5px)); } }
+.logo:hover .logo-w1, a:hover > .logo .logo-w1 { animation: logo-run 3.2s linear infinite; }
+.logo:hover .logo-w2, a:hover > .logo .logo-w2 { animation: logo-run 4.6s linear infinite reverse; }
+/* One wave of the sheet (6.5 of the drawing's 26): it ends where it began. The sheet starts a wave early. */
+@keyframes logo-run { from { transform: translateX(0); } to { transform: translateX(-6.5px); } }
+.logo-hands { transform-box: view-box; transform-origin: 13px 10.5px; animation: logo-hands 1.1s .1s cubic-bezier(.2, .7, .1, 1) backwards; }
+@keyframes logo-hands { from { transform: rotate(-360deg); } }
+.logo-float { animation: logo-float 1s .12s var(--ease-out) backwards; }
+@keyframes logo-float { from { transform: translateY(5px); } }

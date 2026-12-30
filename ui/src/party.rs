@@ -12,6 +12,7 @@ use wasm_bindgen::JsCast;
 use crate::api;
 use crate::app::{Icon, ctx, fetch};
 use crate::format::{fa, num};
+use crate::motion::Swap;
 
 /// What is celebrated.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -478,6 +479,13 @@ pub fn Party() -> impl IntoView {
         });
     };
 
+    let x = move || {
+        view! {
+            <button class="btn round" type="button" aria-label=text::day::CLOSE title=text::day::CLOSE on:click=move |_| close()>
+                <Icon d=crate::icons::X/>
+            </button>
+        }
+    };
     move || {
         let open = c.party.get()?;
         let mine = matches!(open, Open::Mine { .. });
@@ -493,15 +501,18 @@ pub fn Party() -> impl IntoView {
                     None => words::own::WISH.to_string(),
                 };
                 view! {
+                    <header class="mhead">
+                        <h2 id="party-title" class="mt">
+                            {words.into_iter().enumerate().map(|(i, w)| view! {
+                                <span class="party-w" style=format!("--i: {i}")>{w}</span>" "
+                            }).collect_view()}
+                        </h2>
+                        {x()}
+                    </header>
                     <button class="party-cake-btn" type="button" aria-label=words::own::BLOW_LABEL
                         on:click=move |_| blow()>
                         {cake(turns, blown)}
                     </button>
-                    <h2 id="party-title" class="party-title">
-                        {words.into_iter().enumerate().map(|(i, w)| view! {
-                            <span class="party-w" style=format!("--i: {i}")>{w}</span>" "
-                        }).collect_view()}
-                    </h2>
                     <p class="party-sub">{age}</p>
                     <p class="party-hint" aria-live="polite">
                         {move || if blown.get() {
@@ -510,39 +521,59 @@ pub fn Party() -> impl IntoView {
                             view! { <span>{words::own::BLOW_NOTE}</span> }.into_any()
                         }}
                     </p>
-                    <div class="party-actions">
+                    <footer class="mfoot">
                         <Show when=move || !blown.get()>
-                            <button class="btn" type="button" on:click=move |_| blow()>{words::own::BLOW}</button>
+                            <button class="btn lg pri grow" type="button" on:click=move |_| blow()>{words::own::BLOW}</button>
                         </Show>
-                        <button class="btn pri" type="button" on:click=move |_| close()>{words::own::THANKS}</button>
-                    </div>
+                        <button class="btn lg" class:pri=move || blown.get() class:grow=move || blown.get() type="button" on:click=move |_| close()>{words::own::THANKS}</button>
+                    </footer>
                 }
                 .into_any()
             }
             Open::Theirs { names, me } => {
-                let who = names.join(text::common::LIST_COMMA);
+                let who = names.join(text::common::LIST_AND);
+                let one = names.len() == 1;
+                let texts: Vec<String> = names.iter().map(|n| greeting(n, me.as_deref())).collect();
+                let first = StoredValue::new(texts[0].clone());
+                let label = move |i: usize| {
+                    if copied.get() == Some(i) {
+                        words::card::COPIED
+                    } else {
+                        words::card::COPY
+                    }
+                };
                 view! {
-                    <div class="party-gift" aria-hidden="true"><Icon d=crate::profile::ICON_CAKE/></div>
-                    <h2 id="party-title" class="party-title small">{words::card::title(who)}</h2>
-                    <p class="party-sub">{words::card::NOTE}</p>
+                    <header class="mhead">
+                        <h2 id="party-title" class="mt"><span class="party-gift" aria-hidden="true"><Icon d=crate::icons::CAKE/></span>
+                            {text::profile::birthday::of(who)}</h2>
+                        {x()}
+                    </header>
+                    <p class="sub">{words::card::READY}</p>
                     <div class="party-msgs">
-                        {names.into_iter().enumerate().map(|(i, n)| {
-                            let text = greeting(&n, me.as_deref());
+                        {texts.into_iter().enumerate().map(|(i, text)| {
                             let shown_text = text.clone();
                             view! {
-                                <div class="party-msg" style=format!("--i: {i}")>
-                                    <p>{shown_text}</p>
-                                    <button class="btn" type="button" class:done=move || copied.get() == Some(i)
-                                        on:click=move |_| copy(i, text.clone())>
-                                        {move || if copied.get() == Some(i) { words::card::COPIED } else { words::card::COPY }}
-                                    </button>
+                                <div class="grp party-msg" style=format!("--i: {i}")>
+                                    <p class="copyable">{shown_text}</p>
+                                    // Several people: each message has its own button.
+                                    {(!one).then(|| view! {
+                                        <button class="btn sm" type="button" class:done=move || copied.get() == Some(i)
+                                            on:click=move |_| copy(i, text.clone())>{move || label(i)}</button>
+                                    })}
                                 </div>
                             }
                         }).collect_view()}
                     </div>
-                    <div class="party-actions">
-                        <button class="btn pri" type="button" on:click=move |_| close()>{text::day::CLOSE}</button>
-                    </div>
+                    <footer class="mfoot">
+                        {one.then(|| view! {
+                            <button class="btn lg pri grow" type="button" class:done=move || copied.get() == Some(0)
+                                on:click=move |_| copy(0, first.get_value())>
+                                {move || (copied.get() == Some(0)).then(|| view! { <Icon d=crate::icons::CHECK/> })}
+                                <Swap value=Signal::derive(move || label(0).to_string())/>
+                            </button>
+                        })}
+                        <button class="btn lg" class:pri=!one class:grow=!one type="button" on:click=move |_| close()>{text::day::CLOSE}</button>
+                    </footer>
                 }
                 .into_any()
             }

@@ -87,8 +87,9 @@ checksum = "330a5ed07fa54e4702c9d6c4174f74427fc0ef6e214bbd677ae50a5099946470"
 
 [[package]]
 name = "app-core"
-version = "1.1.1"
+version = "1.2.0"
 dependencies = [
+ "base64 0.22.1",
  "chrono",
  "directories",
  "domain",
@@ -1533,7 +1534,7 @@ dependencies = [
 
 [[package]]
 name = "domain"
-version = "1.1.1"
+version = "1.2.0"
 dependencies = [
  "icu_calendar",
  "serde",
@@ -1568,7 +1569,7 @@ checksum = "669a445ee724c5c69b1b06fe0b63e70a1c84bc9bb7d9696cd4f4e3ec45050408"
 
 [[package]]
 name = "dto"
-version = "1.1.1"
+version = "1.2.0"
 dependencies = [
  "domain",
  "serde",
@@ -2826,6 +2827,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "if-addrs"
+version = "0.16.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "66e27d2dfde140aa27f47efd755d684f7149e8144084b1ccca0c09870b1fca05"
+dependencies = [
+ "libc",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "indexmap"
 version = "1.9.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2884,7 +2895,7 @@ checksum = "71dd52191aae121e8611f1e8dc3e324dd0dd1dee1e6dd91d10ee07a3cfb4d9d8"
 
 [[package]]
 name = "io"
-version = "1.1.1"
+version = "1.2.0"
 dependencies = [
  "calamine",
  "domain",
@@ -4198,11 +4209,12 @@ dependencies = [
 
 [[package]]
 name = "pair"
-version = "1.1.1"
+version = "1.2.0"
 dependencies = [
  "base64 0.22.1",
  "chacha20poly1305",
  "getrandom 0.3.4",
+ "if-addrs",
  "local-ip-address",
  "qrcode",
  "serde",
@@ -4647,7 +4659,7 @@ dependencies = [
 
 [[package]]
 name = "provider"
-version = "1.1.1"
+version = "1.2.0"
 dependencies = [
  "async-trait",
  "domain",
@@ -4658,7 +4670,7 @@ dependencies = [
 
 [[package]]
 name = "provider-elmosanat"
-version = "1.1.1"
+version = "1.2.0"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
@@ -4678,7 +4690,7 @@ dependencies = [
 
 [[package]]
 name = "provider-es"
-version = "1.1.1"
+version = "1.2.0"
 dependencies = [
  "async-trait",
  "domain",
@@ -5165,7 +5177,7 @@ dependencies = [
 
 [[package]]
 name = "rules"
-version = "1.1.1"
+version = "1.2.0"
 dependencies = [
  "domain",
  "serde",
@@ -5407,7 +5419,7 @@ dependencies = [
 
 [[package]]
 name = "secrets"
-version = "1.1.1"
+version = "1.2.0"
 dependencies = [
  "argon2",
  "chacha20poly1305",
@@ -5763,7 +5775,7 @@ dependencies = [
 
 [[package]]
 name = "shenavar"
-version = "1.1.1"
+version = "1.2.0"
 dependencies = [
  "anyhow",
  "app-core",
@@ -5782,6 +5794,7 @@ dependencies = [
  "tauri-plugin-notification",
  "tauri-plugin-single-instance",
  "tauri-plugin-updater",
+ "tauri-plugin-window-state",
  "text",
  "tokio",
  "tracing",
@@ -5912,7 +5925,7 @@ dependencies = [
 
 [[package]]
 name = "sound"
-version = "1.1.1"
+version = "1.2.0"
 dependencies = [
  "symphonia",
  "tempfile",
@@ -6165,7 +6178,7 @@ checksum = "ff7589a1859b09232522bb9edf076ca7fcf14ded96685d3fa629db73023ffbb7"
 
 [[package]]
 name = "store"
-version = "1.1.1"
+version = "1.2.0"
 dependencies = [
  "directories",
  "domain",
@@ -6434,7 +6447,7 @@ dependencies = [
 
 [[package]]
 name = "sync"
-version = "1.1.1"
+version = "1.2.0"
 dependencies = [
  "domain",
  "provider",
@@ -6857,6 +6870,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "tauri-plugin-window-state"
+version = "2.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5d6815cab7b212f9cfe16a9d79d8d22f9e14159e4a9460f7dec1467167a008e3"
+dependencies = [
+ "bitflags 2.13.2",
+ "log",
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-plugin",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "tauri-runtime"
 version = "2.12.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6991,14 +7019,14 @@ dependencies = [
 
 [[package]]
 name = "text"
-version = "1.1.1"
+version = "1.2.0"
 dependencies = [
  "text-gen",
 ]
 
 [[package]]
 name = "text-gen"
-version = "1.1.1"
+version = "1.2.0"
 dependencies = [
  "thiserror 2.0.21",
  "toml 0.9.12+spec-1.1.0",
@@ -7500,7 +7528,7 @@ dependencies = [
 
 [[package]]
 name = "ui"
-version = "1.1.1"
+version = "1.2.0"
 dependencies = [
  "console_error_panic_hook",
  "domain",
@@ -7953,7 +7981,7 @@ dependencies = [
 
 [[package]]
 name = "webshot"
-version = "1.1.1"
+version = "1.2.0"
 dependencies = [
  "block2",
  "cairo-rs",

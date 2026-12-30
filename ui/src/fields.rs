@@ -10,7 +10,6 @@ use wasm_bindgen::JsCast;
 use crate::app::{Icon, ctx};
 use crate::format::{WEEK_HEADER, fa, jalali_path, latin, month_name, num, parse_jalali, week_col};
 
-const ICON_CAL: &str = "M4 5h16v15H4zM4 9.5h16M8.5 3v4M15.5 3v4";
 /// As drawn, not as text (`‹ ›` mirror in right-to-left): "before" points right.
 const ICON_PREV: &str = "M9 6l6 6-6 6";
 const ICON_NEXT: &str = "M15 6l-6 6 6 6";
@@ -132,13 +131,19 @@ pub fn NumberInput(
 }
 
 /// A Jalali date, typed (`۱۴۰۵/۰۷/۲۲`) or picked from a month (or a pay period, when
-/// `period_start_day > 1`): the button opens on the typed date's period/month (or today's),
-/// Saturday first, with days off and holidays marked.
+/// `period_start_day > 1`): a click opens it on the typed date's period/month (or today's),
+/// Saturday first, with days off and holidays marked. At rest it reads «شنبه ۱۱ مهر».
 #[component]
 pub fn DateInput(
     id: &'static str,
     value: RwSignal<String>,
     #[prop(optional)] placeholder: &'static str,
+    /// Always as digits («۱۴۰۵/۰۷/۰۱»): one end of a range, where the year counts.
+    #[prop(optional)]
+    digits: bool,
+    /// For a field without a visible `<label for>`.
+    #[prop(optional, into)]
+    label: Option<String>,
 ) -> impl IntoView {
     let c = ctx();
     let today = move || match c.status.get_untracked() {
@@ -153,7 +158,7 @@ pub fn DateInput(
     // The period shown, by the Jalali month it ends in `(year, month)`.
     let shown = RwSignal::new((1405, 1u8));
     let root = NodeRef::<leptos::html::Span>::new();
-    let toggle = move |_| {
+    let show = move || {
         if !open.get_untracked() {
             let at = parse_jalali(&value.get_untracked()).or_else(today);
             if let Some(d) = at {
@@ -162,8 +167,9 @@ pub fn DateInput(
                 shown.set((y, m));
             }
         }
-        open.update(|o| *o = !*o);
+        open.set(true);
     };
+    let toggle = move |_: leptos::ev::MouseEvent| show();
     on_outside_press(root, move || open.get_untracked(), move || open.set(false));
     let pick = move |d: Date| {
         value.set(fa(&jalali_path(d.jalali())));
@@ -219,13 +225,33 @@ pub fn DateInput(
         }
     });
     let picker = NodeRef::<leptos::html::Div>::new();
-    let btn = NodeRef::<leptos::html::Button>::new();
+    // At rest it reads as a day («شنبه ۱۱ مهر»); while it is being typed in, as the date itself.
+    let typing = RwSignal::new(false);
+    let shown_text = move || {
+        let v = value.get();
+        if digits || typing.get() {
+            return v;
+        }
+        match parse_jalali(&v) {
+            Some(d) => {
+                let name = crate::format::weekday_day(d);
+                let year = d.jalali().year;
+                if today().is_none_or(|t| t.jalali().year == year) {
+                    name
+                } else {
+                    format!("{name} {}", num(year))
+                }
+            }
+            None => v,
+        }
+    };
+    let input = NodeRef::<leptos::html::Input>::new();
     Effect::new(move |_| {
         let Some(el) = picker.get() else {
             return;
         };
         let el: &web_sys::HtmlElement = &el;
-        let (Some(b), Some(w)) = (btn.get_untracked(), web_sys::window()) else {
+        let (Some(b), Some(w)) = (input.get_untracked(), web_sys::window()) else {
             return;
         };
         if el.show_popover().is_err() {
@@ -264,12 +290,16 @@ pub fn DateInput(
     view! {
         <span class="datef" node_ref=root
             on:keydown=move |e| if e.key() == "Escape" && open.get_untracked() { e.stop_propagation(); open.set(false); }>
-            <input id=id class="input ltr" type="text" inputmode="numeric" autocomplete="off" placeholder=placeholder
-                prop:value=move || value.get() on:input=move |e| value.set(event_target_value(&e))/>
-            <button node_ref=btn class="tbb datef-btn" type="button" aria-haspopup="dialog" aria-expanded=move || open.get().to_string()
-                aria-label=words::PICK_DATE title=words::PICK_DATE on:click=toggle>
-                <Icon d=ICON_CAL/>
-            </button>
+            <input node_ref=input id=id class="input" class:ltr=move || digits || typing.get() aria-label=label type="text" inputmode="numeric"
+                autocomplete="off" placeholder=placeholder aria-haspopup="dialog" aria-expanded=move || open.get().to_string()
+                prop:value=shown_text on:input=move |e| value.set(event_target_value(&e))
+                on:focus=move |_| typing.set(true) on:blur=move |_| typing.set(false)
+                on:click=move |e| if !open.get_untracked() { toggle(e) }
+                on:keydown=move |e| match e.key().as_str() {
+                    "ArrowDown" if !open.get_untracked() => { e.prevent_default(); show(); }
+                    "Enter" | "Tab" => open.set(false),
+                    _ => {}
+                }/>
             <Show when=move || open.get()>
                 <div node_ref=picker popover="manual" class="picker glass" role="dialog" aria-label=text::calendar::TITLE>
                     <div class="picker-head">
@@ -493,7 +523,7 @@ mod tests {
     }
 }
 
-/// An on/off switch, as the artboards draw it: a pill whose knob slides across.
+/// An on/off switch: a glass tube whose color follows the bead across (`.sw`, ui/css/controls.css).
 #[component]
 pub fn Switch(
     #[prop(into)] on: Signal<bool>,
@@ -505,7 +535,7 @@ pub fn Switch(
         <button class="sw" type="button" role="switch" aria-label=label
             aria-checked=move || on.get().to_string()
             disabled=move || disabled.get()
-            on:click=move |_| set.run(!on.get_untracked())></button>
+            on:click=move |_| set.run(!on.get_untracked())><span class="kn"></span></button>
     }
 }
 
@@ -553,6 +583,36 @@ fn next_match(labels: &[String], from: usize, typed: &str) -> Option<usize> {
             .split_whitespace()
             .any(|w| w.starts_with(&want))
     })
+}
+
+/// A slider: a tube of glass filled up to its bead (right to left).
+#[component]
+pub fn Slide(
+    id: &'static str,
+    label: &'static str,
+    range: (u16, u16),
+    #[prop(default = 1)] step: u16,
+    value: RwSignal<u16>,
+    /// What a screen reader says of the value.
+    #[prop(into)]
+    say: Callback<u16, String>,
+    #[prop(into)] on_input: Callback<u16>,
+    #[prop(into, optional)] disabled: Signal<bool>,
+) -> impl IntoView {
+    let (lo, hi) = range;
+    let at =
+        move || f64::from(value.get().saturating_sub(lo)) / f64::from((hi - lo).max(1)) * 100.0;
+    view! {
+        <input id=id type="range" class="range" min=lo max=hi step=step aria-label=label
+            aria-valuetext=move || say.run(value.get()) style=move || format!("--at: {:.1}%", at())
+            prop:value=move || value.get().to_string() disabled=move || disabled.get()
+            on:input=move |e| {
+                if let Ok(v) = event_target_value(&e).parse::<u16>() {
+                    value.set(v);
+                    on_input.run(v);
+                }
+            }/>
+    }
 }
 
 /// A row `by` steps from `at`, stopping at the ends (a menu doesn't wrap).
@@ -645,6 +705,9 @@ pub fn Select(
     /// one runs its action (`on_change` gets the row's value).
     #[prop(optional)]
     menu: Option<&'static str>,
+    /// With `menu`: an icon stands for the label, which is then read out only.
+    #[prop(optional)]
+    icon: Option<&'static str>,
     /// Called with a row's value as it is highlighted (a live preview), and with the current value
     /// again when the list closes without a choice.
     #[prop(optional)]
@@ -780,7 +843,8 @@ pub fn Select(
             (rect.left(), rect.top(), rect.right(), rect.bottom()),
             (f64::from(el.offset_width()), f64::from(el.offset_height())),
             view,
-            rtl,
+            // An icon at a row's end: its list opens back over the row.
+            rtl && icon.is_none(),
         );
         up.set(f.up);
         let _ = el.set_attribute(
@@ -914,6 +978,9 @@ pub fn Select(
         let swap = !first.get_value();
         first.set_value(false);
         if let Some(label) = menu {
+            if let Some(d) = icon {
+                return view! { <crate::app::Icon d=d/> }.into_any();
+            }
             return view! { <span class="sel-val">{label}</span> }.into_any();
         }
         let text = options
@@ -956,7 +1023,7 @@ pub fn Select(
     view! {
         <span class="sel" node_ref=root class:open=move || open.get() && !leaving.get() class:block=block
             style=width.map(|w| format!("--sel-w: {w}"))>
-            <button id=id.get_value() class=if pull { "btn sel-menu" } else { "input sel-btn" } type="button"
+            <button id=id.get_value() class=if icon.is_some() { "ibtn plain sel-dots" } else if pull { "btn sel-menu" } else { "input sel-btn" } type="button"
                 role=if pull { "button" } else { "combobox" }
                 aria-haspopup=if pull { "menu" } else { "listbox" } aria-label=label.get_value()
                 aria-expanded=move || open.get().to_string()
@@ -965,9 +1032,11 @@ pub fn Select(
                 disabled=move || disabled.get()
                 on:click=toggle on:keydown=on_key on:keyup=on_key_up>
                 {shown_value}
-                <svg class="ico sel-chev" viewBox="0 0 24 24" aria-hidden="true">
-                    <path d="M6 9.5l6 5.5 6-5.5"></path>
-                </svg>
+                {icon.is_none().then(|| view! {
+                    <svg class="ico sel-chev" viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M6 9.5l6 5.5 6-5.5"></path>
+                    </svg>
+                })}
             </button>
             <Show when=move || open.get()>
                 <div id=list_id() node_ref=list popover="manual" class="sel-list glass" class:up=move || up.get()

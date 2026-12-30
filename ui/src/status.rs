@@ -14,8 +14,7 @@ use crate::format::{clock, day_month, span, weekday_name};
 
 /// The status class of a calendar cell.
 /// A whole-day leave's name after «مرخصی»: the kind the day carries (`DaySummary::leave`,
-/// daily when an older core sent none), the women's day in the connected system's word (the new
-/// one says «بانوان», the old one «استعلاجی خانم‌ها»).
+/// daily when an older core sent none), the women's day as «استعلاجی بانوان» on either system.
 pub fn whole_day_name(kind: Option<dto::LeaveKind>) -> &'static str {
     use dto::LeaveKind as K;
     use words::whole_day as w;
@@ -141,6 +140,15 @@ pub fn day_reason(d: &DaySummary, r: IncompleteReason) -> &'static str {
     }
 }
 
+/// What the balance counts for a day, whether or not the user left it out: `None` for one it has no
+/// figure for (off, ahead, a whole-day leave, today unfinished, nothing known).
+pub fn figure(state: DayState) -> Option<dto::Breakdown> {
+    match state {
+        DayState::Complete { breakdown, counted } => Some(counted.unwrap_or(breakdown)),
+        _ => counted_of(state),
+    }
+}
+
 /// An incomplete day's figure in the balance (asked 1405/09/25): only its whole pairs, or the day
 /// without the leave that doesn't fit. `None` today and on a day with no punches.
 pub fn counted_of(state: DayState) -> Option<dto::Breakdown> {
@@ -154,6 +162,10 @@ pub fn counted_of(state: DayState) -> Option<dto::Breakdown> {
 pub fn issue_line(k: IssueKind, d: &DaySummary) -> String {
     match (k, missing_text(&d.unpaired)) {
         (IssueKind::UnpairedPunch, Some(m)) => words::issue::unpaired_punch_side(m),
+        (IssueKind::LateEntry, _) if d.first_in.is_some() => {
+            words::issue::late_entry_at(d.first_in.map(clock).unwrap_or_default())
+        }
+        (IssueKind::LongGap, _) => words::issue::GAP_ACT.into(),
         _ => issue_text(k).to_string(),
     }
 }
@@ -170,6 +182,7 @@ pub fn issue_text(k: IssueKind) -> &'static str {
         IssueKind::PendingRequest => w::PENDING_REQUEST,
         IssueKind::RejectedRequest => w::REJECTED_REQUEST,
         IssueKind::RemoteNotEntered => w::REMOTE_NOT_ENTERED,
+        IssueKind::NotedNotEntered => w::NOTED_NOT_ENTERED,
         IssueKind::DuplicateLeave => w::DUPLICATE_LEAVE,
         IssueKind::Unknown => w::UNKNOWN,
     }
@@ -409,6 +422,10 @@ mod tests {
             holiday: None,
             leave: None,
             late_absent: false,
+            waiting: false,
+            running: None,
+            skipped: false,
+            has_note: false,
         }
     }
 

@@ -4,14 +4,29 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>شناور</title>
+  <!-- In this order: the tokens, what is not redrawn yet, the parts every screen shares, the screens, the skins. -->
+  <link data-trunk rel="css" href="css/tokens.css">
   <link data-trunk rel="css" href="style.css">
+  <link data-trunk rel="css" href="css/glass.css">
+  <link data-trunk rel="css" href="css/controls.css">
+  <link data-trunk rel="css" href="css/shell.css">
+  <link data-trunk rel="css" href="css/today.css">
+  <link data-trunk rel="css" href="css/calendar.css">
+  <link data-trunk rel="css" href="css/balance.css">
+  <link data-trunk rel="css" href="css/reports.css">
+  <link data-trunk rel="css" href="css/settings.css">
+  <link data-trunk rel="css" href="css/help.css">
+  <link data-trunk rel="css" href="css/first.css">
+  <link data-trunk rel="css" href="css/dialogs.css">
+  <link data-trunk rel="css" href="css/native.css">
+  <link data-trunk rel="css" href="css/skins.css">
   <link data-trunk rel="copy-dir" href="assets">
   <link data-trunk rel="rust" data-bin="ui" data-wasm-opt="0">
 </head>
-<body>
+<body spellcheck="false">
   <!-- Shown until the WASM starts (main.rs removes it), so the window is never blank. -->
   <div id="splash" role="status">
-    <img src="assets/icon.png" alt="" width="64" height="64">
+    <img src="assets/icon.png" alt="" width="76" height="76">
     <span class="splash-spin" aria-hidden="true"></span>
     <span>در حال باز کردن شناور…</span>
   </div>

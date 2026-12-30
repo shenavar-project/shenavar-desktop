@@ -19,7 +19,7 @@ dto.workspace = true
 text.workspace = true
 provider.workspace = true
 store.workspace = true
-tauri = { version = "2", features = ["tray-icon"] }
+tauri = { version = "2", features = ["tray-icon", "macos-private-api"] }
 tauri-plugin-notification = "2"
 tauri-plugin-dialog = "2"
 # The right-click menu's copy and paste (`commands::read_clipboard`), text only: no image
@@ -33,3 +33,4 @@ tauri-plugin-autostart = "2"
 tauri-plugin-single-instance = "2"
 # The updater (`update.rs`): latest.json from the private releases repo, with the read token built in.
 tauri-plugin-updater = "2"
+tauri-plugin-window-state = "2"

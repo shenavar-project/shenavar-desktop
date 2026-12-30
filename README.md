@@ -7,26 +7,26 @@ punches and leaves and answers three questions: **when can I leave today**, **wh
 period**, and **what needs fixing**. Persian, right to left, the Jalali calendar.
 
 <p align="center">
-  <img src="docs/screenshots/today.png" width="49%" alt="Today: when you can leave, the ring of time worked">
-  <img src="docs/screenshots/calendar.png" width="49%" alt="The period's calendar, each day in its status color">
+  <img src="docs/screenshots/today.png" width="49%" alt="Today: when you can leave, and the day as a bar">
+  <img src="docs/screenshots/calendar.png" width="49%" alt="The period's calendar, each day in its status color, and a day's details beside it">
 </p>
 <p align="center">
-  <img src="docs/screenshots/balance.png" width="49%" alt="The period's balance, its meter and the catch-up a day needs">
-  <img src="docs/screenshots/problems.png" width="49%" alt="What needs fixing, grouped, each with its fix">
+  <img src="docs/screenshots/balance.png" width="49%" alt="The calendar as bars: each day's hours, and what they do to the balance">
+  <img src="docs/screenshots/problems.png" width="49%" alt="What needs fixing, beside the calendar, each with its fix">
 </p>
 
 Shenavar reads your data and sends only the requests the system itself offers (manual in/out, hourly,
 daily and sick leave, overtime permit, telework missions), each one listed and confirmed by you first.
 It never registers a punch on its own.
 
-- **Today:** when you can leave with no deficit, the ring of time worked (overtime as a second lap), what
+- **Today:** when you can leave with no deficit, the day as a bar from arrival to leaving, what
   your times mean, and a noted arrival and departure while the device's punch hasn't reached the system.
   Also from the tray, and as a small widget window.
-- **Calendar, balance, problems:** per period (the Jalali month or the system's 21st-to-20th pay period),
+- **Calendar, balance, problems:** as cells, a table or bars, per period (the Jalali month or the system's 21st-to-20th pay period),
   every number traceable to its terms, with the catch-up a day needs to end at zero.
 - **Requests:** send manual in/out, leaves and missions from the app, see their status, get a notification
   when the system approves or rejects them. Never sent twice.
-- **And:** a simulator, a guide, Excel export and import, notifications with a punch-clock sound, 17 skins,
+- **And:** a simulator, a guide, Excel export and import, notifications with a punch-clock sound, 18 looks (one of them see-through),
   the phone's QR sign-in, updates that install themselves, a problem report in one zip.
 
 There is a phone app too: **[Shenavar for Android and iPhone](https://github.com/shenavar-project/shenavar-mobile)**,

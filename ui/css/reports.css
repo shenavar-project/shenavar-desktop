@@ -1,0 +1,95 @@
+/* Reports and Excel («گزارش‌ها و اکسل»), and the page of a picked file. */
+.body.reports { gap: 16px; }
+.rep-head { padding: 0 4px; }
+.rep-head .sub { margin: 2px 0 0; font-size: 13px; }
+.rep-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+.rep-side { display: flex; flex-direction: column; gap: 24px; min-width: 0; }
+@container (max-width: 700px) { .rep-cols { grid-template-columns: minmax(0, 1fr); } }
+.reports .row { flex-wrap: nowrap; }
+.reports .row > .two { flex: 1; }
+.reports .row > .seg, .reports .row > .btn { flex: none; }
+.reports .row > .ico { width: 16px; height: 16px; stroke-width: 2; }
+.reports .row > .btn.block { flex: 1; }
+.reports .btn.pri.block { height: 40px; }
+.reports .btn.block { height: 36px; }
+.reports .btn.pri.block, .reports .btn.block { display: inline-flex; align-items: center; justify-content: center; gap: 8px; border-radius: calc(20px * var(--r)); }
+.reports .sub.bad { color: var(--rejected-t); animation: nudge var(--t4) ease; }
+.pick-row { justify-content: flex-start; gap: 12px; cursor: pointer; transition: background-color var(--t2) ease; }
+label.row.pick-row:hover { background: var(--fill2); }
+.pick-row > input[type="checkbox"] { flex: none; }
+.rep-dates { display: inline-flex; gap: 8px; flex: none; }
+.rep-dates .datef .input { width: 104px; min-width: 0; text-align: center; font-weight: 600; }
+.rep-dates .input.numf { min-width: 0; width: 60px; text-align: center; font-weight: 600; }
+.rep-dates .input.numf + .input.numf { width: 44px; }
+.reports .row > .sel { flex: none; width: 130px; }
+.reports .row > .sel .sel-btn { width: 100%; min-width: 0; }
+.rep-other .input { opacity: .62; transition: opacity var(--t2) ease, box-shadow var(--t2) ease; }
+.rep-other.on .input, .rep-other .input:focus { opacity: 1; }
+@container (max-width: 560px) { .reports .row:has(> .seg), .reports .row:has(> .rep-dates) { flex-wrap: wrap; } }
+
+/* What a button made: the mark draws itself, the path under it. */
+.rep-done > .two { flex: 1; min-width: 0; }
+.rep-done bdi.sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: end; }
+.rep-done.bad bdi.sub { white-space: normal; text-align: start; overflow-wrap: anywhere; }
+.rep-mark { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; flex: none; background: var(--approved); color: #fff; animation: dot-pop var(--t4) .1s var(--sp) backwards; }
+.rep-mark .ico { width: 14px; height: 14px; stroke-width: 2.6; }
+.rep-mark .ico path { stroke-dasharray: 24; animation: tick-draw var(--t3) .28s var(--ease-out) backwards; }
+.rep-done.bad .rep-mark { background: none; color: var(--rejected-t); animation: ban-nudge var(--t4) .2s ease backwards; }
+.rep-done.bad .rep-mark .ico { width: 19px; height: 19px; stroke-width: 1.8; }
+.rep-done.bad .rep-mark .ico path { stroke-dasharray: none; animation: none; }
+.rep-pick > .grp, .rep-wrong { margin-top: 8px; }
+
+/* Where a file comes in. */
+.drop {
+  display: flex; flex-direction: column; align-items: center; gap: 12px; width: 100%; padding: 34px 24px; border: 1.5px dashed var(--label2);
+  border-radius: calc(18px * var(--r)); background: none; color: var(--label); font: inherit; text-align: center; cursor: pointer;
+  transition: background-color var(--t2) ease, border-color var(--t2) ease, transform var(--t3) var(--sp);
+}
+.drop > .ico { width: 30px; height: 30px; color: var(--accent); stroke-width: 1.6; transition: transform var(--t4) var(--sp); }
+.drop > b { font-size: 15px; font-weight: 700; }
+.drop > .btn { height: 34px; padding: 0 17px; background: var(--win); box-shadow: var(--lens-sh, 0 2px 7px rgba(23, 25, 28, .12)); }
+.drop:hover { background: color-mix(in srgb, var(--accent) 6%, transparent); border-color: var(--accent); }
+.drop:hover > .ico { transform: translateY(-4px) scale(1.1) rotate(-4deg); }
+.drop:active { transform: scale(.985); }
+
+/* A picked file: which column is what. */
+.map-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+@container (max-width: 700px) { .map-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.map-card { display: flex; flex-direction: column; gap: 6px; padding: 12px 16px; font-size: 13px; }
+.map-grid.play .map-card, .map-grid[role="status"] .map-card { animation: fade var(--t2) ease backwards; }
+.map-card .bone.lg { width: 100%; }
+.imp-bones .row { min-height: 41px; }
+.importing > section + section { margin-top: 8px; }
+
+.map-card .sel, .map-card .sel-btn { min-width: 0; max-width: 100%; }
+.map-card .sel { width: 100%; }
+
+/* Its rows. An action the pointer is on lights the times it takes. */
+.table-box { position: relative; overflow: hidden; }
+.tbl.imp { font-size: 13px; }
+.tbl.imp th { position: static; background: none; padding: 10px 16px; font-size: 13px; border-bottom: 0; }
+.tbl.imp td { padding: 10px 16px; border: 0; border-top: 1px solid var(--sep); transition: background-color var(--t2) ease, color var(--t2) ease; }
+.tbl.imp td:last-child { white-space: normal; color: var(--label2); min-width: 0; }
+.tbl.imp .st { display: inline-flex; align-items: baseline; gap: 6px; }
+.tbl.imp .st .dot { position: relative; top: -1px; margin: 0; }
+.dot.warn { background: var(--warn); }
+.dot.idle { background: var(--missing); }
+.tbl.imp tbody tr:hover td { background: var(--fill2); }
+.tbl.imp tr.row-in { animation: fade var(--t2) ease backwards; }
+.lit-send .tbl.imp td.goes, .lit-note .tbl.imp tr.noted td:nth-child(3), .lit-note .tbl.imp tr.noted td:nth-child(4) { font-weight: 700; }
+.lit-send .tbl.imp tr.sent td, .lit-note .tbl.imp tr.noted td { background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.lit-send .tbl.imp tr:not(.sent) td, .lit-note .tbl.imp tr:not(.noted) td { opacity: .45; }
+.table-box.reading > table { opacity: .45; transition: opacity var(--t2) ease; }
+.table-box.reading::after {
+  content: ""; position: absolute; top: 0; inset-inline: 0; height: 3px; background: linear-gradient(90deg, transparent, var(--accent), transparent) 0 0 / 40% 100% no-repeat;
+  animation: read-run 1.1s ease-in-out infinite alternate;
+}
+@keyframes read-run { from { background-position: 0 0; } to { background-position: 100% 0; } }
+.more-rows { display: flex; margin: 10px auto; gap: 8px; }
+.hidden-rows { margin: 0; padding: 10px 16px; border-top: 1px solid var(--sep); line-height: 1.8; }
+.imp-why .pick-row { display: inline-flex; align-items: center; flex: none; }
+.imp-why .input { flex: 1; min-width: 0; max-width: 360px; transition: opacity var(--t2) ease; }
+.imp-why .input:disabled { opacity: .42; }
+.sheet-chips { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 4px; }
+.sheet-chips .chipb { max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; animation: pop var(--t4) calc(var(--i, 0) * 45ms) var(--sp) backwards; }
+.nothing-yet { margin: 0; padding: 34px 16px; text-align: center; color: var(--label2); animation: page-in var(--t3) var(--ease-out) backwards; }

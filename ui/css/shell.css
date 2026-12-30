@@ -1,0 +1,166 @@
+/* The window around every screen: the page's ground, the side bar and the toolbar floating on it. */
+html, body { background: var(--page); }
+.win { position: relative; min-height: 100vh; background: none; isolation: isolate; display: flex; flex-direction: column; }
+.win-body { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: row; overflow-x: clip; }
+
+/* The page's ground (`glass::Sea`): one color, or what the skin draws there. Only the first run has waves
+   (css/first.css). */
+.sea { position: fixed; inset: 0; z-index: -3; overflow: hidden; pointer-events: none;
+  background: var(--deco), linear-gradient(180deg, var(--sky) 0, var(--sky2) 46%, var(--page) 100%); }
+.sea svg { position: absolute; left: 0; display: block; overflow: visible; }
+.sea .sea-top { top: 0; width: 100%; height: 420px; }
+.sea .sea-foot { bottom: 0; width: 100%; height: 420px; }
+.sea .crest { fill: none; stroke: var(--wl); stroke-width: 1.5; }
+.sea stop { stop-color: var(--wd); }
+.sea stop:last-child { stop-opacity: 0; }
+@keyframes sea-in { from { transform: translateY(46px); } }
+
+/* The side bar. */
+.side {
+  position: sticky; top: calc(var(--bar-h) + 10px); margin: 10px 10px 10px 0; margin-inline: 10px 0;
+  height: calc(100vh - 20px - var(--bar-h) - var(--frame, 0px)); width: var(--side-w); flex: none; z-index: 5;
+  padding: 16px 10px 10px; display: flex; flex-direction: column; gap: 2px;
+}
+.brand { display: flex; align-items: center; gap: 8px; padding: 0 8px 4px; margin-bottom: 10px; line-height: 1.6; font-size: 16px; font-weight: 800; }
+.brand .ver { margin-inline-start: auto; font-size: 12px; font-weight: 400; color: var(--label2); }
+.side-line { height: 1px; margin: 8px 10px; background: var(--sep); flex: none; }
+.nav {
+  position: relative; z-index: 1; display: flex; align-items: center; gap: 10px; height: 34px; padding: 0 10px; flex: none;
+  border-radius: calc(14px * var(--r)); color: var(--label); text-decoration: none;
+  transition: background-color var(--t2) ease, color var(--t2) ease, transform var(--t1) ease;
+}
+.nav .grow { flex: 1; }
+.nav .ico { width: 18px; height: 18px; stroke-width: 1.7; transition: transform var(--t3) var(--sp); }
+.nav:hover { background: var(--fill); }
+.nav:active { transform: scale(.98); }
+.nav:not([aria-current="page"]):hover .ico { transform: translateX(-2px); }
+.nav[aria-current="page"], .nav.on { color: var(--on); font-weight: 700; background: var(--sel); }
+.nav .pane { fill: currentColor; fill-opacity: 0; stroke: none; transition: fill-opacity var(--t3) ease; }
+.nav[aria-current="page"] .pane, .nav.on .pane { fill-opacity: .26; }
+/* The selection: one pill that glides between the links (`Sidebar`). */
+.nav-pill { position: absolute; top: 0; inset-inline: 10px; height: 34px; z-index: 0; pointer-events: none; }
+.nav-pill::before { content: ""; position: absolute; inset: 0; border-radius: calc(14px * var(--r)); background: var(--sel); }
+/* On its way it is a drop: longer down the bar, thinner across, then round again. */
+.nav-pill.drop-a::before { animation: drop-a var(--t4) var(--ease-out); }
+.nav-pill.drop-b::before { animation: drop-b var(--t4) var(--ease-out); }
+@keyframes drop-a { 34% { transform: scale(.955, 1.34); } 70% { transform: scale(1.02, .94); } }
+@keyframes drop-b { 34% { transform: scale(.955, 1.34); } 70% { transform: scale(1.02, .94); } }
+.nav-pill.glide { transition: transform var(--t4) var(--sp), height var(--t2) ease, opacity var(--t2) ease; }
+.side.has-pill .nav:is([aria-current="page"], .on), .side.has-pill .nav:is([aria-current="page"], .on):hover { background: transparent; }
+
+/* The user, at its foot. */
+.who-wrap { position: relative; }
+.who {
+  display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px; border: 0; background: none; color: inherit;
+  border-radius: calc(14px * var(--r)); text-align: start; cursor: pointer; transition: background-color var(--t2) ease, transform var(--t1) ease;
+}
+.who:hover, .who[aria-expanded="true"] { background: var(--fill); }
+.who:active { transform: scale(.985); }
+.avatar {
+  position: relative; display: grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: 50%;
+  background: var(--fill); color: var(--label); font-size: 12px; font-weight: 700;
+}
+.avatar.party { background: color-mix(in srgb, var(--party) 22%, transparent); color: var(--party); }
+/* Whether the system answers, told by shape as well as color: a green dot, a red «!», a gray «–». */
+:is(.avatar, .pf-mark) .presence {
+  position: absolute; right: -1px; bottom: -1px; width: 12px; height: 12px; border: 2px solid var(--page); border-radius: 50%; box-sizing: border-box;
+  display: grid; place-items: center; color: #ffffff; font: 800 9px/1 "Vazirmatn", sans-serif; font-style: normal; transition: background-color var(--t3) ease;
+}
+:is(.avatar, .pf-mark) .presence.on { background: var(--approved); animation: pop var(--t4) var(--sp) backwards; }
+:is(.avatar, .pf-mark) .presence.bad, :is(.avatar, .pf-mark) .presence.off { width: 15px; height: 15px; animation: pop var(--t4) var(--sp) backwards; }
+:is(.avatar, .pf-mark) .presence.bad { background: var(--badge); }
+:is(.avatar, .pf-mark) .presence.bad::before { content: "!"; }
+:is(.avatar, .pf-mark) .presence.off { background: color-mix(in srgb, var(--missing) 78%, #000000); }
+:is(.avatar, .pf-mark) .presence.off::before { content: ""; width: 6px; height: 1.8px; border-radius: 1px; background: currentColor; }
+:is(.avatar, .pf-mark) .presence.none { display: none; }
+/* «مزاحم نشو», on the other corner. */
+.moon { position: absolute; right: -2px; top: -2px; width: 15px; height: 15px; border-radius: 50%; display: grid; place-items: center; background: #5b5f64; color: #ffffff; box-shadow: 0 0 0 2px var(--page); animation: pop var(--t4) var(--sp) backwards; }
+.moon .ico { width: 10px; height: 10px; stroke-width: 2.4; }
+.who-t { display: flex; flex-direction: column; min-width: 0; line-height: 1.4; }
+.who .n { font-size: 12px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.who .s { font-size: 12px; color: var(--label2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* The screen beside it. */
+.main { flex: 1; min-width: 0; display: flex; flex-direction: column; padding-inline: 18px; }
+/* The toolbar stays while the page scrolls under it: only its capsules are glass, so the page shows between them. */
+.tb {
+  position: sticky; top: calc(var(--bar-h) + 12px); z-index: 4; flex: none; height: 36px; margin-top: 12px;
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 0; pointer-events: none;
+}
+.tb > * > * { pointer-events: auto; }
+.tb-start { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.tb-end { display: flex; align-items: center; gap: 10px; min-width: 0; justify-content: flex-end; }
+.info-t { height: 36px; padding: 0 14px; margin-inline: -14px 0; border: 0; border-radius: calc(18px * var(--r)); background: none; color: inherit; font-family: inherit; line-height: inherit; cursor: pointer; transition: background-color var(--t2) ease, box-shadow var(--t2) ease, transform var(--t3) var(--sp); }
+/* What opens under it is the page's note; the arrow says that it opens. */
+.info-t { display: inline-flex; align-items: center; gap: 5px; }
+.info-t .ico { width: 13px; height: 13px; stroke-width: 2.2; color: var(--label2); transition: transform var(--t3) var(--sp); }
+.pginfo.open .info-t .ico { transform: rotate(180deg); }
+.info-t:hover, .pginfo.open .info-t { background: var(--fill); }
+/* Its words stand on nothing until something passes under them: then they are on glass as well. */
+:root[data-scrolled] .info-t {
+  transform: translateX(-14px); background: var(--shine), var(--glass); box-shadow: var(--gsh, var(--edge), 0 1px 2px var(--g3));
+  -webkit-backdrop-filter: blur(calc(4px * var(--gbk))) saturate(var(--gs)); backdrop-filter: blur(calc(4px * var(--gbk))) saturate(var(--gs));
+}
+.tbt { font-size: 14px; font-weight: 700; white-space: nowrap; }
+.tbg { display: flex; align-items: center; flex: none; padding: 0 5px; }
+.tb > .tb-end > .tbg { transition: transform var(--t3) var(--sp); }
+/* Pressed, the whole capsule gives a little, as a drop does. */
+.tb > .tb-end > .tbg:has(.tbb:active:not(:disabled)) { transform: scale(1.025, 1.05); transition-duration: var(--t1); }
+@keyframes tbg-in { from { transform: translateY(-14px) scale(.97); } }
+.tbb {
+  position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-width: 34px; height: 32px; padding: 0 9px;
+  border: 0; border-radius: calc(16px * var(--r)); background: transparent; color: var(--label); font-size: 13px; white-space: nowrap;
+  text-decoration: none; cursor: pointer; transition: background-color var(--t2) ease, color var(--t2) ease, transform var(--t1) ease, opacity var(--t2) ease;
+}
+.tbb .ico { width: 17px; height: 17px; stroke-width: 1.7; transition: transform var(--t3) var(--sp); }
+.tbb:hover:not(:disabled) { background: color-mix(in srgb, var(--label) 9%, transparent); }
+.tbb:active:not(:disabled) { background: color-mix(in srgb, var(--label) 15%, transparent); transform: scale(.96); }
+.tbb:disabled { opacity: .42; cursor: default; }
+.tbb[aria-pressed="true"], .tbb[aria-expanded="true"], .tbb.on { background: var(--sel); color: var(--on); font-weight: 700; }
+/* Icons alone sit tighter, as the boards draw them. */
+.tbb.icon { width: 34px; padding: 0; }
+.tb-back { width: 36px; flex: none; padding: 0; display: grid; place-items: center; cursor: pointer; color: var(--label); transition: transform var(--t1) ease, opacity var(--t2) ease; }
+.tb-back .ico { width: 17px; height: 17px; stroke-width: 1.7; transition: transform var(--t3) var(--sp); }
+.tb-back:hover:not(:disabled) .ico { transform: translateX(3px); }
+.tb-back:active:not(:disabled) { transform: scale(.94); }
+.tb-back:disabled { cursor: default; }
+.tb-back:disabled .ico { opacity: .42; }
+.tb-div { flex: none; align-self: center; width: 1px; height: 16px; margin: 0 4px; background: var(--sep); }
+.tbb.turning .ico, .turning > .ico { animation: spin 1s linear infinite; }
+
+/* What scrolls under the toolbar fades into the page there, so its words stay clear between the capsules: only once
+   the page has scrolled (`motion::follow_scroll`). A plain gradient: nothing is blurred again as it scrolls. */
+:root { --veil: color-mix(in srgb, var(--sky) calc(94% - var(--vk) * var(--gk)), transparent); }
+.edge { position: fixed; z-index: 3; top: var(--bar-h); left: 0; right: calc(var(--side-w) + 10px); height: 54px; background: linear-gradient(var(--veil) 82%, color-mix(in srgb, var(--sky) 62%, transparent)); opacity: 0; transition: opacity var(--t2) ease; pointer-events: none; }
+:root[data-scrolled] .edge { opacity: 1; }
+:root[data-scrolled]:not([data-pinned]) .edge { background: linear-gradient(var(--veil) 46%, transparent); height: 66px; }
+
+/* A screen's content. */
+.body { flex: 1; display: flex; flex-direction: column; gap: 24px; padding: 18px 0 28px; min-width: 0; container: page / inline-size; }
+/* Its parts rise into place one after another as it opens (`glide::arrive`). */
+/* A line is read from one end to the other: past this a wide window adds room around the page, not between a name
+   and its figure (1405/10/08). */
+.body { width: 100%; max-width: var(--page-w, 1240px); margin-inline: auto; }
+.banners { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
+.banners:empty { display: none; }
+.banners:not(:empty) + .body { padding-top: 14px; }
+
+/* Titles: the answer (44, a screen has one), a screen's own line (28), a section (14). */
+.hero { margin: 0; font-size: 44px; font-weight: 800; line-height: 1.3; letter-spacing: -.01em; }
+.lt { margin: 0; font-size: 28px; font-weight: 800; line-height: 1.4; }
+.over { margin: 0; font-size: 13px; color: var(--label2); }
+.sub { margin: 0; font-size: 13px; color: var(--label2); }
+.cap { margin: 0; padding: 0 4px 8px; display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 14px; font-weight: 700; color: var(--label); }
+.cap .sub { font-weight: 400; font-size: 13px; }
+
+/* A card, and its lines: a name, then its value. */
+.grp { background: var(--win); border-radius: calc(16px * var(--r)); }
+.row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; min-height: 40px; padding: 10px max(16px, calc(14px * var(--r))); border-bottom: 1px solid var(--sep); }
+.row > * { min-width: 0; }
+.row:last-child { border-bottom: 0; }
+.row .k { color: var(--label2); }
+.v { font-weight: 600; }
+
+@media (max-width: 900px) {
+  .hero { font-size: 36px; }
+}

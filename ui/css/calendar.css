@@ -1,0 +1,516 @@
+/* The calendar and what opens beside it. */
+
+/* The period and its balance, over the days. */
+.cal-page { --page-w: none; gap: 16px; padding-top: 14px; }
+.cal-top { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 0 4px; min-height: 59px; margin-bottom: 16px; }
+.cal-top .stack { flex: 1 1 280px; gap: 0; min-width: 0; }
+.cal-top .n.bad { color: var(--deficit-t); }
+.cal-top .n.good { color: var(--approved-t); }
+/* Under the balance: what is left to do, then what the period is; then why it isn't final, which opens the problems. */
+.cal-say { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; min-height: 28px; font-size: 15px; }
+.cal-say b { font-weight: 600; }
+.cal-open { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; margin-inline: -10px; padding: 3px 10px; border: 0; border-radius: calc(12px * var(--r)); background: none; color: var(--label2); font: inherit; font-size: 13px; text-align: start; text-decoration: none; cursor: pointer; transition: background-color var(--t2) ease, color var(--t2) ease, transform var(--t1) ease; }
+.cal-open:hover { background: var(--fill); color: var(--label); }
+.cal-open:active { transform: scale(.98); }
+.cal-open > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cal-open .ico { width: 15px; height: 15px; stroke-width: 1.8; flex: none; }
+.cal-open .ico:first-child { color: var(--warn-t); }
+.cal-open .ico:last-child { width: 13px; height: 13px; }
+.cal-acts { display: flex; align-items: center; gap: 12px; padding-bottom: 12px; }
+.seg.icons button { display: grid; place-items: center; width: 38px; height: 30px; padding: 0; border-radius: calc(15px * var(--r)); }
+.seg.icons { border-radius: calc(18px * var(--r)); }
+.seg.icons .ico { width: 16px; height: 16px; stroke-width: 1.7; }
+.stack.cal-wait { gap: 10px; padding-bottom: 6px; }
+.bone.lg { height: 26px; border-radius: 13px; }
+
+/* The toolbar's period, and its words. */
+.period { min-width: 60px; padding: 0 2px; text-align: center; font-size: 13px; font-weight: 700; white-space: nowrap; }
+/* A period's name comes from the side its days do. */
+:root[data-turn] .period .swap { --sy: 0; --sx: 16px; }
+:root[data-turn="later"] .period .swap { --sx: -16px; }
+.tb-lead .tbb.now { color: var(--on); font-weight: 700; animation: pop var(--t3) var(--sp) backwards; }
+.tb-mid .tbb { padding: 0 9px; }
+@media (max-width: 1120px) { .tb-mid .tbb .w { display: none; } }
+
+/* The calendar and the sheet beside it. What its days add up to is under it at every width: next to it, it was "so
+   annoying" (1405/10/08). */
+.cal-split { position: relative; display: flex; align-items: flex-start; }
+.cal-main { --cal-w: 1340px; position: relative; flex: 1 1 0; min-width: 0; max-width: var(--cal-w); margin-inline: auto; }
+.cal-page.split .cal-main { margin-inline: 0; }
+.splitter { flex: none; align-self: stretch; width: 16px; display: flex; justify-content: center; cursor: col-resize; touch-action: none; outline: none; }
+.splitter::before { content: ""; width: 3px; border-radius: 2px; margin-block: 26px; background: var(--accent); opacity: 0; transform: scaleY(.6); transition: opacity var(--t2) ease, transform var(--t3) var(--sp); }
+.splitter:hover::before, .splitter:focus-visible::before, .splitter.drag::before { opacity: 1; transform: none; }
+.cal-panel {
+  width: var(--panel-w, 350px); min-width: 320px; max-width: calc(100% - 516px); flex: none; position: sticky; top: calc(var(--bar-h) + 62px);
+  max-height: calc(100vh - 80px - var(--bar-h) - var(--frame, 0px)); display: flex; flex-direction: column; overflow: clip;
+  transform-origin: 0 0;
+}
+/* It grows out of the day it is for and goes back into it (`glide::grow`, `glide::shrink`); the words come up once it
+   is there. */
+.cal-panel > * { animation: fade var(--t2) .06s ease backwards; }
+/* It takes its room, and gives it back, at a stroke (the calendar goes over by itself, `glide.rs`): a margin that moved
+   laid the whole calendar out again on every frame. Going, it is out of the row and stays where it was drawn
+   (`glide::hold`). */
+.cal-panel.leaving {
+  position: absolute; z-index: 3; min-width: 0; max-width: none; max-height: none; pointer-events: none;
+}
+/* Its words go first: they would be squeezed into the day with it. */
+.cal-panel.leaving > * { opacity: 0; transition: opacity var(--t1) ease; }
+.panel-in, .cal-panel > .contents { display: flex; flex-direction: column; min-height: 0; }
+.panel-h { flex: none; display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 24px 14px 8px; }
+.panel-h .stack { flex: 1; min-width: 0; gap: 2px; }
+.panel-h h2 { margin: 0; font-size: 24px; font-weight: 800; line-height: 1.4; overflow-wrap: anywhere; }
+.panel-h .over { color: var(--label2); }
+.panel-h .st { margin: 0; color: var(--label2); min-height: 20px; }
+.panel-h .st .ico { width: 14px; height: 14px; stroke-width: 1.9; }
+.panel-h > .ibtn { width: 30px; height: 30px; }
+.panel-b {
+  flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin;
+  display: flex; flex-direction: column; gap: 24px; padding: 4px 10px 14px;
+}
+.panel-b > *, .panel-b > .contents > * { flex: none; }
+.panel-b > .contents { display: flex; flex-direction: column; gap: 16px; }
+.panel-b .grp + .grp { margin-top: -14px; }
+.panel-b .cap { padding-inline: 4px; }
+.panel-b .grp { overflow: clip; }
+.panel-err { margin: 14px 10px 0; }
+/* The grid: a white card, a week to a row, and in each day its number, its hours and what is off. Its days are as tall
+   as leaves room for the row under them (`.sums`). */
+.cal-main { --cell-h: clamp(92px, calc((100vh - var(--bar-h) - 436px) / 5), 140px); }
+.cal-card { --card-pad: 10px; position: relative; isolation: isolate; padding: 6px var(--card-pad) 10px; border-radius: calc(16px * var(--r)); container: cal / inline-size; }
+.cal-card::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: var(--win); }
+.cal-days, .cal-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+.cal-days span { height: 34px; display: grid; place-items: center; font-size: 12px; font-weight: 600; color: var(--label2); }
+.cal-week { padding: 3px 0; border-top: 1px solid var(--sep); }
+.cell {
+  position: relative; min-width: 0; min-height: var(--cell-h); padding: 2px 4px 6px; border-radius: calc(12px * var(--r)); --cf: transparent;
+  display: flex; flex-direction: column; align-items: center; text-align: center; text-decoration: none; color: var(--label); isolation: isolate;
+  transition: transform var(--t2) var(--ease-out);
+}
+/* Its fill and hatching lie behind the words on their own, so they can narrow while the words only move. */
+.cell::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: var(--calm, none), var(--hatch, none) var(--cf);
+  transition: background-color var(--t3) ease, box-shadow var(--t2) var(--ease-out);
+}
+/* Two reds: a day that waits for its user, and one that is only short of its hours. */
+.f-bad { --cf: color-mix(in srgb, var(--deficit) 20%, var(--win)); --sw: var(--deficit); }
+.f-short { --cf: color-mix(in srgb, var(--deficit) var(--day-short-p), var(--win)); --sw: color-mix(in srgb, var(--deficit) 55%, transparent); }
+.f-leave { --cf: color-mix(in srgb, var(--day-leave) var(--day-leave-p), var(--win)); --sw: var(--day-leave); }
+.f-tele { --cf: color-mix(in srgb, var(--telework) 16%, var(--win)); --sw: var(--telework); }
+.f-off { --cf: color-mix(in srgb, var(--holiday) var(--day-off-p), var(--win)); --sw: var(--holiday); }
+/* Hatching over the fill: blue where a time is the user's own note, gray where the day is incomplete. It clears
+   behind the words (`--calm`), which a line through them made hard to read. */
+.h-note { --hatch: repeating-linear-gradient(135deg, color-mix(in srgb, var(--note) 46%, transparent) 0 1.5px, transparent 1.5px 7px); }
+.h-open { --hatch: repeating-linear-gradient(135deg, color-mix(in srgb, var(--missing) 52%, transparent) 0 1.5px, transparent 1.5px 7px); }
+.cell:is(.h-note, .h-open) { --calm: radial-gradient(ellipse 54% 52% at 50% 50%, color-mix(in srgb, var(--cf) 92%, transparent) 55%, transparent); }
+.ct-row.h-note { --hatch: repeating-linear-gradient(135deg, color-mix(in srgb, var(--note) 24%, transparent) 0 1.5px, transparent 1.5px 8px); }
+.ct-row.h-open { --hatch: repeating-linear-gradient(135deg, color-mix(in srgb, var(--missing) 26%, transparent) 0 1.5px, transparent 1.5px 8px); }
+.h-note:not([class*="f-"]) { --cf: color-mix(in srgb, var(--note) 7%, var(--win)); --sw: var(--note); }
+.h-open:not([class*="f-"]) { --cf: color-mix(in srgb, var(--missing) 7%, var(--win)); --sw: var(--missing); }
+/* The number at the top, the hours in the middle of what is left. */
+.cell > :is(.num, .mon) + .ln { margin-top: auto; }
+.cell > :nth-last-child(1 of .ln) { margin-bottom: auto; }
+.cell .num { width: 26px; height: 26px; display: grid; place-items: center; flex: none; border-radius: 50%; font-size: 14px; font-weight: 600; transition: background-color var(--t2) ease, color var(--t2) ease, transform var(--t3) var(--sp); }
+.cell .mon { font-size: 12px; font-weight: 600; line-height: 1.3; color: var(--label2); }
+.cell .ln { display: flex; align-items: center; justify-content: center; gap: 5px; max-width: 100%; min-width: 0; font-size: 12px; line-height: 1.6; color: var(--label2); }
+/* What came to a day while it was in view. */
+.cell .ln.new { animation: swap-in var(--t3) var(--ease-out) backwards; }
+.cell .ln .t { min-width: 0; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; text-wrap: balance; line-height: 1.45; }
+.cell .ln.big { font-size: 13px; line-height: 1.7; color: var(--label); }
+.cell .ln.word { font-weight: 600; }
+.cell .ln:is(.bad, .short) { color: var(--deficit-t); }
+.cell .ln.bad { font-weight: 600; }
+.cell .ln.big.bad { font-weight: 700; }
+.cell .ln.now { color: var(--on); font-weight: 700; }
+.cell .ln .ico { width: 14px; height: 14px; stroke-width: 1.9; flex: none; }
+/* In the corner beside the number: the lines under it can be three. */
+.cell .memo { position: absolute; top: 8px; inset-inline-end: 6px; display: grid; place-items: center; color: var(--label2); }
+.cell .memo.new { animation: pop var(--t3) var(--sp) backwards; }
+.cell .memo .ico { width: 14px; height: 14px; stroke-width: 1.7; }
+.cell.loud .num, .cell.is-today .num { font-weight: 700; }
+.cell.off .num, .cell.future .num, .cell.out .num { font-weight: 400; color: var(--label2); }
+.cell.out .ln.big { color: var(--label2); }
+.cell.is-today .num { background: var(--accent); color: var(--on-accent); }
+.cell:hover::before { background-color: color-mix(in srgb, var(--label) 5%, var(--cf)); }
+.cell:hover .num { transform: scale(1.1); }
+.cell:active { transform: scale(.97); }
+.cell:active::before { background-color: color-mix(in srgb, var(--label) 9%, var(--cf)); }
+/* The ring on the chosen day. It comes from the day that had it (`glide::hop`), over the days between. */
+.cell.sel { z-index: 2; }
+.cell.sel::after, .ct-row.sel::after {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; border: 2px solid var(--accent); pointer-events: none;
+  animation: ring-in var(--t3) var(--ease-move) backwards;
+}
+@keyframes ring-in { from { opacity: var(--fo, 0); transform: translate(var(--fx, 0), var(--fy, 0)); } }
+.cell:focus-visible { outline-offset: -1px; z-index: 1; }
+/* A wide calendar is read from further away. */
+@container cal (min-width: 860px) {
+  .cell { padding: 6px 6px 10px; }
+  .cell .num { width: 30px; height: 30px; font-size: 16px; }
+  .cell .ln { font-size: 13px; }
+  .cell .ln.big { font-size: 17px; }
+  .cal-days span { height: 38px; font-size: 13px; }
+}
+/* Cells too narrow for a day's two times: its hours stay, the times are in its tooltip and its sheet. */
+@container cal (max-width: 760px) { .cell { padding-inline: 1px; } }
+@container cal (max-width: 600px) {
+  .cell .ln:not(.big, .bad, .short) { display: none; }
+  /* The middle is of the lines that are left. */
+  .cell > .ln:nth-child(1 of :is(.big, .bad, .short)) { margin-top: auto; }
+  .cell > .ln:nth-last-child(1 of :is(.big, .bad, .short)) { margin-bottom: auto; }
+  .cell .memo { top: 7px; inset-inline-end: 3px; }
+}
+
+/* What the fills and marks are. */
+.cal-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; margin: 8px 0 0; padding: 10px 6px 4px; border-top: 1px solid var(--sep); font-size: 13px; color: var(--label2); }
+.lg { display: inline-flex; align-items: center; gap: 7px; }
+.lg .ico { width: 14px; height: 14px; stroke-width: 1.7; }
+.lg .dot { width: 8px; height: 8px; }
+.sw-day { width: 18px; height: 14px; border-radius: calc(4px * var(--r)); background: var(--hatch, none) var(--cf, var(--win)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--sw, var(--label)) 55%, transparent); }
+.sw-day:not([class*="f-"], [class*="h-"]) { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--label) 30%, transparent); }
+
+/* What was there lies over what takes its place, and fades off it (`glide::Picture`): a period, a layout, the table
+   when it makes room, a day on the sheet. It is as wide as it was, so it looks as it did. */
+.cal-leaf { position: absolute; z-index: 0; overflow: clip; pointer-events: none; animation: none; container: cal / inline-size; }
+.cal-leaf.ct { container: ct / inline-size; }
+/* The grid and the bars have no color of their own: the card's, so what is new doesn't show through at once. */
+.cal-leaf:has(> :is(.cal-grid, .vts)) { background: var(--win); }
+.cal-leaf > .panel-in { height: 100%; }
+.cal-leaf :is(*, *::before, *::after) { animation: none !important; }
+/* A period on its way is cut at its card's edge. */
+.cal-turn { overflow: clip; }
+.cell-bone { min-height: var(--cell-h); border-radius: calc(12px * var(--r)); background: var(--fill2); animation: bone-breath 1.5s ease-in-out calc(var(--i) * 70ms) infinite alternate; }
+@keyframes bone-breath { from { opacity: 1; } to { opacity: .35; } }
+
+/* The days one under another. */
+.ct-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin-bottom: 16px; }
+.ct-search { display: flex; align-items: center; gap: 8px; width: 300px; max-width: 100%; padding: 0 16px; cursor: text; transition: width var(--t3) var(--ease-out), outline-color var(--t2) ease; }
+.ct-search .ico { width: 16px; height: 16px; stroke-width: 1.7; flex: none; }
+.ct-search input { flex: 1; min-width: 0; height: 32px; padding: 0; border: 0; background: none; color: var(--label); font: inherit; font-size: 13px; outline: none; }
+.ct-search input::placeholder { color: var(--label2); opacity: 1; }
+.ct-search input::-webkit-search-cancel-button { display: none; }
+.ct-search:focus-within { width: 340px; outline: 2px solid var(--accent); outline-offset: 1px; }
+.ct-search .ico { transition: color var(--t2) ease, transform var(--t4) var(--sp); }
+.ct-search:focus-within .ico { color: var(--accent); transform: scale(1.12); }
+.ct-search .ibtn { background: none; margin-inline-end: -8px; animation: pop var(--t3) var(--sp) backwards; }
+.ct-count { flex: 1; min-width: 0; }
+.ct-tools .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.ct { container: ct / inline-size; }
+.ct-head, .ct-row { display: grid; grid-template-columns: 1.35fr 1.35fr .8fr 1fr .85fr .8fr 1fr; align-items: center; gap: 12px; padding: 0 16px; text-align: center; }
+.ct-head > :nth-child(-n+2), .ct-row > :nth-child(-n+2) { text-align: start; justify-content: flex-start; }
+.ct-head { position: sticky; top: calc(var(--bar-h) + 58px); z-index: 3; height: 36px; font-size: 13px; font-weight: 600; color: var(--label2); transition: color var(--t2) ease; }
+.ct-head:not(.glass) { background: var(--win); border-radius: calc(16px * var(--r)) calc(16px * var(--r)) 0 0; }
+.ct-head.glass { color: var(--label); font-weight: 700; }
+/* What the rows fade into over the strip, on from the window's own edge (`.edge`). */
+.ct-edge { position: sticky; top: calc(var(--bar-h) + 54px); z-index: 2; height: 24px; margin: 0 -18px -24px; background: linear-gradient(var(--veil) 40%, transparent); opacity: 0; transition: opacity var(--t2) ease; pointer-events: none; }
+:root[data-pinned] .ct-edge { opacity: 1; }
+.ct-card { background: var(--win); border-radius: calc(16px * var(--r)); overflow: clip; }
+.ct-rows > .ct-card:first-child { border-start-start-radius: 0; border-start-end-radius: 0; }
+.ct-ahead { padding: 24px 4px 8px; }
+.ct-row {
+  min-height: 36.5px; font-size: 13px; color: var(--label); text-decoration: none; --cf: var(--win);
+  border-top: 1px solid var(--sep); background: var(--hatch, none) var(--cf); transition: background-color var(--t2) ease;
+}
+/* Only the chosen one is lifted: rows with a layer of their own were all drawn one by one as the page scrolled. */
+.ct-row.sel { position: relative; z-index: 1; }
+.ct-row.f-bad { --cf: color-mix(in srgb, var(--deficit) 18%, var(--win)); }
+.ct-row.f-short { --cf: color-mix(in srgb, var(--deficit) var(--day-short-p), var(--win)); }
+.ct-row.f-leave { --cf: color-mix(in srgb, var(--day-leave) var(--day-leave-p), var(--win)); }
+.ct-row.f-tele { --cf: color-mix(in srgb, var(--telework) 16%, var(--win)); }
+.ct-row.f-off { --cf: color-mix(in srgb, var(--holiday) var(--day-off-p), var(--win)); }
+.ct-row > * { min-width: 0; }
+.ct-row .c-day { display: flex; align-items: center; gap: 10px; font-weight: 500; white-space: nowrap; }
+.ct-row .c-day .ico { width: 15px; height: 15px; stroke-width: 1.7; color: var(--label2); }
+.ct-row .c-st { display: flex; align-items: center; gap: 7px; color: var(--label2); }
+.ct-row .c-st .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ct-row .c-st .ico { width: 14px; height: 14px; }
+.ct-row .c-st .dot { flex: none; width: 8px; height: 8px; }
+.ct-row .quiet, .ct-row .c-res { color: var(--label2); }
+.ct-row .c-work { font-weight: 600; }
+.ct-row .miss { color: var(--missing); }
+.ct-row.off, .ct-row.future { color: var(--label2); }
+.ct-row.off .c-day, .ct-row.future .c-day, .ct-row.off .c-work, .ct-row.future .c-work { font-weight: 400; }
+.ct-row.is-today .c-day { color: var(--on); font-weight: 700; }
+.ct-row.loud .c-day, .ct-row.loud .c-st, .ct-row.loud .c-res { color: var(--deficit-t); font-weight: 700; }
+.ct-row:hover { background-color: color-mix(in srgb, var(--label) 5%, var(--cf)); }
+.ct-row:active { background-color: color-mix(in srgb, var(--label) 9%, var(--cf)); }
+.ct-row:focus-visible { outline-offset: -2px; z-index: 1; }
+@keyframes row-in { from { opacity: 0; transform: translateY(8px); } }
+@container ct (max-width: 700px) {
+  .ct-head, .ct-row { grid-template-columns: 1.3fr 1.3fr .8fr .9fr .7fr 1fr; gap: 8px; }
+  .ct .c-leave { display: none; }
+}
+.nothing { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; min-height: 290px; padding: 32px; background: var(--win); border-radius: calc(16px * var(--r)); text-align: center; }
+.nothing > .ico { width: 28px; height: 28px; stroke-width: 1.6; color: var(--label2); }
+.nothing b { font-size: 16px; font-weight: 700; }
+.nothing .btn { margin-top: 8px; background: var(--fill); box-shadow: none; }
+
+/* A day's hours as a bar (`axis::Axis`), growing from its start. */
+.axis { position: relative; }
+.axis-t { position: relative; height: 34px; }
+.axis-t > * { position: absolute; }
+.axis .pipe { inset: 5px 0; overflow: hidden; border-radius: calc(12px * var(--r)); background: var(--fill2); }
+.axis .pipe > * { position: absolute; }
+.axis .core { top: 0; bottom: 0; border-radius: calc(7px * var(--r)); background: var(--fill2); }
+.axis .outside { top: 0; bottom: 0; background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--missing) 34%, transparent) 0 2px, transparent 2px 6px); }
+.axis .run { top: 0; bottom: 0; transform-origin: 100% 50%; animation: grow-x var(--t4) var(--ease-out) backwards; }
+.axis .run.presence { background: var(--presence); }
+.axis .run.leave { background: var(--leave); }
+.axis .run.penalty { background: var(--core-deficit); z-index: 1; }
+.axis .run.unapproved, .dot.unapproved { background-image: repeating-linear-gradient(135deg, rgba(255, 255, 255, .42) 0 2px, transparent 2px 6px); }
+.axis .lone { top: 2px; bottom: 2px; width: 3px; border-radius: 2px; margin-inline-start: -1.5px; background: var(--warn); box-shadow: 0 0 0 1px color-mix(in srgb, var(--label) 34%, transparent); animation: pop var(--t4) .3s var(--sp) backwards; }
+.axis-h { position: relative; height: 18px; font-size: 12px; color: var(--label2); }
+.axis-h span { position: absolute; top: 1px; transform: translateX(50%); }
+@keyframes grow-x { from { transform: scaleX(0); } }
+
+/* The day's own parts. */
+.day-hours { padding: 0 6px; }
+.axis-says { display: flex; flex-wrap: wrap; gap: 4px 14px; padding-top: 6px; font-size: 12px; }
+.panel-b .row { min-height: 35px; padding-block: 7px; }
+.panel-b .calc .row.quiet, .panel-b .calc .row.quiet .v { color: var(--label2); font-weight: 400; }
+.panel-b .row.sum { background: var(--fill2); font-weight: 700; }
+.panel-b .row.sum .v { font-size: 18px; font-weight: 800; line-height: 1.4; }
+.panel-b .row .st { color: var(--label2); }
+.panel-b .sw-row, .panel-b .time-row, .panel-b .eff { min-height: 52px; flex-wrap: nowrap; }
+.two { display: flex; flex-direction: column; min-width: 0; line-height: 1.55; }
+.panel-b .two .sub { font-size: 12px; }
+.under { margin: 8px 4px 0; font-size: 12px; color: var(--label2); }
+.under.in { margin: 0; padding: 6px 16px; }
+.day-asks { display: flex; flex-wrap: wrap; gap: 8px; }
+.day-asks .btn, .day-asks .sel-btn { --bh: 32px; height: 32px; padding: 0 12px; }
+.acts { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+section > .acts { margin-top: 10px; }
+.acts .grow { flex: 1; }
+.btn.wide { width: 100%; margin-top: 10px; --bh: 36px; }
+.time-is { display: inline-flex; align-items: center; gap: 10px; }
+.time-is b { font-size: 16px; font-weight: 700; }
+.time-v { padding: 2px 10px; border: 0; border-radius: calc(12px * var(--r)); background: none; color: var(--label); font: inherit; font-size: 16px; font-weight: 700; cursor: pointer; transition: background-color var(--t2) ease; }
+.time-v:hover { background: var(--fill); }
+.row.three { display: grid; grid-template-columns: 1fr 1fr 1fr; text-align: center; }
+.row.three > :first-child { text-align: start; }
+.row.three.head { font-size: 12px; font-weight: 600; color: var(--label2); min-height: 32px; }
+.row.three .was, .from-to .was { color: var(--label2); font-weight: 400; }
+.row.three .was { text-decoration: line-through; }
+.from-to { display: inline-flex; align-items: center; gap: 10px; }
+.from-to .ico { width: 15px; height: 15px; animation: slide-to var(--t4) .1s var(--sp) backwards; }
+.from-to b { font-size: 16px; font-weight: 800; animation: pop var(--t4) .18s var(--sp) backwards; }
+.from-to .ok { color: var(--approved-t); }
+.from-to .bad { color: var(--deficit-t); }
+@keyframes slide-to { from { opacity: 0; transform: translateX(10px); } }
+.contents-2 { display: flex; flex-direction: column; gap: 10px; }
+.contents-2 .grp + .grp { margin-top: 0; }
+.eff-in { display: grid; animation: open-down var(--t3) var(--ease-out) backwards; }
+@keyframes open-down { from { opacity: 0; transform: translateY(-10px); } }
+.memo-add { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 42px; padding: 8px 18px; border: 0; color: var(--on); font: inherit; font-weight: 600; cursor: pointer; transition: background-color var(--t2) ease, transform var(--t1) ease; }
+.memo-add .ico { width: 17px; height: 17px; stroke-width: 1.7; transition: transform var(--t3) var(--sp); }
+.memo-add:hover .ico { transform: scale(1.14) rotate(-6deg); }
+.memo-add:active { transform: scale(.985); }
+.memo-t { align-items: flex-start !important; flex-wrap: nowrap !important; padding-block: 10px !important; }
+.memo-t p { flex: 1; margin: 0; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
+.memo-t .ibtn { width: 30px; height: 30px; color: var(--label); }
+.memo-w .input.area { min-height: 88px; background: color-mix(in srgb, var(--win) 58%, transparent); border-radius: calc(14px * var(--r)); }
+.memo-w .input.area:focus { box-shadow: 0 0 0 1px var(--accent); }
+.memo-w, .memo-t, .memo-add { animation: page-in var(--t3) var(--ease-out) backwards; }
+.memo-w .acts { margin-top: 8px; }
+.warn-line { padding: 10px 14px; margin-bottom: 8px; background: color-mix(in srgb, var(--warn) 13%, var(--win)); }
+/* A line that opens to what is under it. */
+.row-btn { width: 100%; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; transition: background-color var(--t2) ease; }
+.row-btn:hover { background: var(--fill2); }
+.row-btn > .ico { width: 15px; height: 15px; transition: transform var(--t3) var(--sp); }
+.day-fold { border-bottom: 1px solid var(--sep); }
+.day-fold:last-child { border-bottom: 0; }
+.day-fold > .row-btn:not(:last-child) { border-bottom: 0; }
+.day-fold.open > .row-btn > .ico { transform: rotate(-90deg); }
+/* What is folded (`fold::Unfold`): the height changes once, and what is around it slides to its place (`glide::Around`).
+   `going`: it gave up its room and fades where it was. */
+.unfold { display: flow-root; }
+.unfold.shut { height: 0; overflow: clip; }
+.unfold.going { overflow: visible; pointer-events: none; animation: fold-out var(--t1) ease forwards; }
+@keyframes fold-out { to { opacity: 0; } }
+.day-fold > .unfold .row { border-bottom: 0; border-top: 1px solid var(--sep); }
+
+/* No room for both: the sheet floats over the calendar, which keeps its place and shows through it. */
+@media (max-width: 1040px) {
+  .splitter { display: none; }
+  .cal-page.split .cal-main { flex: 0 0 100%; max-width: none; }
+  .cal-panel { --float: min(var(--panel-w, 350px), 400px); --pane: var(--dg); --gb: 22px; width: var(--float); max-width: none; margin-inline-start: calc(-1 * var(--float)); z-index: 3; }
+  .cal-panel.leaving { margin: 0; }
+}
+
+/* Problems: a row each, in the sheet or on their own screen. One that is settled ticks, then folds away. */
+.panel-h.list h2 { font-size: 20px; }
+.probs { list-style: none; margin: 0; padding: 0; overflow: clip; }
+.prob { border-top: 1px solid var(--sep); }
+.prob:first-child { border-top-color: transparent; margin-top: -1px; }
+.prob-in { display: flex; align-items: flex-start; gap: 12px; padding: 13px 16px; min-height: 0; overflow: clip; }
+.prob .ig { transition: transform var(--t3) var(--sp); }
+.prob:hover .ig { transform: scale(1.07) rotate(-4deg); }
+.prob-b { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.prob-t { align-self: stretch; display: flex; flex-direction: column; gap: 1px; color: var(--label); text-decoration: none; border-radius: 8px; }
+.prob-t .sub { font-size: 12px; overflow-wrap: anywhere; }
+.prob-t .t { font-size: 15px; font-weight: 500; transition: color var(--t2) ease; }
+.prob-t .t.strong { font-weight: 700; }
+.prob-t:hover .t { color: var(--accent); }
+.prob.settled { animation: fold-out var(--t2) .6s ease forwards; }
+.prob.settled .ig { animation: dot-pop var(--t4) var(--sp) backwards; }
+.prob.settled .ig path { stroke-dasharray: 24; animation: tick-draw var(--t3) .16s var(--ease-out) backwards; }
+.prob.settled .prob-b { opacity: .5; transition: opacity var(--t3) ease; }
+.all-clear { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 28px 16px 32px; text-align: center; }
+.all-clear .ig { animation: dot-pop var(--t4) .12s var(--sp) backwards; }
+.all-clear .ig path { stroke-dasharray: 24; animation: tick-draw var(--t4) .42s var(--ease-out) backwards; }
+.all-clear.small { padding: 22px 16px; }
+.probs-page section { display: flex; flex-direction: column; }
+.probs-cols { display: flex; flex-direction: column; gap: 24px; }
+/* A list, and what is chosen in it on a sheet beside it (`duo`). */
+:is(.probs-page, .requests-page) { --page-w: 1400px; }
+.duo .cal-top { margin-bottom: -4px; }
+.duo { display: grid; grid-template-columns: minmax(340px, 5fr) minmax(0, 7fr); gap: 0 24px; align-items: start; }
+.duo.one { grid-template-columns: minmax(0, 720px); }
+.duo > .cal-panel { width: auto; min-width: 0; max-width: none; margin-inline-start: 0; }
+.duo > .probs-cols > .grp, .duo > .req-list { min-width: 0; }
+/* `.sel` alone is a drop-down (style.css), and lays itself out as one. */
+:is(.prob, .req) { display: block; position: relative; transition: background-color var(--t2) ease; }
+.duo:not(.one) :is(.prob, .req):not(.sel):hover { background: var(--fill2); }
+:is(.prob, .req).sel { background: var(--sel); }
+.duo:not(.one) :is(.prob, .req) .to-day { display: none; }
+.duo:not(.one) .req .acts:not(:has(> :not(.to-day))) { display: none; }
+
+/* Requests on the sheet: a card each, a tile with the date, what became of it at its end. */
+.req-t { display: flex; flex-direction: column; color: inherit; text-decoration: none; border-radius: 8px; }
+.reqs { list-style: none; margin: 0; padding: 0; overflow: clip; }
+.req { border-top: 1px solid var(--sep); }
+.req:first-child { border-top-color: transparent; margin-top: -1px; }
+.req-in { display: flex; align-items: flex-start; gap: 11px; padding: 9px 12px; min-height: 0; overflow: clip; }
+.datep { width: 40px; height: 40px; flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.15; border-radius: calc(12px * var(--r)); background: var(--fill); color: var(--label); text-decoration: none; transition: background-color var(--t2) ease, color var(--t2) ease, transform var(--t3) var(--sp); }
+.datep b { font-size: 16px; }
+.datep span { font-size: 12px; color: var(--label2); }
+.datep:hover { background: var(--sel); color: var(--on); transform: translateY(-1px) scale(1.05); }
+.datep:active { transform: scale(.94); }
+.req-b { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.5; }
+.req-b .t { font-size: 13.5px; font-weight: 700; }
+.req-b .sub { font-size: 12px; overflow-wrap: anywhere; }
+.reqs.old .req-b .t { font-weight: 500; }
+.req-b .acts { margin-top: 8px; }
+.req-b .acts .btn { --bh: 30px; height: 30px; padding: 0 14px; font-size: 12.5px; }
+.req-in > .ig { margin-top: 5px; }
+.req-in > .ibtn { align-self: center; }
+.ibtn.plain { background: none; }
+.ibtn.plain:hover { background: var(--fill); }
+.req-mark { display: grid; width: 24px; height: 40px; place-items: center; flex: none; }
+.req-mark .ico { width: 17px; height: 17px; stroke-width: 2.2; }
+.req-mark path { stroke-dasharray: 60; }
+.req-mark.approved { color: var(--approved-t); }
+.req-mark.rejected { color: var(--rejected-t); }
+.req-mark.pending { color: var(--label2); }
+.req-mark.pending .ico { animation: turn-glass 1.1s .7s var(--ease-out); }
+.req-mark.missing { color: var(--label2); }
+@keyframes turn-glass { 0%, 30% { transform: none; } 100% { transform: rotate(180deg); } }
+.wide-btn { --bh: 38px; width: 100%; height: 38px; }
+.wide-btn .ico { width: 16px; height: 16px; transition: transform var(--t3) var(--sp); }
+.wide-btn:hover .ico { transform: rotate(90deg); }
+.halves { display: grid; grid-template-columns: 1fr 1fr; }
+.panel-b .grp.left-row.row { min-height: 40px; padding: 9px 14px; border-radius: calc(20px * var(--r)); flex-wrap: nowrap; }
+.left-row .acts { flex-wrap: nowrap; }
+.left-row .ico, .kind-row > .ico { width: 15px; height: 15px; transition: transform var(--t3) var(--sp); }
+.left-row:hover .ico, .kind-row:hover > .ico { transform: translateX(-3px); }
+.req-tools { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.req-tools .chips { gap: 5px; }
+.req-tools .chipb, .req-search .chipb { --bh: 28px; height: 28px; padding: 0 10px; font-size: 12px; }
+.req-tools .ibtn { width: 28px; height: 28px; }
+.req-tools .ibtn .ico { animation: pop var(--t3) var(--sp) backwards; }
+.req-search { display: flex; flex-direction: column; gap: 8px; animation: open-down var(--t3) var(--ease-out) backwards; }
+.search { display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 12px; border-radius: calc(17px * var(--r)); background: var(--fill); transition: box-shadow var(--t2) ease; }
+.search:focus-within { box-shadow: 0 0 0 2px var(--accent); }
+.search .ico { width: 15px; height: 15px; color: var(--label2); }
+.search input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: none; color: var(--label); font: inherit; }
+.search input::-webkit-search-cancel-button { display: none; }
+
+/* A step beyond the list: its parts stand closer together, a little lower under the title. */
+.panel-b.steps { gap: 12px; padding-top: 17px; }
+.panel-b.steps > section { margin-top: 8px; }
+.panel-b.steps > section:first-child { margin-top: 10px; }
+.panel-b.steps > .under, .panel-b.steps > p { margin: 0; padding: 0 4px; }
+
+/* The leave that is left, and the limits: bars that fill from their start. */
+.left-card { display: flex; flex-direction: column; gap: 12px; padding: 16px; }
+.left-card p { margin: 0; }
+.left-card p.st { color: var(--label2); }
+.left-card p.st + p.st { margin-top: -8px; }
+.left-n { font-size: 24.5px; font-weight: 800; line-height: 1.3; }
+.meter9 { display: flex; height: 9px; border-radius: calc(6px * var(--r)); overflow: hidden; background: var(--fill); }
+.meter9 > span { height: 100%; transform-origin: 100% 50%; animation: grow-x var(--t4) .16s var(--ease-out) backwards; }
+.meter9 .presence { background: var(--presence); }
+.meter9 .pending { background: repeating-linear-gradient(135deg, var(--presence) 0 3px, transparent 3px 6px); }
+.meter9.over .presence { background: var(--rejected); }
+.lim-h { display: flex; justify-content: space-between; gap: 12px; }
+.limit .under { margin: 0; }
+
+/* Writing one: its kind first, then its fields; what it does stands on a blue card over the button. */
+.kind-row { gap: 12px; padding: 10px 14px 10px 16px; flex-wrap: nowrap; justify-content: flex-start; }
+.kind-row .lbl { flex: 1; gap: 0; }
+.kind-row b { font-size: 13.5px; font-weight: 700; }
+.kind-row .ig { transition: transform var(--t3) var(--sp); }
+.kind-row:hover .ig { transform: scale(1.08) rotate(-4deg); }
+.kind-row.was { background: var(--sel); }
+.kind-head .st { gap: 12px; }
+.panel-b .kind-head { min-height: 50px; padding-block: 10px; }
+.panel-b .kind-head .st { color: var(--label); }
+.kind-head b { font-size: 13.7px; font-weight: 700; }
+.lnk { height: 30px; padding: 0 4px; border: 0; background: none; color: var(--on); font: inherit; font-weight: 600; cursor: pointer; border-radius: 8px; transition: opacity var(--t2) ease; }
+.lnk:hover { opacity: .7; }
+.req-form { display: flex; flex-direction: column; gap: 12px; }
+.req-form > section { margin-top: 8px; }
+.writer .field-row { min-height: 54px; padding: 10px 16px; }
+.panel-b.writer .field-row:has(> .field-err) { flex-wrap: wrap; }
+.writer .field-row > .field-err { flex-basis: 100%; margin: 0; }
+.writer .field-row.bad .input { border-color: var(--rejected-t); animation: row-bad var(--t3) ease; }
+.panel-b.writer .field-row .clockf { width: 78px; min-width: 0; text-align: center; }
+.writer .datef { position: relative; }
+.datef .input { width: 150px; min-width: 0; padding: 0 12px; text-align: center; cursor: pointer; }
+.datef .input:focus { cursor: text; }
+.writer .row { min-height: 40px; }
+.panel-b .row > .input.bare { flex: 1; width: auto; min-width: 0; height: 24px; padding: 0; border: 0; background: none; box-shadow: none; text-align: end; font-weight: 500; }
+.panel-b.writer .row:has(> .input.bare) { min-height: 40px; }
+.input.bare:hover:not(:disabled):not(:focus), .input.bare:focus { background: none; box-shadow: none; }
+.axis-row { display: block; padding: 10px 16px 12px; }
+.axis-row .under { margin: 4px 0 0; }
+.axis .run.asked { background: var(--accent); box-shadow: 0 0 0 1.5px var(--win); transition: right var(--t3) var(--sp), width var(--t3) var(--sp), opacity var(--t2) ease; }
+.axis .run.asked.gone { opacity: .35; }
+/* Nothing else on the day: the asked hours are its presence. */
+.lone .axis .run.asked { background: var(--presence); }
+#req-until::placeholder { color: var(--label); font-weight: 600; }
+.type-row { flex-wrap: nowrap; justify-content: space-between; }
+.type-row .lbl { gap: 0; }
+.type-row > .ico { width: 16px; height: 16px; stroke-width: 2.2; opacity: 0; transform: scale(.4); transition: opacity var(--t2) ease, transform var(--t3) var(--sp); }
+.type-row[aria-checked="true"] { background: var(--sel); }
+.type-row[aria-checked="true"] .lbl > span:first-child { color: var(--on); font-weight: 700; }
+.type-row[aria-checked="true"] > .ico { opacity: 1; transform: none; }
+.steps .grp + .grp, .req-form .grp + .grp, .req-form .grp ~ .eff-card { margin-top: 0; }
+.sheet-glass .grp.eff-card { background: linear-gradient(var(--fill2), var(--fill2)), color-mix(in srgb, var(--win) 58%, transparent); animation: open-down var(--t3) var(--ease-out) backwards; }
+.eff-card .v { font-weight: 700; }
+.eff-card .st { color: var(--label2); font-size: 13px; }
+.to-arrow { padding: 0 2px; }
+.req-form > .under { margin: 0; padding: 0 4px; display: flex; gap: 6px; align-items: center; }
+.under.warn { color: var(--warn-t); }
+.under.warn .ico { width: 14px; height: 14px; flex: none; }
+.send-acts { flex-wrap: nowrap; }
+.send-acts .btn { --bh: 38px; height: 38px; }
+.send-acts .btn.pri { flex: 1; }
+.panel-b .old-one { justify-content: flex-start; gap: 12px; min-height: 46px; margin: 0; }
+.panel-b .old-one.st { color: var(--label); font-size: 13px; white-space: normal; }
+
+/* The queue's pill at the window's foot. */
+.queue-pill { --rad: 24px; --e: 2; --gb: 16px; --pane: color-mix(in srgb, var(--win) 62%, transparent); position: fixed; z-index: 30; bottom: 20px; left: calc(50% - 120px); display: flex; align-items: center; gap: 12px; height: 48px; padding: 0 16px 0 18px; border: 0; color: var(--label); font: inherit; text-align: start; cursor: pointer; animation: pill-up var(--t4) var(--sp) backwards; transition: transform var(--t3) var(--sp); }
+.queue-pill.glass { position: fixed; }
+.queue-pill:hover { transform: translateY(-3px); }
+.queue-pill:active { transform: scale(.97); }
+.queue-pill .lbl { gap: 0; line-height: 1.4; }
+.queue-pill .badge { background: var(--accent); color: var(--on-accent, #fff); }
+.hop { display: inline-block; animation: pop var(--t4) var(--sp); }
+@keyframes pill-up { from { opacity: 0; transform: translateY(60px) scale(.9); } }
+body:has(.queue-pill) .toast { bottom: 80px; }
+
+/* On a screen of its own the list is the page. */
+.requests-page .req-list { display: flex; flex-direction: column; max-height: none; overflow: visible; padding: 0; }
+.requests-page .req-list .wide-btn { width: auto; align-self: flex-start; padding: 0 20px; }
+.requests-page .grp.left-row { background: var(--win); }

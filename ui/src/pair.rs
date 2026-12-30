@@ -1,7 +1,7 @@
 //! «ورود در گوشی» (asked 1405/09/17: "login with QR code … when I scan it with my phone, it logs in
 //! automatically, and make the QR code look like the Shenavar logo"). The dialog shows the code the
 //! core makes (`api::pair_start`: Shenavar's colors, the icon in the middle, a one-time key, never
-//! the password), counts down its two minutes, and turns into a check once a phone has taken it.
+//! the password), counts down its two minutes, and gives way to a check once a phone has taken it.
 //! Closing it takes the code off (`api::pair_stop`), so the desktop stops listening.
 
 use leptos::prelude::*;
@@ -10,10 +10,12 @@ use text::pair as words;
 
 use crate::api;
 use crate::app::ctx;
+use crate::dialog::{Dialog, Shut};
 use crate::format::num;
+use crate::icons::{self, Orb};
 use dto::{PairOfferDto, PairState};
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 enum Stage {
     Making,
     Showing(PairOfferDto),
@@ -34,7 +36,6 @@ pub fn PairDialog() -> impl IntoView {
     let secs = RwSignal::new(0u32);
     let device = RwSignal::new(None::<String>);
     let message = RwSignal::new(None::<String>);
-    let leaving = RwSignal::new(false);
     let poll = StoredValue::new(None::<IntervalHandle>);
 
     let stop_poll = move || {
@@ -85,24 +86,6 @@ pub fn PairDialog() -> impl IntoView {
         });
     };
 
-    let close = move || {
-        if leaving.get_untracked() {
-            return;
-        }
-        leaving.set(true);
-        stop_poll();
-        spawn_local(async move {
-            let _ = api::pair_stop().await;
-        });
-        set_timeout(
-            move || {
-                c.pair.set(false);
-                leaving.set(false);
-            },
-            std::time::Duration::from_millis(160),
-        );
-    };
-
     // Opened: a fresh code each time.
     Effect::new(move |_| {
         if c.pair.get() {
@@ -110,101 +93,83 @@ pub fn PairDialog() -> impl IntoView {
         }
     });
     on_cleanup(stop_poll);
-    let _esc = window_event_listener(leptos::ev::keydown, move |e| {
-        if e.key() == "Escape" && c.pair.get_untracked() {
-            close();
-        }
+    let shut = Shut::new(move || {
+        stop_poll();
+        spawn_local(async {
+            let _ = api::pair_stop().await;
+        });
+        c.pair.set(false);
     });
-    let card = NodeRef::<leptos::html::Div>::new();
-    Effect::new(move |_| {
-        if let Some(el) = card.get() {
-            let _ = el.focus();
+    // What the sheet shows: the code while it can be scanned, else how it ended.
+    let end = Memo::new(move |_| match (stage.get(), state.get()) {
+        (Stage::Error(text), _) => Some((icons::PROB, "rejected", text)),
+        (_, PairState::Joined) => Some((
+            icons::CHECK,
+            "approved",
+            match device.get() {
+                Some(d) if !d.is_empty() => words::sheet::joined_device(d),
+                _ => words::sheet::JOINED.to_string(),
+            },
+        )),
+        (_, PairState::Expired) => {
+            Some((icons::WAIT, "rejected", words::sheet::EXPIRED.to_string()))
         }
+        (_, PairState::Failed) => Some((
+            icons::PROB,
+            "rejected",
+            message.get().unwrap_or_else(|| words::FAILED.into()),
+        )),
+        _ => None,
     });
-    let trap = move |e: leptos::ev::KeyboardEvent| {
-        if e.key() == "Tab"
-            && let Some(el) = card.get_untracked()
-        {
-            crate::send::keep_focus_in(&el, &e);
-        }
-    };
+    let joined = Memo::new(move |_| state.get() == PairState::Joined);
 
     move || {
         c.pair.get().then(|| {
-            let code = move || match stage.get() {
-                Stage::Making => view! { <div class="pair-code making" aria-busy="true"><span class="pair-shimmer"></span></div> }.into_any(),
-                Stage::Error(text) => view! {
-                    <div class="pair-code dim"><span class="pair-mark" aria-hidden="true">"!"</span></div>
-                    <p class="pair-error" role="alert">{text}</p>
-                }.into_any(),
-                Stage::Showing(o) => {
-                    let svg = o.svg.clone();
-                    view! {
-                        <div class="pair-code" class:spent=move || state.get() != PairState::Waiting
-                            role="img" aria-label=words::CODE>
-                            <div class="pair-qr" inner_html=svg></div>
-                            <span class="pair-scan" aria-hidden="true"></span>
-                            <Show when=move || state.get() == PairState::Joined>
-                                <svg class="pair-done" viewBox="0 0 52 52" aria-hidden="true">
-                                    <circle cx="26" cy="26" r="24"/>
-                                    <path d="M15 27l7 7 15-16"/>
-                                </svg>
-                            </Show>
-                        </div>
-                    }.into_any()
+            let body = move || match end.get() {
+                Some((icon, tone, text)) => view! {
+                    <div class="orb-say" role="status"><Orb d=icon tone=tone size=72/><p>{text}</p></div>
                 }
+                .into_any(),
+                None => view! {
+                    {move || match stage.get() {
+                        Stage::Showing(o) => view! {
+                            <div class="pair-code" role="img" aria-label=words::CODE>
+                                <div class="pair-qr" inner_html=o.svg></div>
+                                <span class="pair-scan" aria-hidden="true"></span>
+                            </div>
+                        }.into_any(),
+                        _ => view! { <div class="pair-code making" aria-busy="true"><span class="pair-shimmer"></span></div> }.into_any(),
+                    }}
+                    <div class="pair-left" class:soon=move || { secs.get() <= 20 }>
+                        <b>{move || words::left(left(secs.get()))}</b>
+                        <span class="pair-bar" aria-hidden="true"><i style=move || format!("--p: {}", f64::from(secs.get()) / 120.0)></i></span>
+                    </div>
+                    <p class="sub">{words::sheet::HOW}</p>
+                    <p class="sub">{words::sheet::ONCE}</p>
+                    <p class="sub">{words::sheet::SESSION}</p>
+                }
+                .into_any(),
             };
-            let line = move || match (stage.get(), state.get()) {
-                (Stage::Showing(_), PairState::Waiting) => view! {
-                    <p class="pair-left" aria-live="off">
-                        <span class="pair-bar"><i style=move || format!("--p: {}", secs.get() as f64 / 120.0)></i></span>
-                        {move || words::left(left(secs.get()))}
-                    </p>
-                }.into_any(),
-                (_, PairState::Joined) => view! {
-                    <p class="pair-ok" role="status">
-                        {move || match device.get() {
-                            Some(d) if !d.is_empty() => words::joined_device(d),
-                            _ => words::JOINED.to_string(),
-                        }}
-                    </p>
-                }.into_any(),
-                (_, PairState::Expired) => view! { <p class="pair-warn" role="status">{words::EXPIRED}</p> }.into_any(),
-                (_, PairState::Failed) => view! {
-                    <p class="pair-warn" role="status">{move || message.get().unwrap_or_else(|| words::FAILED.into())}</p>
-                }.into_any(),
-                _ => ().into_any(),
-            };
-            let again = move || {
-                matches!(state.get(), PairState::Expired | PairState::Failed)
-                    || matches!(stage.get(), Stage::Error(_))
+            let foot = move || match (end.with(Option::is_some), joined.get()) {
+                (_, true) => view! {
+                    <button class="btn lg pri grow" type="button" on:click=move |_| shut.close()>{words::DONE}</button>
+                }
+                .into_any(),
+                (true, _) => view! {
+                    <button class="btn lg pri grow" type="button" on:click=move |_| start()>{words::sheet::AGAIN}</button>
+                    <button class="btn lg" type="button" on:click=move |_| shut.close()>{text::day::CLOSE}</button>
+                }
+                .into_any(),
+                _ => view! {
+                    <button class="btn lg pri grow" type="button" on:click=move |_| shut.close()>{words::DONE}</button>
+                    <button class="btn lg" type="button" on:click=move |_| start()>{words::sheet::AGAIN}</button>
+                }
+                .into_any(),
             };
             view! {
-                <div class="modal-bg pair-bg" class:leaving=move || leaving.get() on:click=move |_| close()>
-                    <div class="modal pair-card" role="dialog" aria-modal="true" aria-labelledby="pair-title"
-                        aria-describedby="pair-text" tabindex="-1" node_ref=card on:keydown=trap
-                        on:click=|e| e.stop_propagation()>
-                        <h2 id="pair-title" class="pair-title">{words::TITLE}</h2>
-                        <p id="pair-text" class="pair-text">
-                            {words::TEXT}
-                        </p>
-                        {code}
-                        {line}
-                        <ul class="pair-notes">
-                            <li>{words::NETWORK}</li>
-                            <li>{words::ONCE}</li>
-                            <li>{words::SESSION}</li>
-                        </ul>
-                        <div class="pair-acts">
-                            <Show when=again>
-                                <button class="btn" type="button" on:click=move |_| start()>{words::AGAIN}</button>
-                            </Show>
-                            <button class="btn pri" type="button" on:click=move |_| close()>
-                                {move || if state.get() == PairState::Joined { words::DONE } else { text::day::CLOSE }}
-                            </button>
-                        </div>
-                    </div>
-                </div>
+                <Dialog title=words::sheet::TITLE.to_string() shut=shut width=440 class="pair" foot=Box::new(move || foot.into_any())>
+                    {body}
+                </Dialog>
             }
         })
     }

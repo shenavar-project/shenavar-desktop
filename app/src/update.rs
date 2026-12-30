@@ -217,11 +217,20 @@ pub async fn run(app: AppHandle) {
         {
             let shell = app.state::<crate::commands::Shell>();
             match shell.app.mark_update_notified(&version).await {
-                Ok(true) => crate::reminder::notify(
-                    &app,
-                    text::notice::new_version::TITLE,
-                    &text::notice::new_version::text(crate::reminder::fa(&version)),
-                ),
+                Ok(true) => {
+                    let of = text::notice::list::new_version(crate::reminder::fa(&version));
+                    let kept = crate::reminder::Kept::new(
+                        dto::NoticeKind::NewVersion,
+                        text::notice::new_version::TITLE,
+                        of,
+                    );
+                    crate::reminder::keep(&app, vec![kept]).await;
+                    crate::reminder::notify(
+                        &app,
+                        text::notice::new_version::TITLE,
+                        &text::notice::new_version::text(crate::reminder::fa(&version)),
+                    )
+                }
                 Ok(false) => {}
                 Err(e) => tracing::warn!(error = %e, "update notice not kept"),
             }

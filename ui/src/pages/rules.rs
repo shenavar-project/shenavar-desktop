@@ -12,6 +12,7 @@ use text::rules as words;
 use crate::api;
 use crate::app::ctx;
 use crate::fields::{ClockInput, NumberInput, Switch};
+use crate::fold::Unfold;
 use crate::format::{self, clock, latin, span, weekday_name};
 use crate::noted::parse_clock;
 
@@ -72,7 +73,7 @@ impl Draft {
             women: RwSignal::new(String::new()),
             sick: RwSignal::new(String::new()),
             hourly_max: RwSignal::new(String::new()),
-            late_absent: RwSignal::new(true),
+            late_absent: RwSignal::new(false),
             gap_leave: RwSignal::new(true),
             work_days: RwSignal::new(Vec::new()),
         }
@@ -84,7 +85,7 @@ impl Draft {
         self.core_start.set(clock(r.core_start));
         self.core_end.set(clock(r.core_end));
         self.float_end.set(clock(r.float_end));
-        self.gap_free.set(clock(r.gap_free));
+        self.gap_free.set(format::num(r.gap_free.0));
         let limited = (r.count_from, r.count_until) != NO_LIMIT;
         self.window.set(limited);
         // A window turned off shows the defaults to turn it back on with.
@@ -147,11 +148,14 @@ impl Draft {
             evening_leave_enabled: self.evening.get(),
             daily_leave: time(self.daily_leave, words::name::DAILY_LEAVE)?,
             no_punches_deficit: self.no_punches.get(),
-            women_days_per_period: count(self.women, text::common::whole_day::WOMEN)?,
-            sick_days_per_year: count(self.sick, words::name::SICK_DAY)?,
+            women_days_per_period: count(self.women, words::leave::WOMEN)?,
+            sick_days_per_year: count(self.sick, words::leave::SICK)?,
             core_double: self.core_double.get(),
             fixed_shortage_double: self.fixed_double.get(),
-            gap_free: time(self.gap_free, words::name::GAP_FREE)?,
+            gap_free: count(self.gap_free, words::name::GAP_FREE)?
+                .try_into()
+                .map(Minutes)
+                .map_err(|_| words::error::number(words::name::GAP_FREE))?,
             hourly_leave_max: time(self.hourly_max, words::name::HOURLY_LEAVE_MAX)?,
             late_entry_absent: self.late_absent.get(),
             gap_needs_leave: self.gap_leave.get(),
@@ -258,91 +262,99 @@ pub fn RulesTab() -> impl IntoView {
         error.set(None);
     };
 
-    // A clock-time rule: its field, and once it differs from the default, the default and a
-    // way back to it (both pop in).
+    // A rule's row: its name and phrase, and once it differs from the default, the default and a way
+    // back to it (it pops in).
+    let row = move |id: &'static str,
+                    text: &'static str,
+                    note: &'static str,
+                    default: Signal<Option<String>>,
+                    reset: Callback<()>,
+                    field: AnyView,
+                    n: usize| {
+        view! {
+            <div class="row rule-row" style=format!("--i: {n}")>
+                <label class="lbl" for=id>
+                    <span>{text}{move || default.get().map(|_| view! { <span class="rule-dot" aria-label=words::state::CHANGED></span> })}</span>
+                    {(!note.is_empty()).then(|| view! { <span class="hint">{note}</span> })}
+                </label>
+                <span class="acts rule-acts">
+                    {move || default.get().map(|d| view! {
+                        <button class="btn sm rule-reset" type="button" title=words::state::RESET
+                            on:click=move |_| reset.run(())>{d}</button>
+                    })}
+                    {field}
+                </span>
+            </div>
+        }
+    };
     let time_row = move |id: &'static str,
                          text: &'static str,
-                         hint: &'static str,
+                         note: &'static str,
                          value: RwSignal<String>,
                          default: fn(&RuleSetDto) -> Minutes,
                          duration: bool,
                          n: usize| {
-        let shown_default = move || {
+        let other = Signal::derive(move || {
             let d = default(&defaults()?);
-            (parse_clock(&value.get()) != Some(d.0)).then_some(d)
-        };
-        view! {
-            <div class="row rule-row" style=format!("--i: {n}")>
-                <label class="lbl" for=id>
-                    <span>{text}{move || shown_default().map(|_| view! { <span class="rule-dot" aria-label=words::state::CHANGED></span> })}</span>
-                    <span class="hint">{hint}</span>
-                </label>
-                <span class="acts rule-acts">
-                    {move || shown_default().map(|d| view! {
-                        <button class="btn sm rule-reset" type="button"
-                            title=words::state::RESET
-                            on:click=move |_| value.set(clock(d))>
-                            {words::state::default_is(if duration { span(d) } else { clock(d) })}
-                        </button>
-                    })}
-                    <ClockInput id=id value=value placeholder=words::state::NO_CAP_EXAMPLE/>
-                </span>
-            </div>
-        }
+            (parse_clock(&value.get()) != Some(d.0))
+                .then(|| words::state::default_is(if duration { span(d) } else { clock(d) }))
+        });
+        let reset = Callback::new(move |()| {
+            if let Some(d) = defaults() {
+                value.set(clock(default(&d)));
+            }
+        });
+        let field =
+            view! { <ClockInput id=id value=value placeholder=words::state::NO_CAP_EXAMPLE/> }
+                .into_any();
+        row(id, text, note, other, reset, field, n)
     };
+    // A whole number and what it counts.
     let count_row = move |id: &'static str,
                           text: &'static str,
-                          hint: &'static str,
+                          note: &'static str,
+                          unit: &'static str,
                           value: RwSignal<String>,
                           default: fn(&RuleSetDto) -> u32,
                           n: usize| {
-        let shown_default = move || {
+        let other = Signal::derive(move || {
             let d = default(&defaults()?);
-            (latin(&value.get()).trim().parse::<u32>().ok() != Some(d)).then_some(d)
-        };
-        view! {
-            <div class="row rule-row" style=format!("--i: {n}")>
-                <label class="lbl" for=id>
-                    <span>{text}{move || shown_default().map(|_| view! { <span class="rule-dot" aria-label=words::state::CHANGED></span> })}</span>
-                    <span class="hint">{hint}</span>
-                </label>
-                <span class="acts rule-acts">
-                    {move || shown_default().map(|d| view! {
-                        <button class="btn sm rule-reset" type="button" title=words::state::RESET
-                            on:click=move |_| value.set(format::num(d))>{words::state::default_is(format::num(d))}</button>
-                    })}
-                    <NumberInput id=id value=value maxlength=3/>
-                </span>
-            </div>
+            (latin(&value.get()).trim().parse::<u32>().ok() != Some(d))
+                .then(|| words::state::default_is(format::num(d)))
+        });
+        let reset = Callback::new(move |()| {
+            if let Some(d) = defaults() {
+                value.set(format::num(default(&d)));
+            }
+        });
+        let field = view! {
+            <label class="unit-field" for=id style=move || format!("--n: {}ch", value.with(|v| v.chars().count().max(1)))><NumberInput id=id value=value maxlength=3/><span aria-hidden="true">{unit}</span></label>
         }
+        .into_any();
+        row(id, text, note, other, reset, field, n)
     };
     let switch_row = move |text: &'static str,
-                           hint: &'static str,
+                           note: &'static str,
                            on: RwSignal<bool>,
                            default: fn(&RuleSetDto) -> bool,
                            n: usize| {
-        let differs = move || defaults().is_some_and(|d| default(&d) != on.get());
-        view! {
-            <div class="row rule-row" style=format!("--i: {n}")>
-                <span class="lbl">
-                    <span>{text}{move || differs().then(|| view! { <span class="rule-dot" aria-label=words::state::CHANGED></span> })}</span>
-                    <span class="hint">{hint}</span>
-                </span>
-                <span class="acts rule-acts">
-                    {move || differs().then(|| view! {
-                        <button class="btn sm rule-reset" type="button" on:click=move |_| on.update(|v| *v = !*v)>
-                            {if on.get_untracked() { words::state::DEFAULT_OFF } else { words::state::DEFAULT_ON }}
-                        </button>
-                    })}
-                    <Switch on=Signal::derive(move || on.get()) label=text set=move |v: bool| on.set(v)/>
-                </span>
-            </div>
-        }
+        let other = Signal::derive(move || {
+            let d = default(&defaults()?);
+            (d != on.get()).then(|| {
+                String::from(if d {
+                    words::state::DEFAULT_ON
+                } else {
+                    words::state::DEFAULT_OFF
+                })
+            })
+        });
+        let reset = Callback::new(move |()| on.update(|v| *v = !*v));
+        let field = view! { <Switch on=on label=text set=move |v: bool| on.set(v)/> }.into_any();
+        row("", text, note, other, reset, field, n)
     };
     let day_chip = move |d: Weekday| {
-        let on = move || draft.work_days.get().contains(&d);
         view! {
-            <button type="button" class="chipb day-chip" aria-pressed=move || on().to_string()
+            <button type="button" class="chipb" aria-pressed=move || draft.work_days.with(|w| w.contains(&d)).to_string()
                 on:click=move |_| draft.work_days.update(|w| {
                     if let Some(i) = w.iter().position(|x| *x == d) {
                         w.remove(i);
@@ -364,89 +376,142 @@ pub fn RulesTab() -> impl IntoView {
         })
     };
 
-    let body = move || {
-        match loaded.get() {
-        None => view! { <div class="grp skel" aria-hidden="true">{(0..5).map(|i| view! { <span class="skel-row" style=format!("--i: {i}")></span> }).collect_view()}</div> }.into_any(),
-        Some(Err(e)) => view! { <div class="banner" role="alert">{api::error_text(&e)}</div> }.into_any(),
-        Some(Ok(_)) => view! {
-            <section>
-                <div class="cap">{words::work::TITLE}</div>
-                <div class="grp">
-                    {time_row("rule-required", words::name::REQUIRED, words::work::REQUIRED_NOTE, draft.required, |d| d.required, true, 0)}
-                    <div class="row rule-row" style="--i: 1">
-                        <span class="lbl">
-                            <span>{words::work::DAYS}{move || days_differ().then(|| view! { <span class="rule-dot" aria-label=words::state::CHANGED></span> })}</span>
-                            <span class="hint">{words::work::DAYS_NOTE}</span>
-                        </span>
-                        <span class="day-chips" role="group" aria-label=words::work::DAYS>
-                            {WEEK.into_iter().map(day_chip).collect_view()}
-                        </span>
-                    </div>
-                    {move || days_differ().then(|| view! {
-                        <div class="row rule-row">
-                            <span class="sub">{words::work::DAYS_DIFFER}</span>
-                            <button class="btn sm rule-reset" type="button"
-                                on:click=move |_| if let Some(d) = defaults() { draft.work_days.set(d.work_days) }>
-                                {words::state::DEFAULT_SHORT}
-                            </button>
+    let window_differs = move || {
+        defaults()
+            .is_some_and(|d| ((d.count_from, d.count_until) != NO_LIMIT) != draft.window.get())
+    };
+    // A window that is off by default still shows hours to turn it on with.
+    fn from(d: &RuleSetDto) -> Minutes {
+        if (d.count_from, d.count_until) == NO_LIMIT {
+            Minutes::hm(7, 30)
+        } else {
+            d.count_from
+        }
+    }
+    fn until(d: &RuleSetDto) -> Minutes {
+        if (d.count_from, d.count_until) == NO_LIMIT {
+            Minutes::hm(20, 0)
+        } else {
+            d.count_until
+        }
+    }
+    use words::{deficit, leave, name, times, work};
+    // Built once: a save fills the draft again, and the fields stay.
+    let ready = Memo::new(move |_| loaded.with(|l| matches!(l, Some(Ok(_)))));
+    let failed = Memo::new(move |_| {
+        loaded.with(|l| match l {
+            Some(Err(e)) => Some(api::error_text(e)),
+            _ => None,
+        })
+    });
+    let form = move || {
+        view! {
+            <div class="set-col">
+                <section>
+                    <h2 class="cap">{work::TITLE}</h2>
+                    <div class="grp">
+                        {time_row("rule-required", name::REQUIRED, work::REQUIRED_NOTE, draft.required, |d| d.required, true, 0)}
+                        <div class="row block rule-row" style="--i: 1">
+                            <span class="rule-days">
+                                <span>{work::DAYS}{move || days_differ().then(|| view! { <span class="rule-dot" aria-label=words::state::CHANGED></span> })}</span>
+                                {move || days_differ().then(|| view! {
+                                    <button class="btn sm rule-reset" type="button" title=words::state::RESET
+                                        on:click=move |_| if let Some(d) = defaults() { draft.work_days.set(d.work_days) }>
+                                        {words::state::DEFAULT_SHORT}
+                                    </button>
+                                })}
+                            </span>
+                            <span class="chips" role="group" aria-label=work::DAYS>
+                                {WEEK.into_iter().map(day_chip).collect_view()}
+                            </span>
                         </div>
-                    })}
-                </div>
-            </section>
-            <section>
-                <div class="cap">{words::times::TITLE}</div>
-                <div class="grp">
-                    {time_row("rule-float-start", words::name::FLOAT_START, words::times::FLOAT_START_NOTE, draft.float_start, |d| d.float_start, false, 0)}
-                    {time_row("rule-core-start", words::name::CORE_START, words::times::CORE_START_NOTE, draft.core_start, |d| d.core_start, false, 1)}
-                    {time_row("rule-core-end", words::name::CORE_END, words::times::CORE_END_NOTE, draft.core_end, |d| d.core_end, false, 2)}
-                    {time_row("rule-float-end", words::name::FLOAT_END, words::times::FLOAT_END_NOTE, draft.float_end, |d| d.float_end, false, 3)}
-                    {switch_row(text::today::times::DOUBLED, words::deficit::CORE_NOTE, draft.core_double, |d| d.core_double, 4)}
-                    {switch_row(words::deficit::FIXED, words::deficit::FIXED_NOTE, draft.fixed_double, |d| d.fixed_shortage_double, 5)}
-                    {time_row("rule-gap-free", words::name::GAP_FREE, words::work::GAP_FREE_NOTE, draft.gap_free, |d| d.gap_free, true, 6)}
-                    {switch_row(words::work::GAP_LEAVE, words::work::GAP_LEAVE_NOTE, draft.gap_leave, |d| d.gap_needs_leave, 7)}
-                </div>
-            </section>
-            <section>
-                <div class="cap">{words::times::WINDOW}</div>
-                <div class="grp">
-                    <div class="row rule-row">
-                        <span class="lbl">
-                            <span>{words::times::WINDOW_ON}{move || defaults().is_some_and(|d| ((d.count_from, d.count_until) != NO_LIMIT) != draft.window.get()).then(|| view! { <span class="rule-dot" aria-label=words::state::CHANGED></span> })}</span>
-                            <span class="hint">{words::times::WINDOW_NOTE}</span>
-                        </span>
-                        <Switch on=Signal::derive(move || draft.window.get()) label=words::times::WINDOW set=move |v: bool| draft.window.set(v)/>
+                        {count_row("rule-gap-free", name::GAP_FREE, work::GAP_FREE_NOTE, words::state::MINUTES, draft.gap_free, |d| d.gap_free.0.unsigned_abs(), 2)}
+                        {switch_row(work::GAP_LEAVE, work::GAP_LEAVE_NOTE, draft.gap_leave, |d| d.gap_needs_leave, 3)}
                     </div>
-                    <div class="rule-fold" class:open=move || draft.window.get()>
-                        <div>
-                            {time_row("rule-count-from", words::name::COUNT_FROM, words::times::COUNT_FROM_NOTE, draft.count_from, |d| if (d.count_from, d.count_until) == NO_LIMIT { Minutes::hm(7, 30) } else { d.count_from }, false, 0)}
-                            {time_row("rule-count-until", words::name::COUNT_UNTIL, words::times::COUNT_UNTIL_NOTE, draft.count_until, |d| if (d.count_from, d.count_until) == NO_LIMIT { Minutes::hm(20, 0) } else { d.count_until }, false, 1)}
+                </section>
+                <section>
+                    <h2 class="cap">{leave::TITLE}</h2>
+                    <div class="grp">
+                        {switch_row(leave::EVENING, leave::EVENING_NOTE, draft.evening, |d| d.evening_leave_enabled, 4)}
+                        {time_row("rule-daily-leave", name::DAILY_LEAVE, leave::DAILY_NOTE, draft.daily_leave, |d| d.daily_leave, true, 5)}
+                        {time_row("rule-hourly-max", name::HOURLY_LEAVE_MAX, leave::HOURLY_MAX_NOTE, draft.hourly_max, |d| d.hourly_leave_max, true, 6)}
+                        {count_row("rule-women", leave::WOMEN, "", words::state::DAYS, draft.women, |d| d.women_days_per_period, 7)}
+                        {count_row("rule-sick", leave::SICK, "", words::state::DAYS, draft.sick, |d| d.sick_days_per_year, 8)}
+                    </div>
+                </section>
+            </div>
+            <div class="set-col">
+                <section>
+                    <h2 class="cap">{times::TITLE}</h2>
+                    <div class="grp">
+                        {time_row("rule-float-start", name::FLOAT_START, "", draft.float_start, |d| d.float_start, false, 0)}
+                        {time_row("rule-core-start", name::CORE_START, "", draft.core_start, |d| d.core_start, false, 1)}
+                        {time_row("rule-core-end", name::CORE_END, "", draft.core_end, |d| d.core_end, false, 2)}
+                        {time_row("rule-float-end", name::FLOAT_END, "", draft.float_end, |d| d.float_end, false, 3)}
+                        <div class="row rule-row" style="--i: 4">
+                            <span class="lbl">
+                                <span>{times::WINDOW}{move || window_differs().then(|| view! { <span class="rule-dot" aria-label=words::state::CHANGED></span> })}</span>
+                                <span class="hint">{times::WINDOW_NOTE}</span>
+                            </span>
+                            <Switch on=draft.window label=times::WINDOW set=move |v: bool| draft.window.set(v)/>
                         </div>
+                        <Unfold open=draft.window>
+                            {time_row("rule-count-from", name::COUNT_FROM, "", draft.count_from, from, false, 5)}
+                            {time_row("rule-count-until", name::COUNT_UNTIL, "", draft.count_until, until, false, 6)}
+                        </Unfold>
                     </div>
-                </div>
-            </section>
-            <section>
-                <div class="cap">{words::leave::TITLE}</div>
-                <div class="grp">
-                    {switch_row(words::leave::EVENING, words::leave::EVENING_NOTE, draft.evening, |d| d.evening_leave_enabled, 0)}
-                    {time_row("rule-daily-leave", words::name::DAILY_LEAVE, words::leave::DAILY_NOTE, draft.daily_leave, |d| d.daily_leave, true, 1)}
-                    {time_row("rule-hourly-max", words::name::HOURLY_LEAVE_MAX, words::leave::HOURLY_MAX_NOTE, draft.hourly_max, |d| d.hourly_leave_max, true, 2)}
-                    {switch_row(words::deficit::NO_PUNCHES, words::deficit::NO_PUNCHES_NOTE, draft.no_punches, |d| d.no_punches_deficit, 3)}
-                    {switch_row(words::deficit::LATE, words::deficit::LATE_NOTE, draft.late_absent, |d| d.late_entry_absent, 4)}
-                    {count_row("rule-women", words::leave::WOMEN, words::leave::WOMEN_NOTE, draft.women, |d| d.women_days_per_period, 5)}
-                    {count_row("rule-sick", words::leave::SICK, words::leave::SICK_NOTE, draft.sick, |d| d.sick_days_per_year, 6)}
-                </div>
-            </section>
-            <div class="rules-bar" class:dirty=dirty>
-                <span class="rules-state">
-                    {move || match (error.get(), dirty(), changed_count()) {
-                        (Some(e), _, _) => view! { <span class="diff" role="alert">{e}</span> }.into_any(),
-                        (None, true, _) => view! { <span class="st"><span class="dot pending pulse"></span>{words::state::UNSAVED}</span> }.into_any(),
-                        (None, false, 0) => view! { <span class="sub">{words::state::ALL_DEFAULT}</span> }.into_any(),
-                        (None, false, n) => view! { <span class="sub">{words::state::differ(format::num(n))}</span> }.into_any(),
-                    }}
-                    {move || (saved_note.get() && !dirty() && error.get().is_none()).then(|| view! { <span class="st saved-row"><span class="dot approved"></span>{words::state::SAVED}</span> })}
-                </span>
-                <span class="actbar-btns">
+                </section>
+                <section>
+                    <h2 class="cap">{deficit::TITLE}</h2>
+                    <div class="grp">
+                        {switch_row(deficit::CORE, deficit::CORE_NOTE, draft.core_double, |d| d.core_double, 7)}
+                        {switch_row(deficit::FIXED, deficit::FIXED_NOTE, draft.fixed_double, |d| d.fixed_shortage_double, 8)}
+                        {switch_row(deficit::LATE, deficit::LATE_NOTE, draft.late_absent, |d| d.late_entry_absent, 9)}
+                        {switch_row(deficit::NO_PUNCHES, "", draft.no_punches, |d| d.no_punches_deficit, 10)}
+                    </div>
+                </section>
+            </div>
+        }
+    };
+    let state = move || match (error.get(), dirty(), changed_count()) {
+        (Some(e), _, _) => (Some("missing"), e),
+        (None, true, _) => (Some("pending pulse"), words::state::UNSAVED.to_string()),
+        (None, false, n) if saved_note.get() && n == 0 => {
+            (Some("approved"), words::state::SAVED.to_string())
+        }
+        (None, false, 0) => (None, words::state::ALL_DEFAULT.to_string()),
+        (None, false, n) => (
+            saved_note.get().then_some("approved"),
+            words::state::differ(format::num(n)),
+        ),
+    };
+    view! {
+        {move || failed.get().map(|e| view! {
+            <div class="banner" role="alert"><span class="ban-ic bad"><crate::app::Icon d=crate::icons::PROB/></span><span>{e}</span></div>
+        })}
+        {move || if ready.get() {
+            form().into_any()
+        } else if failed.get().is_some() {
+            ().into_any()
+        } else {
+            [6, 7].map(|n| view! {
+                <div class="set-col" aria-hidden="true"><div class="grp">
+                    {(0..n).map(|_| view! { <div class="row"><span class="bone" style="width: 38%"></span><span class="bone" style="width: 70px; height: 30px"></span></div> }).collect_view()}
+                </div></div>
+            }).collect_view().into_any()
+        }}
+        <Show when=move || ready.get()>
+            <div class="rules-bar glass" class:dirty=dirty>
+                {move || {
+                    let (dot, text) = state();
+                    let role = if error.get().is_some() { "alert" } else { "status" };
+                    view! {
+                        <span class="rules-state" role=role class:bad=move || error.get().is_some()>
+                            {dot.map(|d| view! { <span class=format!("dot {d}")></span> })}{text}
+                        </span>
+                    }
+                }}
+                <span class="acts">
                     <button class="btn" type="button" disabled=move || changed_count() == 0 && !dirty()
                         on:click=all_defaults>{words::state::RESET_ALL}</button>
                     <button class="btn" type="button" disabled=move || !dirty() on:click=undo>{text::noted::CANCEL}</button>
@@ -466,8 +531,6 @@ pub fn RulesTab() -> impl IntoView {
                     }}
                 </span>
             </div>
-        }.into_any(),
+        </Show>
     }
-    };
-    view! { <div class="stack rules" style="gap: 18px">{body}</div> }
 }

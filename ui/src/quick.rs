@@ -42,14 +42,7 @@ fn skip_text(why: QuickSkip) -> &'static str {
 }
 
 /// The confirm dialog's content for a fill.
-pub fn batch(q: QuickFillDto, entry: domain::Minutes, exit: domain::Minutes) -> send::Batch {
-    let days = q.days.len();
-    let lead = words::intro::Text {
-        days: crate::format::num(days),
-        entry: clock(entry),
-        exit: clock(exit),
-    }
-    .to_string();
+pub fn batch(q: QuickFillDto) -> send::Batch {
     let warning = (q.shortfall > domain::Minutes::ZERO).then(|| {
         words::intro::Shortfall {
             exit: clock(q.latest_exit),
@@ -62,7 +55,6 @@ pub fn batch(q: QuickFillDto, entry: domain::Minutes, exit: domain::Minutes) -> 
         title: words::DIALOG_TITLE.into(),
         after: vec![None; q.requests.len()],
         requests: q.requests,
-        lead: Some(lead),
         hints: q.days.iter().map(|d| (d.date, hint(d))).collect(),
         left_out: q
             .skipped
@@ -78,13 +70,18 @@ pub fn batch(q: QuickFillDto, entry: domain::Minutes, exit: domain::Minutes) -> 
             .collect(),
         warning,
         strict: true,
-        from_queue: false,
+        ..send::Batch::default()
     }
 }
 
 /// The blue «ثبت سریع» button for period `month` of `year`.
 #[component]
-pub fn QuickButton(#[prop(into)] period: Signal<Option<(i32, u8)>>) -> impl IntoView {
+pub fn QuickButton(
+    #[prop(into)] period: Signal<Option<(i32, u8)>>,
+    /// A plain button while something else on the screen is the main one (a request being written).
+    #[prop(into, optional)]
+    quiet: Signal<bool>,
+) -> impl IntoView {
     let c = ctx();
     let busy = RwSignal::new(false);
     let go = move |_| {
@@ -94,10 +91,6 @@ pub fn QuickButton(#[prop(into)] period: Signal<Option<(i32, u8)>>) -> impl Into
         if busy.get_untracked() {
             return;
         }
-        let (entry, exit) = match c.status.get_untracked() {
-            Some(Ok(s)) => (s.quick_entry, s.quick_exit),
-            _ => (domain::Minutes::hm(8, 0), domain::Minutes::hm(17, 0)),
-        };
         busy.set(true);
         spawn_local(async move {
             match api::quick_fill(y, m).await {
@@ -117,7 +110,7 @@ pub fn QuickButton(#[prop(into)] period: Signal<Option<(i32, u8)>>) -> impl Into
                     );
                 }
                 Ok(q) => {
-                    send::open_in(c, batch(q, entry, exit));
+                    send::open_in(c, batch(q));
                 }
                 Err(e) => toast_to(c.toast, api::error_text(&e)),
             }
@@ -125,7 +118,7 @@ pub fn QuickButton(#[prop(into)] period: Signal<Option<(i32, u8)>>) -> impl Into
         });
     };
     view! {
-        <button class="btn pri quick" type="button" disabled=move || busy.get() || period.get().is_none()
+        <button class="btn quick" class:pri=move || !quiet.get() type="button" disabled=move || busy.get() || period.get().is_none()
             title=words::TIP
             on:click=go>
             {move || if busy.get() {

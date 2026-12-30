@@ -1,0 +1,356 @@
+/* Buttons, fields, chips, segments, switches, check boxes, menus, dialogs: each looks and answers the same
+   everywhere. Rest, hover, pressed, focus and disabled are all set here, so none is left to the browser. */
+:focus-visible { outline: 2.5px solid var(--accent); outline-offset: 2px; }
+
+/* Buttons: on the page a small pane of glass, on a card or a sheet a plain tint, and the main one colored glass. */
+.btn, .chipb {
+  position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 7px; flex: none;
+  height: var(--bh, 34px); padding: 0 calc(var(--bh, 34px) / 2); border: 0; border-radius: calc(99px * var(--r));
+  font-size: 13px; font-weight: 500; white-space: nowrap; text-decoration: none; cursor: pointer; color: var(--label);
+  background: var(--shine), var(--glass); box-shadow: var(--gsh, var(--edge), 0 1px 3px var(--g3));
+  transition: background-color var(--t2) ease, color var(--t2) ease, box-shadow var(--t2) ease, transform var(--t1) ease, opacity var(--t2) ease, filter var(--t2) ease;
+}
+.btn .ico, .chipb .ico { width: 16px; height: 16px; stroke-width: 1.8; transition: transform var(--t3) var(--sp); }
+.grp .btn, .glass .btn, .modal .btn, .banner .btn, .grp .chipb, .glass .chipb, .modal .chipb { background: var(--fill); box-shadow: none; }
+.btn:not(.pri):not(:disabled):hover, .chipb:not([aria-pressed="true"]):not(:disabled):hover { background: color-mix(in srgb, var(--label) 14%, transparent); }
+.btn:not(.pri):not(:disabled):active, .chipb:not([aria-pressed="true"]):not(:disabled):active { background: color-mix(in srgb, var(--label) 21%, transparent); transform: scale(.97); }
+.btn.pri, .chipb[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); font-weight: 700; box-shadow: var(--btn-sh); }
+.btn.pri:not(:disabled):hover, .chipb[aria-pressed="true"]:not(:disabled):hover { background: color-mix(in srgb, var(--label) 14%, var(--accent)); }
+.btn.pri:not(:disabled):active, .chipb[aria-pressed="true"]:not(:disabled):active { background: color-mix(in srgb, var(--label) 28%, var(--accent)); transform: scale(.97); }
+.btn:disabled, .chipb:disabled { opacity: .42; cursor: default; box-shadow: none; }
+.btn.bad { color: var(--rejected-t); }
+.btn.lg { --bh: 40px; font-size: 14px; }
+.btn.sm { --bh: 30px; padding: 0 16px; }
+.btn.round { width: var(--bh, 32px); padding: 0; --bh: 32px; }
+.chipb { --bh: 32px; padding: 0 14px; }
+.link { border: 0; padding: 0; background: none; color: var(--on); font-weight: 600; cursor: pointer; text-decoration: none; }
+.link:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+/* «ثبت سریع»: the bolt gives a jolt under the pointer. */
+.btn.quick { --bh: 36px; padding: 0 16px; }
+.btn.quick:not(:disabled):hover .ico { transform: scale(1.18) rotate(-10deg); }
+
+/* A small round button (close, remove). */
+.ibtn {
+  width: 28px; height: 28px; border-radius: calc(14px * var(--r)); border: 0; padding: 0; flex: none; cursor: pointer;
+  display: inline-grid; place-items: center; background: var(--fill); color: var(--label2);
+  transition: background-color var(--t2) ease, color var(--t2) ease, transform var(--t1) ease;
+}
+.ibtn .ico { width: 14px; height: 14px; stroke-width: 1.9; }
+.ibtn:hover { background: color-mix(in srgb, var(--label) 14%, transparent); color: var(--label); }
+.ibtn:active { transform: scale(.9); }
+
+/* Fields. */
+.input {
+  height: 34px; min-width: 240px; padding: 0 12px; border: 1.5px solid var(--field-b); border-radius: calc(10px * var(--r));
+  background: var(--field); color: var(--label); font-weight: 600; outline: none;
+  transition: background-color var(--t2) ease, border-color var(--t2) ease, box-shadow var(--t2) ease;
+}
+.input::placeholder { color: var(--label2); font-weight: 400; opacity: 1; }
+.input:hover:not(:disabled):not(:focus) { background: color-mix(in srgb, var(--label) 9%, transparent); }
+.input:focus, .input:focus-visible { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent); outline: none; }
+.input:disabled { opacity: .42; }
+.input[aria-invalid="true"], .input.bad { border-color: var(--rejected-t); }
+.input.area { height: auto; min-width: 0; width: 100%; padding: 9px 12px; resize: vertical; font-weight: 400; line-height: 1.7; }
+.field-err { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--rejected-t); animation: page-in var(--t3) var(--ease-out) backwards; }
+.field-err .ico { width: 14px; height: 14px; }
+
+/* One of a few: a thumb that slides to the choice (`motion::follow_presses` says where it came from). */
+.seg { display: inline-flex; padding: 3px; border-radius: calc(17px * var(--r)); background: var(--fill); }
+.seg button {
+  position: relative; isolation: isolate; flex: 1 1 auto; height: 28px; padding: 0 14px; border: 0; border-radius: calc(14px * var(--r));
+  background: none; color: var(--label); font-size: 12px; font-weight: 500; white-space: nowrap; cursor: pointer;
+  transition: color var(--t2) ease, transform var(--t1) ease, opacity var(--t2) ease;
+}
+.seg button::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: var(--bead); box-shadow: var(--lens);
+  opacity: 0; transition: opacity var(--t1) ease, background-color var(--t2) ease, transform var(--t3) var(--sp);
+}
+.seg button[aria-pressed="true"], .seg button[aria-checked="true"], .seg button[aria-selected="true"] { font-weight: 700; }
+.seg button[aria-pressed="true"]::before, .seg button[aria-checked="true"]::before, .seg button[aria-selected="true"]::before { opacity: 1; transform-origin: 0 50%; }
+:is(.seg button, .tb-tabs .tbb).glide-a::before { animation: seg-a var(--t4) var(--ease-out); }
+:is(.seg button, .tb-tabs .tbb).glide-b::before { animation: seg-b var(--t4) var(--ease-out); }
+/* A bead of liquid: it swells as it lets go, stretches on the way and settles into the new place. */
+@keyframes seg-a { 0% { transform: translateX(var(--fx, 0)) scaleX(var(--fs, 1)); } 38% { background: var(--mid, var(--clear)); transform: translateX(calc(var(--fx, 0px) * .42)) scale(1.16, 1.12); } 72% { transform: translateX(0) scale(.96, 1.05); } }
+@keyframes seg-b { 0% { transform: translateX(var(--fx, 0)) scaleX(var(--fs, 1)); } 38% { background: var(--mid, var(--clear)); transform: translateX(calc(var(--fx, 0px) * .42)) scale(1.16, 1.12); } 72% { transform: translateX(0) scale(.96, 1.05); } }
+.seg button:is([aria-pressed="true"], [aria-checked="true"], [aria-selected="true"]):active::before { background: var(--held, var(--clear)); transform: scale(1.06, 1.12); transform-origin: 50%; }
+.seg button:hover:not(:disabled):not([aria-pressed="true"]) { color: var(--on); }
+.seg button:active:not(:disabled) { transform: scale(.97); }
+.seg button:disabled { opacity: .42; cursor: default; }
+.seg.wrap { flex-wrap: wrap; }
+/* As wide as what holds it; and in a capsule of the toolbar, whose glass is its ground. */
+.seg.wide { display: flex; }
+.seg.bare { background: none; box-shadow: none; padding: 1px; }
+.seg.bare button { height: 32px; border-radius: calc(16px * var(--r)); font-size: 13px; }
+.glass .seg.bare button::before { background: var(--sel); box-shadow: none; }
+.glass .seg.bare button:is([aria-pressed="true"], [aria-selected="true"]) { color: var(--on); }
+/* The same in the toolbar, where the thumb is the accent's tint. */
+.tb-tabs { display: flex; gap: 2px; }
+.tb-tabs .tbb { isolation: isolate; padding: 0 12px; }
+/* Six of them, beside the page's name, in the smallest window. */
+@media (max-width: 1040px) { .tb-tabs .tbb { padding: 0 7px; font-size: 12px; } }
+.tb-tabs .tbb, .glass .seg.bare { --mid: var(--sel); }
+.tb-tabs .tbb::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: var(--sel); opacity: 0; transform-origin: 0 50%; transition: opacity var(--t1) ease; }
+.tb-tabs .tbb[aria-pressed="true"] { background: none; }
+.tb-tabs .tbb[aria-pressed="true"]::before { opacity: 1; }
+
+/* The switch: its color follows the bead across. Every edge is a whole pixel
+   or a hairline of one solid color, and the bead is moved and widened, never scaled: a scaled one was drawn small and
+   blown up, which is what looked out of focus (1405/10/07). On is left (right to left). */
+.sw {
+  --bead: 30px; --go: 0px; --sw-off: color-mix(in srgb, var(--missing) 78%, #000);
+  position: relative; flex: none; display: block; overflow: hidden; width: 52px; height: 28px; padding: 0; border: 0;
+  border-radius: calc(14px * var(--r)); background: var(--sw-off); cursor: default; touch-action: manipulation;
+  transition: background-color var(--t3) ease, opacity var(--t2) ease;
+}
+.sw::before, .sw::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; }
+/* On, the color has filled it behind the bead. */
+.sw::before { background: #17833a; transform: translateX(100%); transition: transform var(--t4) var(--ease-out); }
+.sw[aria-checked="true"]::before { transform: none; }
+/* Its own edge: a hairline, so an off one is seen on any ground. */
+.sw::after { box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .14); }
+.sw .kn {
+  position: absolute; z-index: 1; top: 3px; right: 3px; width: var(--bead); height: 22px; border-radius: calc(11px * var(--r));
+  background: #ffffff; box-shadow: 0 0 0 1px rgba(0, 0, 0, .16), 0 2px 4px rgba(0, 0, 0, .28);
+  transform: translateX(var(--go)); transition: transform var(--t4) var(--sp), width var(--t2) var(--ease-out), background-color var(--t2) ease, box-shadow var(--t2) ease;
+}
+.sw[aria-checked="true"] { --go: -16px; }
+.sw:hover:not(:disabled) { --sw-off: color-mix(in srgb, var(--missing) 70%, #000); }
+/* Held, the bead stretches toward the other side. */
+.sw:active:not(:disabled) { --bead: 35px; }
+.sw:active:not(:disabled) .kn { background: var(--clear); box-shadow: var(--clear-e); }
+.sw[aria-checked="true"]:active:not(:disabled) { --go: -11px; }
+.sw:disabled { opacity: .42; }
+
+/* Check boxes: ticked with a spring. Still real <input>s. */
+input[type="checkbox"] {
+  appearance: none; -webkit-appearance: none; width: 20px; height: 20px; margin: 0; flex: none; border: 0;
+  border-radius: calc(6px * var(--r)); background: transparent; box-shadow: inset 0 0 0 1.5px var(--label2);
+  display: inline-grid; place-content: center; cursor: pointer; vertical-align: middle;
+  transition: background-color var(--t2) ease, box-shadow var(--t2) ease, transform var(--t1) ease;
+}
+input[type="checkbox"]::after {
+  content: ""; width: 12px; height: 12px; background: var(--on-accent);
+  clip-path: polygon(14% 44%, 0 65%, 50% 100%, 100% 16%, 80% 0%, 43% 62%);
+  transform: scale(0) rotate(-12deg); transition: transform var(--t3) var(--sp);
+}
+input[type="checkbox"]:checked { background: var(--accent); box-shadow: none; }
+input[type="checkbox"]:checked::after { transform: scale(1) rotate(0); }
+input[type="checkbox"]:hover:not(:disabled) { box-shadow: inset 0 0 0 1.5px var(--accent), 0 0 0 3px color-mix(in srgb, var(--accent) 14%, transparent); }
+input[type="checkbox"]:active:not(:disabled) { transform: scale(.88); }
+input[type="checkbox"]:disabled { opacity: .42; cursor: default; }
+
+/* Counts. */
+.badge, .tbb-count {
+  display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: calc(9px * var(--r));
+  background: var(--fill); color: var(--label2); font-size: 12px; font-weight: 600; line-height: 1; white-space: nowrap;
+  animation: pop var(--t4) var(--sp) backwards; transition: background-color var(--t3) ease, color var(--t3) ease;
+}
+.badge.accent, .tbb-count { background: var(--accent); color: var(--on-accent); }
+.badge.crit, .tbb-count.crit { background: var(--badge); color: #ffffff; }
+.badge.warn, .tbb-count.warn { background: var(--badge-low); color: #3d2e00; }
+.tbb-count { position: static; pointer-events: none; }
+
+/* A line that says something is off or worth knowing: a mark, two lines, and what to do about it. */
+.banner {
+  display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-radius: calc(16px * var(--r)); background: var(--win); line-height: 1.55;
+  animation: banner-in var(--t4) var(--ease-out) backwards;
+}
+.banner > .two { flex: 1; }
+.banner b { font-weight: 700; }
+.banner .two .sub { font-size: 13px; overflow-wrap: anywhere; }
+.ban-ic { display: grid; color: var(--label2); }
+.ban-ic .ico { width: 19px; height: 19px; }
+.ban-ic.bad { color: var(--rejected-t); animation: ban-nudge var(--t4) .3s ease backwards; }
+.ban-ic.warn { color: var(--warn-t); }
+@keyframes banner-in { from { opacity: 0; transform: translateY(-14px) scale(.985); } }
+@keyframes ban-nudge { 30% { transform: rotate(-9deg); } 60% { transform: rotate(7deg); } }
+
+/* Menus and lists that open from a control. */
+.sel-list, .cm, .picker, .info-pop { color: var(--menu-ink); }
+.sel-list.glass, .cm.glass, .picker.glass, .info-pop.glass { --rad: 16px; --e: 2; --gb: 16px; --pane: var(--menu); --label2: color-mix(in srgb, var(--label) 72%, transparent); }
+.info-pop.glass { position: absolute; }
+.tb-start .info-pop { inset-inline: 0 auto; transform-origin: top right; }
+.sel-list, .cm { padding: 6px; border-radius: calc(16px * var(--r)); }
+.sel-opt, .cm-row { min-height: 32px; padding: 5px 10px; border-radius: calc(10px * var(--r)); }
+.sel-opt.act, .cm-row.act { background: var(--sel); color: var(--on); }
+.sel-btn { font-weight: 600; }
+.cm.glass { position: fixed; width: max-content; min-width: 230px; }
+.cm:focus-visible { outline: none; }
+.cm-row { min-height: 34px; padding: 5px 12px; gap: 10px; }
+.cm-row.lead { font-weight: 700; }
+.cm-sep { margin: 4px 2px; }
+.cm-tick { display: grid; color: var(--on); }
+.cm-tick .ico { width: 14px; height: 14px; stroke-width: 2.2; opacity: 1; stroke-dasharray: 24; animation: tick-draw var(--t3) .12s var(--ease-out) backwards; }
+@keyframes tick-draw { from { stroke-dashoffset: 24; } }
+
+/* Dialogs: a scrim and a sheet of thick glass. The scrim fades its color, never its opacity: that would cut the
+   sheet off from the page it blurs. */
+.modal-bg { position: fixed; inset: 0; z-index: 10; padding: 16px; display: flex; align-items: center; justify-content: center; background: rgba(18, 20, 23, .34); animation: scrim-in var(--t3) ease backwards; }
+.modal-bg.leaving { animation: scrim-out var(--t2) ease forwards; }
+@keyframes scrim-in { from { background-color: transparent; } }
+@keyframes scrim-out { to { background-color: transparent; } }
+.modal {
+  --e: 3; --shine: none; --label2: color-mix(in srgb, var(--label) 72%, transparent);
+  position: relative; width: min(500px, 100%); max-height: calc(100vh - 32px); overflow: auto; display: flex; flex-direction: column; gap: 16px;
+  padding: 20px; border-radius: calc(28px * var(--r)); color: var(--label);
+  background: var(--shine), var(--dg);
+  -webkit-backdrop-filter: blur(min(30px, calc(26px * var(--gbk)))) saturate(var(--gs)); backdrop-filter: blur(min(30px, calc(26px * var(--gbk)))) saturate(var(--gs));
+  box-shadow: var(--gsh, var(--edge), 0 1px 2px var(--g3), 0 15px 42px -3px var(--g5));
+  animation: modal-in var(--t4) var(--sp) backwards;
+}
+.modal-bg.leaving .modal { animation: modal-out var(--t2) ease forwards; }
+.modal .grp { background: var(--in, color-mix(in srgb, var(--win) 72%, transparent)); }
+/* It springs out of what was pressed (`--from`, `motion::from_press`) and goes back there. The origin is the animations'
+   alone: put away and brought back (`.modal-bg.away`), the sheet turns about its own middle. */
+@keyframes modal-in { 0% { opacity: 0; transform: scale(.7); transform-origin: var(--from, 50% 50%); } 40% { opacity: 1; } 100% { transform-origin: var(--from, 50% 50%); } }
+@keyframes modal-out { 0% { transform-origin: var(--from, 50% 50%); } 100% { opacity: 0; transform: scale(.88); transform-origin: var(--from, 50% 50%); } }
+.mt { margin: 0; font-size: 19px; font-weight: 800; }
+.mhead { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.mfoot { display: flex; align-items: center; gap: 12px; }
+
+/* `dialog::Dialog`: the title and the buttons stay, what is between them scrolls. */
+.modal.d { width: min(var(--mw, 500px), 100%); overflow: visible; outline: none; }
+.mbody { display: flex; flex-direction: column; gap: 16px; min-height: 0; margin: 0 -20px; padding: 1px 20px; overflow-y: auto; }
+.mbody > * { flex: none; }
+.mfoot .grow { flex: 1; }
+
+/* A value that changes in place: the new one rises in. */
+.swap { display: inline-block; animation: swap-in var(--t3) var(--ease-out) backwards; }
+@keyframes swap-in { from { opacity: 0; transform: translate(var(--sx, 0), var(--sy, 6px)); } }
+
+/* A wheel of numbers (`wheel::Wheel`): three lines to be seen, the middle one chosen. */
+.wheels { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 12px; }
+.wheels-sep { font-size: 26px; font-weight: 800; line-height: 1; padding-bottom: 6px; }
+.wheel {
+  --wh: 34px; position: relative; width: 64px; height: calc(var(--wh) * 3); overflow: hidden; border-radius: calc(12px * var(--r));
+  cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none;
+  -webkit-mask-image: linear-gradient(transparent, #000 16%, #000 84%, transparent); mask-image: linear-gradient(transparent, #000 16%, #000 84%, transparent);
+}
+.wheel:hover { background: var(--fill2); }
+.wheel:focus-visible { background: var(--sel); outline: none; }
+.wheel.held { cursor: grabbing; }
+.wheel-strip { position: absolute; inset: var(--wh) 0 auto; height: var(--wh); transition: transform var(--t4) var(--ease-out); }
+.wheel.held .wheel-strip { transition: none; }
+.wheel-n {
+  position: absolute; left: 0; right: 0; height: var(--wh); display: grid; place-items: center; font-size: 28px; font-weight: 400; line-height: 1;
+  color: color-mix(in srgb, var(--label) 72%, transparent); transform: scale(.6); transition: transform var(--t3) var(--sp), color var(--t2) ease, font-weight var(--t2) ease;
+}
+.wheel-n.on { transform: none; color: var(--label); font-weight: 800; }
+.note-time .field-err { min-height: 40px; padding: 0 4px; font-size: 13px; }
+
+/* A short message at the foot of the window. */
+.toast { --rad: 22px; --e: 2; --gb: 16px; --pane: var(--menu); position: fixed; bottom: 22px; left: 50%; z-index: 40; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; max-width: min(560px, calc(100vw - 32px)); padding: 6px 6px 6px 18px; padding-inline: 18px 6px; min-height: 44px; animation: toast-in var(--t4) var(--sp) backwards; }
+@keyframes toast-in { from { opacity: 0; transform: translate(-50%, 22px) scale(.95); } }
+
+/* Shimmering lines while something loads. */
+.bone { display: block; height: 12px; border-radius: 6px; background: linear-gradient(100deg, var(--fill) 40%, color-mix(in srgb, var(--label) 11%, transparent) 50%, var(--fill) 60%) 100% 0 / 300% 100%; animation: bone 1.4s linear infinite; }
+@keyframes bone { to { background-position: 0 0; } }
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .modal { background: var(--page); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .btn:not(.pri), .chipb:not([aria-pressed="true"]) { background: var(--win); outline: 1px solid color-mix(in srgb, var(--label) 45%, transparent); outline-offset: -1px; }
+}
+
+/* A pane that opens from a button (`pop::Pop`): it grows out of the button's corner and goes back into it. */
+@keyframes pop-in { 0% { opacity: 0; transform: scale(.5, .3); } 35% { opacity: 1; } }
+@keyframes pop-out { to { opacity: 0; transform: scale(.8, .7); } }
+/* The bubble opens first; what is in it is there a moment later. */
+.sel-list > *, .cm > *, .info-pop > *, .notices > *, .profile > * { animation: fade var(--t2) .08s ease backwards; }
+
+/* The confirm dialog (ui/src/send/sheet.rs): where it goes, a card a day, the balance, one button. */
+.srv-b { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-radius: calc(16px * var(--r)); background: color-mix(in srgb, var(--srv) 20%, var(--win)); }
+.srv-b.test { --srv: #2aa9c9; }
+.srv-b.real { --srv: var(--warn); }
+.srv-b .dot { width: 10px; height: 10px; background: var(--srv); animation: srv-ring 1.1s .4s var(--ease-out) backwards; }
+.srv-b .two { min-width: 0; line-height: 1.55; }
+.srv-b .sub { font-size: 12px; overflow-wrap: anywhere; }
+@keyframes srv-ring { from { box-shadow: 0 0 0 0 color-mix(in srgb, var(--srv) 70%, transparent); } to { box-shadow: 0 0 0 14px transparent; } }
+.sd-days { display: flex; flex-direction: column; gap: 12px; }
+.modal .grp { border-radius: calc(26px * var(--r)); overflow: clip; }
+.sd-day { transition: opacity var(--t3) ease; }
+.sd-day .row { min-height: 40px; padding: 8px 16px; flex-wrap: nowrap; gap: 12px; }
+.sd-head.row { background: var(--fill); justify-content: flex-start; padding-block: 5px; }
+.sd-head > b { margin-inline-end: auto; font-size: 13px; }
+.sd-tools:empty { display: none; }
+.sel-dots { width: 30px; height: 30px; }
+.sel-dots .ico { width: 18px; height: 18px; stroke-width: 2.8; }
+.sel.open .sel-dots { background: var(--sel); color: var(--on); }
+.sd-day .field-row { min-height: 54px; }
+.sd-day .field-row.plain { min-height: 40px; }
+.sd-day .field-row .input { width: 78px; min-width: 0; text-align: center; font-weight: 600; }
+.sd-day .field-row:has(> .field-err) { flex-wrap: wrap; }
+.sd-day .field-row > .field-err { flex-basis: 100%; margin: 0; }
+.sd-day .field-row.bad .input { border-color: var(--rejected-t); animation: row-bad var(--t3) ease; }
+.field-err.warn { color: var(--warn-t); }
+.sd-day .lbl { gap: 0; }
+.sd-text { text-align: end; overflow-wrap: anywhere; }
+.sd-day .st { font-size: 13px; }
+.st.swap { display: inline-flex; }
+.sd-day.out .sd-head > b { color: var(--label2); text-decoration: line-through; text-decoration-thickness: 1px; }
+.sd-days.checking .sd-after .st { opacity: .45; transition: opacity var(--t2) ease .16s; }
+.sd-note { display: flex; align-items: flex-start; gap: 14px; margin: 0; padding: 13px 16px; line-height: 1.7; }
+.sd-note .ico { width: 18px; height: 18px; flex: none; margin-top: 2px; color: var(--rejected-t); stroke-width: 1.9; animation: nudge .6s .3s var(--ease-out) backwards; }
+@keyframes nudge { 0%, 100% { transform: none; } 20% { transform: rotate(-12deg) scale(1.12); } 45% { transform: rotate(10deg); } 70% { transform: rotate(-5deg); } }
+.row.sd-bal { min-height: 57px; padding: 8px 16px; flex-wrap: nowrap; gap: 12px; }
+.sd-bal .two { margin-inline-end: auto; line-height: 1.5; }
+.sd-bal .sub { font-size: 12px; }
+.sd-was { color: var(--label2); }
+.sd-bal .ico { width: 14px; height: 14px; stroke-width: 2.2; animation: arrow-in var(--t4) .34s var(--ease-out) backwards; }
+@keyframes arrow-in { from { opacity: 0; transform: translateX(14px); } }
+.sd-now { font-size: 15.5px; font-weight: 800; color: var(--approved-t); animation: pop var(--t4) .4s var(--sp) backwards; }
+.sd-now.short { color: var(--rejected-t); }
+.modal .mbody > .under { margin: 0; padding: 0 4px; }
+.modal.send-d { padding: 20px; }
+.mfoot .btn { --bh: 40px; height: 40px; padding: 0 20px; }
+.mfoot .btn.grow { flex: 1; }
+.btn.pri.bad { background: var(--ds, #c8170b); color: #ffffff; }
+
+/* While it goes: a tube that fills, and a mark for each request that says how it went. */
+.tube { height: 10px; border-radius: calc(99px * var(--r)); overflow: hidden; background: var(--fill); }
+.tube > span { display: block; height: 100%; min-width: 10px; border-radius: inherit; background: var(--presence); position: relative; overflow: hidden; transition: width .7s var(--ease-out); }
+.tube > span::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .45), transparent); animation: tube-run 1.3s linear infinite; }
+@keyframes tube-run { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+.tube.thin { display: block; height: 4px; margin-top: 4px; }
+.sd-line.row { min-height: 45px; flex-wrap: wrap; justify-content: flex-start; row-gap: 0; animation: line-in var(--t3) var(--ease-out) backwards; }
+@keyframes line-in { from { opacity: .3; } }
+.sd-mark { position: relative; display: grid; place-items: center; width: 18px; height: 18px; flex: none; }
+.sd-mark .ico { width: 18px; height: 18px; stroke-width: 2.4; }
+.sd-mark .spin { width: 16px; height: 16px; border-width: 2.4px; }
+.sd-name { flex: 1; min-width: 0; }
+.sd-line.row b { min-width: 52px; text-align: center; }
+.sd-line.row .sd-said { min-width: 84px; text-align: center; font-size: 12px; }
+.sd-why { flex-basis: 100%; padding-inline-start: 30px; font-size: 12px; margin-bottom: 2px; animation: page-in var(--t3) .1s var(--ease-out) backwards; }
+.sd-line.wait .sd-mark { color: var(--label2); }
+.sd-line.wait .sd-mark .ico { stroke-width: 1.7; }
+.sd-line.ok .sd-mark { color: var(--approved-t); }
+.sd-line.ok .sd-mark path { stroke-dasharray: 26; animation: tick-draw var(--t4) var(--ease-out) backwards; }
+.sd-line.ok { animation: line-ok .9s ease backwards; }
+@keyframes line-ok { 0% { background: transparent; } 25% { background: color-mix(in srgb, var(--approved) 20%, transparent); } }
+.sd-line.bad .sd-mark { color: var(--rejected-t); animation: row-bad var(--t4) ease; }
+.sd-line.unk .sd-mark { color: var(--warn-t); animation: nudge .6s var(--ease-out); }
+
+/* Put away: the sheet folds down into the pill, and comes back out of it. */
+.modal-bg { transition: background-color var(--t3) ease, visibility 0s; }
+.modal-bg.away { background: transparent; pointer-events: none; visibility: hidden; transition: background-color var(--t3) ease, visibility 0s .34s; }
+.modal.send-d { transition: transform var(--t4) var(--ease-out), opacity var(--t3) ease; }
+.modal-bg.away .modal.send-d { transform: translateY(calc(50vh - 40px)) scale(.3, .1); opacity: 0; }
+.queue-pill.going { padding: 0 6px 0 10px; gap: 6px; }
+.queue-pill.going:not(:has(> .ibtn)) { padding-inline: 14px; }
+.going-main { display: flex; align-items: center; gap: 12px; height: 100%; padding: 0 6px; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.going .tube { width: 170px; }
+.going.ok .sd-mark { color: var(--approved-t); }
+.going.ok .sd-mark path { stroke-dasharray: 26; animation: tick-draw var(--t4) .1s var(--ease-out) backwards; }
+.going.ok .tube > span { background: var(--approved); }
+.going:not(:has(.spin)) .tube > span::after { animation: none; opacity: 0; }
+
+/* The slider, filled up to the bead. Right to left, so it fills from the right. */
+.range { -webkit-appearance: none; appearance: none; flex: 1; min-width: 140px; max-width: 360px; height: 26px; margin: 0; background: none; cursor: default; }
+.range::-webkit-slider-runnable-track { height: 8px; border-radius: calc(4px * var(--r)); 
+  background: linear-gradient(to left, var(--accent) var(--at, 50%), var(--fill) 0); }
+.range::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 28px; height: 20px; margin-top: -6px; border: 0; border-radius: calc(10px * var(--r));
+  background: #ffffff; box-shadow: 0 0 0 1px rgba(0, 0, 0, .16), 0 2px 4px rgba(0, 0, 0, .26); transition: width var(--t2) var(--ease-out), background-color var(--t2) ease, box-shadow var(--t2) ease; }
+/* Held, a bead turns to clear glass and what it lies over shows through it; let go, it is solid again. */
+.range:active::-webkit-slider-thumb { width: 38px; background: var(--clear); box-shadow: var(--clear-e); }
+.range:focus-visible { outline: none; }
+.range:focus-visible::-webkit-slider-thumb { outline: 2px solid var(--accent); outline-offset: 2px; }

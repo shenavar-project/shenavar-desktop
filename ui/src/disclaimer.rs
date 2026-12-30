@@ -15,7 +15,9 @@ use leptos::prelude::*;
 use leptos::task::spawn_local;
 
 use crate::api;
-use crate::app::{Icon, ctx, toast};
+use crate::app::{ctx, toast};
+use crate::icons::Orb;
+use crate::pages::settings::SwitchRow;
 
 /// Seconds the gate is on screen before «می‌پذیرم» can be pressed. Seconds the window is hidden
 /// (started in the tray, minimized) don't count; going to «نمی‌پذیرم» and back doesn't start over.
@@ -111,23 +113,21 @@ pub fn Gate() -> impl IntoView {
         });
     };
     view! {
-        // `disc-win`: the window never scrolls; only the points do, inside the card.
+        // `disc-win`: the window never scrolls; only the points do, inside their card.
         <div class="win setup-win disc-win">
         {move || c.own_bar.get().then(|| view! { <crate::titlebar::TitleBar/> })}
         <div class="setup">
-            <div class="setup-bg" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+            <crate::glass::Sea waves=true/>
             <crate::season::SeasonFx/>
             {move || if declined.get() {
                 view! {
-                    <form class="disc" aria-labelledby="disc-title" on:submit=|e| e.prevent_default()>
-                        <header class="disc-head">
-                            <span class="disc-icon no" aria-hidden="true"><Icon d=ICON_SHIELD/></span>
-                            <h1 class="lt" id="disc-title">{words::declined::TITLE}</h1>
-                            <p class="sub">{words::declined::TEXT}</p>
-                        </header>
-                        <div class="acts" style="justify-content: flex-end">
-                            <button class="btn" type="button" on:click=move |_| declined.set(false)>{words::declined::AGAIN}</button>
-                            <button class="btn pri" type="button" on:click=move |_| spawn_local(async {
+                    <form class="opening disc no" aria-labelledby="disc-title" on:submit=|e| e.prevent_default()>
+                        <Orb d=ICON_SHIELD tone="deficit" size=64/>
+                        <h1 class="lt" id="disc-title">{words::declined::TITLE}</h1>
+                        <p class="sub">{words::declined::TEXT}</p>
+                        <div class="first-acts">
+                            <button class="btn lg pri grow" type="button" on:click=move |_| declined.set(false)>{words::declined::AGAIN}</button>
+                            <button class="btn lg" type="button" on:click=move |_| spawn_local(async {
                                 let _ = api::quit().await;
                             })>{words::declined::CLOSE}</button>
                         </div>
@@ -135,50 +135,41 @@ pub fn Gate() -> impl IntoView {
                 }.into_any()
             } else {
                 view! {
-                    <form class="disc" aria-labelledby="disc-title" on:submit=accept>
-                        <header class="disc-head">
-                            <span class="disc-icon" aria-hidden="true"><Icon d=ICON_SHIELD/></span>
-                            <h1 class="lt" id="disc-title">{TITLE}</h1>
-                        </header>
+                    <form class="opening disc" aria-labelledby="disc-title" on:submit=accept>
+                        <h1 class="lt" id="disc-title">{TITLE}</h1>
                         // The points scroll here, under the title and above the buttons (a user's
                         // report, 1405/09/28: the whole window scrolled, the text under «شناور»).
                         // Focusable, so the keys scroll it too.
-                        <div class="disc-scroll" tabindex="0" role="region" aria-labelledby="disc-title">
-                            <Points/>
+                        <div class="grp disc-grp">
+                            <div class="disc-scroll" tabindex="0" role="region" aria-labelledby="disc-title">
+                                <Points/>
+                            </div>
                         </div>
                         // Said once for a screen reader, not every second.
-                        <p class="sub disc-wait" aria-live="polite">{move || if left.get() > 0 {
+                        <p class="disc-wait" aria-live="polite">{move || if left.get() > 0 {
                             words::accept::wait(crate::format::num(WAIT as usize))
                         } else {
                             String::new()
                         }}</p>
                         <div class="grp">
-                            <label class="chk">
-                                <input type="checkbox" prop:checked=move || read.get()
-                                    on:change=move |e| read.set(event_target_checked(&e))/>
-                                <span>{words::accept::READ}</span>
-                            </label>
+                            <SwitchRow text=words::accept::READ on=read set=move |on: bool| read.set(on)/>
                         </div>
-                        <div class="acts" style="justify-content: flex-end">
-                            <button class="btn" type="button" on:click=move |_| declined.set(true)>{words::accept::DECLINE}</button>
+                        <div class="first-acts">
                             // The fill under the label grows a step a second; at the end it goes
                             // and the button pops, ready.
                             <button type="submit"
-                                class=move || { if left.get() > 0 { "btn pri disc-accept waiting" } else { "btn pri disc-accept ready" } }
+                                class=move || { if left.get() > 0 { "btn lg pri grow disc-accept waiting" } else { "btn lg pri grow disc-accept ready" } }
                                 style=move || format!("--p: {}", (WAIT - left.get()) as f32 / WAIT as f32)
-                                title=move || { (left.get() > 0).then(|| words::accept::button_wait(crate::format::num(left.get() as usize))) }
                                 disabled=move || { !read.get() || busy.get() || left.get() > 0 }>
                                 {move || if busy.get() {
                                     view! { <span class="spin light" aria-hidden="true"></span>{words::accept::BUSY} }.into_any()
                                 } else if left.get() > 0 {
-                                    view! {
-                                        <span>{words::accept::BUTTON}</span>
-                                        <span class="disc-count" aria-hidden="true">{crate::format::num(left.get() as usize)}</span>
-                                    }.into_any()
+                                    view! { <span>{words::accept::button_wait(crate::format::num(left.get() as usize))}</span> }.into_any()
                                 } else {
-                                    words::accept::BUTTON.into_any()
+                                    view! { <span class="swap">{words::accept::BUTTON}</span> }.into_any()
                                 }}
                             </button>
+                            <button class="btn lg" type="button" on:click=move |_| declined.set(true)>{words::accept::DECLINE}</button>
                         </div>
                     </form>
                 }.into_any()

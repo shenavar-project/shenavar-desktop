@@ -11,6 +11,8 @@ use text::secret as words;
 
 use crate::api;
 use crate::app::{Icon, ctx};
+use crate::dialog::{Dialog, Shut};
+use crate::icons;
 use crate::look::{SOUNDS, sound_name};
 
 const CODE: [&str; 8] = [
@@ -86,8 +88,6 @@ fn sound_icon(id: &str) -> &'static str {
     }
 }
 
-const ICON_PLAY: &str = "M8 5.5v13l10.5-6.5z";
-
 /// Mounted once for the whole app: listens for the code and shows the room.
 #[component]
 pub fn SecretRoom() -> impl IntoView {
@@ -162,25 +162,7 @@ pub fn SecretRoom() -> impl IntoView {
 #[component]
 fn Room() -> impl IntoView {
     let c = ctx();
-    let close = move || c.secret.set(false);
-    let _esc = window_event_listener(leptos::ev::keydown, move |e| {
-        if e.key() == "Escape" {
-            close();
-        }
-    });
-    let sheet = NodeRef::<leptos::html::Div>::new();
-    Effect::new(move |_| {
-        if let Some(el) = sheet.get() {
-            let _ = el.focus();
-        }
-    });
-    let trap = move |e: leptos::ev::KeyboardEvent| {
-        if e.key() == "Tab"
-            && let Some(el) = sheet.get_untracked()
-        {
-            crate::send::keep_focus_in(&el, &e);
-        }
-    };
+    let shut = Shut::new(move || c.secret.set(false));
     let status = move || match c.status.get() {
         Some(Ok(s)) => Some(s),
         _ => None,
@@ -264,95 +246,85 @@ fn Room() -> impl IntoView {
         })
         .collect();
 
-    let row = move |id: &'static str, name: &'static str, line: &'static str, n: usize| {
+    // A sound: its name and what it is like, a check on the chosen one, and a button to hear it.
+    let row = move |id: &'static str,
+                    name: &'static str,
+                    line: Signal<String>,
+                    n: usize,
+                    end: AnyView| {
         let on = move || chosen() == id;
         view! {
-            <div class="snd" class:on=on style=format!("--i: {n}")>
+            <div class="row snd" class:on=on style=format!("--i: {n}")>
                 <button type="button" class="snd-pick" role="radio" aria-checked=move || on().to_string()
-                    on:click=move |_| choose(id)>
+                    on:click=move |e| if id == "custom" && custom().is_none() { pick(e) } else { choose(id) }>
                     <span class="snd-ico"><Icon d=sound_icon(id)/></span>
-                    <span class="snd-text"><span class="snd-name">{name}</span><span class="sub">{line}</span></span>
-                    <span class="snd-radio" aria-hidden="true"></span>
+                    <span class="lbl"><span>{name}</span>
+                        // The user's own file is named in whatever script it was saved under.
+                        <span class="hint" dir=move || if id == "custom" && custom().is_some() { "auto" } else { "rtl" }>{line}</span></span>
+                    {move || on().then(|| view! { <span class="cm-tick"><Icon d=icons::CHECK/></span> })}
                 </button>
-                <button type="button" class="tbb snd-play" class:playing=move || playing.get().as_deref() == Some(id)
-                    aria-label=words::sound::play_name(name) title=words::sound::PLAY
-                    on:click=move |_| hear(id)>
-                    <Icon d=ICON_PLAY/>
-                    <span class="eq" aria-hidden="true"><i></i><i></i><i></i></span>
-                </button>
+                {end}
             </div>
         }
     };
+    let play = move |id: &'static str, label: String| {
+        view! {
+            <button type="button" class="ibtn snd-play" class:playing=move || playing.get().as_deref() == Some(id)
+                aria-label=label title=words::sound::PLAY on:click=move |_| hear(id)>
+                <Icon d=icons::PLAY/>
+                <span class="eq" aria-hidden="true"><i></i><i></i><i></i></span>
+            </button>
+        }
+        .into_any()
+    };
+    let own_line =
+        Signal::derive(move || custom().unwrap_or_else(|| words::sound::FILE_KINDS.into()));
+    let own_end = view! {
+        {move || custom().is_some().then(|| play("custom", words::sound::PLAY_OWN.into()))}
+        <button type="button" class="btn sm" on:click=pick>
+            {move || if custom().is_some() { text::reports::import::OTHER_FILE } else { text::reports::import::PICK_BUTTON }}
+        </button>
+    }
+    .into_any();
 
     view! {
-        <div class="modal-bg secret-bg" on:click=move |_| close()>
-            <div class="secret-burst" aria-hidden="true">
-                {pixels.into_iter().enumerate().map(|(i, (x, y, color))| view! {
-                    <span style=format!("--x: {x}px; --y: {y}px; --c: {color}; --i: {}", i % 7)></span>
-                }).collect_view()}
-            </div>
-            <div class="modal secret" role="dialog" aria-modal="true" aria-labelledby="secret-title"
-                tabindex="-1" node_ref=sheet on:keydown=trap on:click=|e| e.stop_propagation()>
-                <header class="secret-head">
-                    <span class="secret-badge">{words::TITLE}</span>
-                    <h2 id="secret-title" class="secret-title">{words::ROOM}</h2>
-                    <p class="sub">{words::TEXT}</p>
-                </header>
-                <section class="stack" style="gap: 8px">
-                    <div class="cap">{text::settings::sound::ALERTS}</div>
-                    {move || (!sound_on()).then(|| view! {
-                        <div class="banner warn">
-                            <span>{words::sound::OFF}</span>
-                            <button class="btn" type="button" on:click=turn_on>{words::sound::TURN_ON}</button>
-                        </div>
-                    })}
-                    <div class="grp sounds" role="radiogroup" aria-label=text::settings::sound::ALERTS>
-                        {SOUNDS.into_iter().enumerate().map(|(n, (id, name, line))| row(id, name, line, n)).collect_view()}
-                        <div class="snd" class:on=move || chosen() == "custom" style="--i: 6">
-                            <button type="button" class="snd-pick" role="radio" aria-checked=move || (chosen() == "custom").to_string()
-                                on:click=move |e| if custom().is_some() { choose("custom") } else { pick(e) }>
-                                <span class="snd-ico"><Icon d=sound_icon("custom")/></span>
-                                <span class="snd-text">
-                                    <span class="snd-name">{sound_name("custom")}</span>
-                                    <span class="sub" class:ltr-name=move || custom().is_some()>{move || custom().unwrap_or_else(|| words::sound::FILE_NOTE.into())}</span>
-                                </span>
-                                <span class="snd-radio" aria-hidden="true"></span>
-                            </button>
-                            {move || custom().is_some().then(|| view! {
-                                <button type="button" class="tbb snd-play" class:playing=move || playing.get().as_deref() == Some("custom")
-                                    aria-label=words::sound::PLAY_OWN title=words::sound::PLAY on:click=move |_| hear("custom")>
-                                    <Icon d=ICON_PLAY/>
-                                    <span class="eq" aria-hidden="true"><i></i><i></i><i></i></span>
-                                </button>
-                            })}
-                            <button type="button" class="btn sm" on:click=pick>
-                                {move || if custom().is_some() { text::reports::import::OTHER_FILE } else { text::reports::import::PICK_BUTTON }}
-                            </button>
-                        </div>
-                    </div>
-                    {move || error.get().map(|e| view! { <div class="banner" role="alert">{e}</div> })}
-                    <p class="sub" style="font-size: 12px; margin: 0">{words::sound::VOLUME}</p>
-                </section>
-                <section class="stack" style="gap: 8px">
-                    <div class="cap">{words::birthday::TITLE}</div>
-                    <div class="row" style="gap: 8px; flex-wrap: wrap">
-                        <button class="btn" type="button" on:click=move |_| {
-                            let name = ctx().status.get_untracked().and_then(|s| s.ok()).and_then(|s| s.full_name);
-                            crate::party::show(crate::party::Open::Mine { turns: Some(25), name });
-                        }>{words::birthday::MINE}</button>
-                        <button class="btn" type="button" on:click=move |_| {
-                            let me = ctx().status.get_untracked().and_then(|s| s.ok()).and_then(|s| s.full_name);
-                            crate::party::show(crate::party::Open::Theirs { names: vec![words::birthday::SAMPLE_NAME.into()], me });
-                        }>{words::birthday::COLLEAGUE}</button>
-                    </div>
-                    <p class="sub" style="font-size: 12px; margin: 0">{words::birthday::NOTE}</p>
-                </section>
-                <footer class="secret-foot">
-                    <span class="sub">{words::COME_BACK} <span class="keys ltr">"↑ ↑ ↓ ↓ ← → ← →"</span></span>
-                    <button class="btn pri" type="button" on:click=move |_| close()>{words::DONE}</button>
-                </footer>
-            </div>
+        <div class="secret-burst" aria-hidden="true">
+            {pixels.into_iter().enumerate().map(|(i, (x, y, color))| view! {
+                <span style=format!("--x: {x}px; --y: {y}px; --c: {color}; --i: {}", i % 7)></span>
+            }).collect_view()}
         </div>
+        <Dialog title=words::NAME.to_string() shut=shut width=460 class="secret" foot=Box::new(move || view! {
+            <button class="btn lg pri grow" type="button" on:click=move |_| shut.close()>{words::DONE}</button>
+        }.into_any())>
+            <p class="sub">{text::settings::sound::ALERTS}</p>
+            {move || (!sound_on()).then(|| view! {
+                <div class="grp"><div class="row">
+                    <span>{words::sound::SILENT}</span>
+                    <button class="btn sm" type="button" on:click=turn_on>{words::sound::TURN_ON}</button>
+                </div></div>
+            })}
+            <div class="grp sounds" role="radiogroup" aria-label=text::settings::sound::ALERTS>
+                {SOUNDS.into_iter().enumerate().map(|(n, (id, name, line))| {
+                    row(id, name, Signal::stored(line.to_string()), n, play(id, words::sound::play_name(name)))
+                }).collect_view()}
+                {row("custom", sound_name("custom"), own_line, SOUNDS.len(), own_end)}
+            </div>
+            {move || error.get().map(|e| view! { <div class="banner" role="alert">{e}</div> })}
+            <section>
+                <h3 class="cap">{words::birthday::TITLE}</h3>
+                <div class="grp"><div class="row secret-days">
+                    <button class="btn sm" type="button" on:click=move |_| {
+                        let name = c.status.get_untracked().and_then(|s| s.ok()).and_then(|s| s.full_name);
+                        crate::party::show(crate::party::Open::Mine { turns: Some(25), name });
+                    }>{words::birthday::MINE}</button>
+                    <button class="btn sm" type="button" on:click=move |_| {
+                        let me = c.status.get_untracked().and_then(|s| s.ok()).and_then(|s| s.full_name);
+                        crate::party::show(crate::party::Open::Theirs { names: vec![words::birthday::SAMPLE_NAME.into()], me });
+                    }>{words::birthday::COLLEAGUE}</button>
+                </div></div>
+            </section>
+            <p class="sub secret-keys">{words::AGAIN} <span class="keys ltr">"↑ ↑ ↓ ↓ ← → ← →"</span></p>
+        </Dialog>
     }
 }
 

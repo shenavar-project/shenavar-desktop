@@ -2,6 +2,7 @@ fn main() {
     console_error_panic_hook::set_once();
     ui::app::apply_saved_theme();
     ui::app::apply_saved_skin();
+    ui::app::apply_saved_shape();
     ui::app::watch_system_mode();
     if let Some(splash) = web_sys::window()
         .and_then(|w| w.document())

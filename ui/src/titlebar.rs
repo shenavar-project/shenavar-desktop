@@ -94,10 +94,35 @@ fn call0(obj: &js_sys::Object, name: &str) {
     let _ = f.call0(obj);
 }
 
+/// Closes the window, as its own button does: into the tray where that is on.
+pub fn close_window() {
+    if let Some(win) = tauri_window() {
+        call0(&win, "close");
+    }
+}
+
 #[component]
 pub fn TitleBar() -> impl IntoView {
+    // What sticks to the window's top starts under the bar (`--bar-h`, ui/css/tokens.css).
+    if let Some(root) = document().document_element() {
+        let _ = root.set_attribute("data-own-bar", "");
+    }
+    on_cleanup(|| {
+        if let Some(root) = document().document_element() {
+            let _ = root.remove_attribute("data-own-bar");
+        }
+    });
     let mac = is_mac();
     let maximized = RwSignal::new(false);
+    // The see-through window has round corners, but not while it fills the screen (ui/css/skins.css).
+    Effect::new(move |_| {
+        if let Some(root) = web_sys::window()
+            .and_then(|w| w.document())
+            .and_then(|d| d.document_element())
+        {
+            let _ = root.toggle_attribute_with_force("data-full", maximized.get());
+        }
+    });
     // Poll maximized state on resize.
     if let Some(w) = web_sys::window() {
         let on_resize = wasm_bindgen::closure::Closure::<dyn Fn()>::new(move || {
@@ -136,11 +161,7 @@ pub fn TitleBar() -> impl IntoView {
             call0(&win, "toggleMaximize");
         }
     };
-    let close = move |_| {
-        if let Some(win) = tauri_window() {
-            call0(&win, "close");
-        }
-    };
+    let close = move |_| close_window();
     view! {
         <div class="titlebar" class:mac=mac data-tauri-drag-region="true">
             <div class="tb-side" data-tauri-drag-region="true"></div>

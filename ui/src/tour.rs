@@ -1,11 +1,12 @@
 //! The slides (asked 1405/08/30, "like when you freshly install Telegram"): a welcome after the
-//! first login, and this version's news («تازه‌ها») once after an update. Hand-picked, each with a
-//! small live "try it"; skipped with Esc or «رد کردن», shown again from «تغییرات» (news) and Help
+//! first login, and this version's news («تازه‌ها») once after an update. Hand-picked, a phrase and a
+//! small live "try it" each; skipped with Esc or «رد کردن», shown again from «تغییرات» (news) and Help
 //! (welcome). Config `tour_seen` keeps the version whose slides were closed.
 //!
 //! `NEWS` is this build's highlights and `NEWS_FOR` the version they are for: at release, set it
 //! to the new version with that version's slides (or empty `NEWS`). A test fails once the app's
-//! version passes it, so old news never come back dressed as new.
+//! version passes it, so old news never come back dressed as new. The first one says what isn't
+//! where it was ([`MOVES`]), since that is what sends people looking.
 
 use leptos::prelude::*;
 use leptos::task::spawn_local;
@@ -13,12 +14,13 @@ use text::tour as words;
 use wasm_bindgen::JsCast;
 
 use crate::api;
-use crate::app::{
-    ICON_BAL, ICON_CAL, ICON_INFO, ICON_LEAVE, ICON_LOCK, ICON_PROB, ICON_SYNC, ICON_TIMER,
-    ICON_TODAY, ICON_WARN, Icon, ctx,
-};
-use crate::fields::{Choice, Select};
-use crate::format::{clock, num};
+use crate::app::ctx;
+use crate::dialog::{Dialog, Shut};
+use crate::fields::{ClockInput, Slide as Slider};
+use crate::format::{clock, num, weekday_day};
+use crate::icons::{self, Icon};
+use crate::motion::Swap;
+use crate::shots::Shots;
 
 /// Which slides.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -30,119 +32,165 @@ pub enum Kind {
 /// A slide's live "try it".
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Try {
-    None,
     /// Pick an arrival time; the exit with no deficit comes from `api::simulate`.
     Exit,
     /// Sample calendar cells in the status colors; pressing one says what it means.
     Cells,
-    /// A sample «ثبت سریع» that ticks made-up rows in. Calls nothing.
+    /// A sample day with its exit missing, and the time «ثبت سریع» would propose. Calls nothing.
     Quick,
-    /// The skins as chips, applied for real.
+    /// The skins, applied for real.
     Skins,
+    /// What moved, in two pictures: the version before, and this one.
+    Moves,
+    /// Seven days that turn from cells into rows into bars.
+    Views,
     /// A sample day to right-click; a sample menu opens in the slide.
     RightClick,
-    /// A sample «i» that opens a sample note.
-    Note,
-    /// The whole-day leave kinds in a real `Select`; choosing changes nothing.
-    Leave,
+    /// How round the corners are, applied for real.
+    Corners,
 }
 
 #[derive(Debug, Clone, Copy)]
 pub struct Slide {
-    pub icon: &'static str,
-    /// Small icons floating around it.
-    pub chips: [&'static str; 3],
     pub title: &'static str,
     pub body: &'static str,
     pub try_it: Try,
-    /// A link under it that closes the slides and opens the feature: label, route.
+    /// A link that closes the slides and goes somewhere.
     pub open: Option<(&'static str, &'static str)>,
 }
-
-const ICON_IN: &str = "M14 4h5v16h-5M3 12h11M10 8l4 4-4 4";
-const ICON_OUT: &str = "M10 4H5v16h5M9 12h12M17 8l4 4-4 4";
-const ICON_PALETTE: &str = "M12 3a9 9 0 1 0 0 18c1.1 0 1.6-.8 1.6-1.6 0-1.1-.9-1.5-.9-2.4 0-1 .8-1.7 1.7-1.7H17a4 4 0 0 0 4-4C21 6.6 17 3 12 3zM7.5 12h.01M9.5 7.8h.01M14.5 7.8h.01";
-const ICON_SNOW: &str =
-    "M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9M9.5 4.5L12 7l2.5-2.5M9.5 19.5L12 17l2.5 2.5";
-const ICON_CHECK: &str = "M5 12.5l4.5 4.5L19 7.5";
-const ICON_QUICK: &str = crate::quick::ICON_QUICK;
-const ICON_FLAG: &str = crate::report::ICON_REPORT;
 
 /// What Shenavar does, after the first login.
 pub const WELCOME: &[Slide] = &[
     Slide {
-        icon: ICON_TODAY,
-        chips: [ICON_IN, ICON_OUT, ICON_BAL],
-        title: words::slide::LEAVE_TITLE,
-        body: words::slide::LEAVE,
+        title: words::steps::LEAVE_TITLE,
+        body: words::steps::LEAVE,
         try_it: Try::Exit,
         open: None,
     },
     Slide {
-        icon: ICON_CAL,
-        chips: [ICON_CHECK, ICON_LEAVE, ICON_BAL],
-        title: words::slide::CALENDAR_TITLE,
-        body: words::slide::CALENDAR,
+        title: words::steps::CALENDAR_TITLE,
+        body: words::steps::CALENDAR,
         try_it: Try::Cells,
         open: Some((words::slide::CALENDAR_LINK, "/month")),
     },
     Slide {
-        icon: ICON_QUICK,
-        chips: [ICON_CHECK, ICON_IN, ICON_OUT],
-        title: words::slide::PROBLEMS_TITLE,
-        body: words::slide::PROBLEMS,
+        title: words::steps::PROBLEMS_TITLE,
+        body: words::steps::PROBLEMS,
         try_it: Try::Quick,
         open: Some((text::balance::unsettled::SEE_PROBLEMS, "/issues")),
     },
     Slide {
-        icon: ICON_PALETTE,
-        chips: [ICON_SNOW, ICON_INFO, ICON_FLAG],
-        title: words::slide::YOURS_TITLE,
-        body: words::slide::YOURS,
+        title: words::steps::YOURS_TITLE,
+        body: words::steps::YOURS,
         try_it: Try::Skins,
         open: None,
     },
 ];
 
-/// The version `NEWS` is for. 1.1.1 (a fix) keeps 1.1.0's slides: it came out the same day, so
-/// most copies go from 1.0.1 straight to 1.1.1, and a copy on 1.1.0 sees them once more.
-pub const NEWS_FOR: &str = "1.1.1";
+/// The version `NEWS` is for: the next one, whose slides these are.
+pub const NEWS_FOR: &str = "1.2.0";
 
 /// This version's highlights.
 pub const NEWS: &[Slide] = &[
     Slide {
-        icon: ICON_TODAY,
-        chips: [ICON_CHECK, ICON_SYNC, ICON_LOCK],
-        title: words::news::DOT_TITLE,
-        body: words::news::DOT,
-        try_it: Try::None,
+        title: words::fresh::MOVED_TITLE,
+        body: words::fresh::MOVED,
+        try_it: Try::Moves,
+        open: Some((words::fresh::LAYOUT_LINK, "/settings")),
+    },
+    Slide {
+        title: words::fresh::VIEWS_TITLE,
+        body: words::fresh::VIEWS,
+        try_it: Try::Views,
+        open: Some((words::slide::CALENDAR_LINK, "/month")),
+    },
+    Slide {
+        title: words::fresh::MENU_TITLE,
+        body: words::fresh::MENU,
+        try_it: Try::RightClick,
         open: None,
     },
     Slide {
-        icon: ICON_PROB,
-        chips: [ICON_IN, ICON_LEAVE, ICON_WARN],
-        title: words::news::LATE_TITLE,
-        body: words::news::LATE,
-        try_it: Try::None,
-        open: Some((text::balance::unsettled::SEE_PROBLEMS, "/issues")),
-    },
-    Slide {
-        icon: ICON_TIMER,
-        chips: [ICON_IN, ICON_OUT, ICON_LEAVE],
-        title: words::news::SIMULATOR_TITLE,
-        body: words::news::SIMULATOR,
-        try_it: Try::Exit,
-        open: Some((words::news::SIMULATOR_LINK, "/help")),
-    },
-    Slide {
-        icon: ICON_BAL,
-        chips: [ICON_CAL, ICON_CHECK, ICON_WARN],
-        title: words::news::INCOMPLETE_TITLE,
-        body: words::news::INCOMPLETE,
-        try_it: Try::None,
-        open: Some((words::news::BALANCE_LINK, "/balance")),
+        title: words::fresh::LOOK_TITLE,
+        body: words::fresh::LOOK,
+        try_it: Try::Corners,
+        open: Some((words::fresh::LOOK_LINK, "/settings")),
     },
 ];
+
+/// A thing that isn't where it was in the version before.
+#[derive(Debug, Clone, Copy)]
+pub struct Move {
+    /// Its pictures (`shots`).
+    pub pic: &'static str,
+    pub name: &'static str,
+    pub from: &'static str,
+    pub to: &'static str,
+    /// The way there.
+    pub path: Option<&'static str>,
+}
+
+pub const MOVES: &[Move] = {
+    use words::moved as w;
+    const fn moved(
+        pic: &'static str,
+        name: &'static str,
+        from: &'static str,
+        to: &'static str,
+        path: Option<&'static str>,
+    ) -> Move {
+        Move {
+            pic,
+            name,
+            from,
+            to,
+            path,
+        }
+    }
+    const BARS: Option<&str> = Some("/month?view=bars");
+    &[
+        moved(
+            "problems",
+            text::issues::TITLE,
+            w::SIDE,
+            w::OVER_CALENDAR,
+            Some("/month"),
+        ),
+        moved(
+            "requests",
+            text::requests::TITLE,
+            w::SIDE,
+            w::OVER_CALENDAR,
+            Some("/month"),
+        ),
+        moved(
+            "reports",
+            w::REPORTS,
+            w::SIDE,
+            w::OVER_CALENDAR,
+            Some("/month"),
+        ),
+        moved("views", w::VIEWS, w::TOP_BAR, w::VIEWS_TO, Some("/month")),
+        moved("balance", w::BALANCE, w::BALANCE_PAGE, w::BALANCE_TO, BARS),
+        moved("sums", w::SUMS, w::BALANCE_PAGE, w::SUMS_TO, Some("/month")),
+        moved("ring", w::RING, w::RING_FROM, w::RING_TO, Some("/")),
+        moved("info", w::NOTE, w::NOTE_FROM, w::NOTE_TO, None),
+        moved(
+            "sample",
+            w::SAMPLE_DAY,
+            w::SAMPLE_DAY_FROM,
+            w::SAMPLE_DAY_TO,
+            Some("/simulator"),
+        ),
+        moved(
+            "lab",
+            w::LAYOUT,
+            w::LAYOUT_FROM,
+            w::LAYOUT_TO,
+            Some("/settings"),
+        ),
+    ]
+};
 
 pub fn slides(kind: Kind) -> &'static [Slide] {
     match kind {
@@ -183,28 +231,33 @@ pub fn open(kind: Kind) {
 }
 
 /// The skins the slides offer (the rest are in Settings).
-const SKIN_CHOICES: [&str; 6] = ["default", "fall", "winter", "xmas", "win98", "terminal"];
+const SKIN_CHOICES: [&str; 6] = ["default", "fall", "gta6", "winter", "lotus", "terminal"];
 
 #[component]
 fn SkinChips() -> impl IntoView {
     let c = ctx();
     view! {
-        <div class="tour-skins" role="group" aria-label=text::settings::look::SKIN_LABEL>
+        <div class="tour-skins" role="group" aria-label=text::settings::look::SKIN>
             {SKIN_CHOICES.iter().filter_map(|k| crate::app::SKINS.iter().find(|(s, ..)| s == k)).enumerate().map(|(i, (key, name, _))| {
                 let key = *key;
+                let on = move || c.skin.with(|s| s == key);
                 view! {
-                    <button class="tour-chipbtn" type="button" style=format!("--i: {i}")
-                        aria-pressed=move || (c.skin.get() == key).to_string()
-                        on:click=move |_| {
+                    <button class="skin" type="button" role="radio" aria-checked=move || on().to_string()
+                        style=format!("--i: {i}") on:click=move |_| {
+                            // The window itself stops being see-through with the clear look.
+                            if c.skin.with_untracked(|s| s == crate::app::CLEAR) {
+                                spawn_local(async { let _ = api::set_clear_window(false).await; });
+                            }
                             crate::app::set_skin(key);
                             c.skin.set(key.to_string());
                         }>
-                        <span class=format!("tour-swatch sw-{key}")></span>{*name}
+                        {crate::pages::settings::skin_picture(key)}
+                        <span>{*name}</span>
                     </button>
                 }
             }).collect_view()}
         </div>
-        <p class="tour-hint">{words::sample::SKIN_NOTE}</p>
+        <p class="sub">{words::steps::LOOK_NOTE}</p>
     }
 }
 
@@ -218,139 +271,265 @@ fn ExitTry() -> impl IntoView {
         .and_then(|s| s.policy);
     // From the window's start (or an hour before the floating entry) to an hour past the core
     // start, where zero is out of reach.
-    let (lo, hi, start, departure) = policy.map_or((450, 660, 510, 1020), |p| {
+    let (lo, hi, start, departure) = policy.map_or((450, 660, 500, 1020), |p| {
         let lo = p.count_from.0.max(p.float_start.0 - 60);
         let hi = (p.core_start.0 + 60).min(p.count_until.0);
-        (lo, hi, (p.float_start.0 + 30).clamp(lo, hi), p.float_end.0)
+        (lo, hi, (p.float_start.0 + 20).clamp(lo, hi), p.float_end.0)
     });
-    let at = RwSignal::new(start);
+    let at = RwSignal::new(start as u16);
     let result = RwSignal::new(None::<Result<Option<domain::Minutes>, ()>>);
     Effect::new(move |_| {
-        let a = at.get();
+        let a = i32::from(at.get());
         spawn_local(async move {
             let r = api::simulate(a, departure.max(a + 1)).await;
             // Only the latest answer, if the slider moved on meanwhile.
-            if at.try_get_untracked() == Some(a) {
+            if at.try_get_untracked().map(i32::from) == Some(a) {
                 result.try_set(Some(r.map(|s| s.earliest_exit).map_err(|_| ())));
             }
         });
     });
+    let says = |m: u16| clock(domain::Minutes(i32::from(m)));
+    let line = Signal::derive(move || match result.get() {
+        Some(Ok(Some(t))) => text::today::headline::leave_at(clock(t)),
+        Some(Ok(None)) => words::sample::NO_ZERO.to_string(),
+        Some(Err(())) => words::sample::UNKNOWN.to_string(),
+        None => String::new(),
+    });
     view! {
-        <div class="tour-exit">
-            <label class="tour-exit-row" for="tour-arrive">
-                <span>{words::sample::ARRIVE}</span>
-                <b class="ltr">{move || clock(domain::Minutes(at.get()))}</b>
-            </label>
-            <input id="tour-arrive" class="range tour-range" type="range" min=lo max=hi step="5"
-                prop:value=move || at.get().to_string()
-                on:input=move |e| if let Ok(v) = event_target_value(&e).parse() { at.set(v) }/>
-            <p class="tour-exit-out" aria-live="polite">
-                {move || match result.get() {
-                    Some(Ok(Some(t))) => view! { <span>{words::sample::LEAVE_AT}<b class="ltr">{clock(t)}</b></span> }.into_any(),
-                    Some(Ok(None)) => view! { <span>{words::sample::NO_ZERO}</span> }.into_any(),
-                    Some(Err(())) => view! { <span class="sub">{words::sample::UNKNOWN}</span> }.into_any(),
-                    None => view! { <span class="sub">"…"</span> }.into_any(),
-                }}
-            </p>
+        <div class="grp tour-exit">
+            <div class="tour-exit-row">
+                <label for="tour-arrive">{text::common::punch::ENTRY}</label>
+                <b class="tour-pill">{move || says(at.get())}</b>
+            </div>
+            <div class="hour-s">
+                <span class="sub">{says(lo as u16)}</span>
+                <Slider id="tour-arrive" label=text::common::punch::ENTRY range=(lo as u16, hi as u16) step=5 value=at say=says on_input=|_| ()/>
+                <span class="sub">{says(hi as u16)}</span>
+            </div>
+            <p class="tour-exit-out" aria-live="polite">{move || line.get()}</p>
         </div>
     }
 }
 
 #[component]
 fn CellsTry() -> impl IntoView {
-    const CELLS: [(&str, &str, &str); 5] = [
+    use text::calendar::cell as t;
+    // Five days of one week: the number, the cell's look, its lines and what it means.
+    const CELLS: [(u8, &str, &str, &str, &str); 5] = [
         (
-            "approved",
-            text::balance::legend::COMPLETE,
-            words::sample::COMPLETE,
-        ),
-        (
-            "deficit",
+            11,
+            "cell f-bad loud",
+            "0:00",
             text::calendar::legend::DEFICIT,
-            words::sample::DEFICIT,
+            words::steps::DAY_DEFICIT,
         ),
-        ("leave", text::calendar::cell::LEAVE, words::sample::LEAVE),
+        (12, "cell f-leave", "", t::LEAVE, words::steps::DAY_LEAVE),
+        (13, "cell", "9:00", "", words::steps::DAY_COMPLETE),
         (
-            "telework",
-            text::balance::legend::TELEWORK,
-            words::sample::TELEWORK,
+            14,
+            "cell f-tele h-note",
+            "9:00",
+            "",
+            words::steps::DAY_REMOTE,
         ),
-        (
-            "holiday",
-            text::calendar::cell::HOLIDAY,
-            words::sample::DAY_OFF,
-        ),
+        (15, "cell", "9:00", "", words::steps::DAY_COMPLETE),
     ];
-    let picked = RwSignal::new(None::<usize>);
+    let picked = RwSignal::new(2usize);
+    let day = move |i: usize| {
+        domain::Date::from_jalali(1405, 7, CELLS[i].0)
+            .map(weekday_day)
+            .unwrap_or_default()
+    };
+    let title = Signal::derive(move || day(picked.get()));
+    let means = Signal::derive(move || CELLS[picked.get()].4.to_string());
     view! {
-        <div class="tour-cells" role="group" aria-label=words::sample::DAYS>
-            {CELLS.iter().enumerate().map(|(i, (cls, label, _))| view! {
-                <button class="tour-cell" type="button" style=format!("--i: {i}")
-                    aria-pressed=move || (picked.get() == Some(i)).to_string()
-                    on:click=move |_| picked.set(Some(i))>
-                    <span class="num">{num(i + 3)}</span>
-                    <span class=format!("dot {cls}")></span>
-                    <span class="tour-cell-l">{*label}</span>
+        <div class="grp tour-cells" role="group" aria-label=words::sample::DAYS>
+            {CELLS.iter().enumerate().map(|(i, (n, class, hours, word, _))| view! {
+                <button class=*class class:sel=move || picked.get() == i type="button" style=format!("--i: {i}")
+                    aria-pressed=move || (picked.get() == i).to_string()
+                    on:click=move |_| picked.set(i)>
+                    <span class="num">{num(n)}</span>
+                    {(!hours.is_empty()).then(|| view! { <span class="ln big">{crate::format::fa(hours)}</span> })}
+                    {(!word.is_empty()).then(|| view! { <span class="ln word" class:bad=i == 0>{*word}</span> })}
+                    {(i == 3).then(|| view! { <span class="memo"><Icon d=icons::MEMO/></span> })}
                 </button>
             }).collect_view()}
         </div>
-        <p class="tour-hint" aria-live="polite">
-            {move || match picked.get() {
-                Some(i) => view! { <span class="tour-swap" data-k=i.to_string()>{CELLS[i].2}</span> }.into_any(),
-                None => view! { <span>{words::sample::PICK_DAY}</span> }.into_any(),
-            }}
-        </p>
+        <div class="grp"><div class="row tour-day" aria-live="polite">
+            <span class="lbl"><b><Swap value=title/></b><span class="hint"><Swap value=means/></span></span>
+        </div></div>
     }
 }
 
 #[component]
 fn QuickTry() -> impl IntoView {
-    const ROWS: [&str; 3] = [
-        words::sample::SATURDAY,
-        words::sample::MONDAY,
-        words::sample::WEDNESDAY,
-    ];
-    let shown = RwSignal::new(0usize);
-    let run = move |_| {
-        shown.set(0);
-        for n in 1..=ROWS.len() + 1 {
-            set_timeout(
-                move || {
-                    shown.try_set(n);
-                },
-                std::time::Duration::from_millis(220 * n as u64),
-            );
+    // The proposal comes a moment later, as the button would bring it.
+    let at = RwSignal::new(String::new());
+    let come = set_timeout_with_handle(
+        move || {
+            at.try_set(clock(domain::Minutes(17 * 60 + 5)));
+        },
+        std::time::Duration::from_millis(720),
+    )
+    .ok();
+    on_cleanup(move || {
+        if let Some(h) = come {
+            h.clear();
         }
-    };
+    });
+    let day = domain::Date::from_jalali(1405, 7, 6)
+        .map(weekday_day)
+        .unwrap_or_default();
     view! {
-        <div class="tour-quick">
-            <button class="btn pri quick" type="button" on:click=run>
-                <Icon d=ICON_QUICK/>{words::sample::QUICK}
-            </button>
-            <ul class="tour-quick-rows">
-                {ROWS.iter().enumerate().map(|(i, r)| view! {
-                    <li class:on=move || { shown.get() > i }>
-                        <svg class="tour-tick" viewBox="0 0 24 24" aria-hidden="true"><path pathLength="1" d=ICON_CHECK></path></svg>
-                        {*r}
-                    </li>
-                }).collect_view()}
-            </ul>
+        <div class="grp tour-quick">
+            <div class="row tour-quick-h"><b>{day}</b></div>
+            <div class="row"><span>{text::common::punch::ENTRY}</span><b>{clock(domain::Minutes(8 * 60 + 5))}</b></div>
+            <div class="row">
+                <label for="tour-quick-at" class="tour-bolt"><Icon d=icons::BOLT/>{words::steps::EXIT_PROPOSED}</label>
+                <span class="tour-at" class:came=move || at.with(|a| !a.is_empty())>
+                    <ClockInput id="tour-quick-at" value=at placeholder="–"/>
+                </span>
+            </div>
         </div>
-        <p class="tour-hint later" class:tour-show=move || { shown.get() > ROWS.len() }>
-            {words::sample::QUICK_NOTE}
-        </p>
+        <p class="sub">{words::sample::QUICK_NOTE}</p>
+    }
+}
+
+/// Its old place, struck through, and the new one arriving beside it.
+#[component]
+fn MovesTry(go: Callback<&'static str>) -> impl IntoView {
+    let at = RwSignal::new(0usize);
+    view! {
+        <div class="tour-moves">
+            <For each=move || [at.get()] key=|i| *i children=move |i| {
+                let m = MOVES[i];
+                view! {
+                    <div class="stack">
+                        <Shots name=m.pic from=m.from.to_string() to=m.to.to_string()/>
+                        {m.path.map(|path| view! {
+                            <button class="link" type="button" on:click=move |_| go.run(path)>{words::moved::SHOW}</button>
+                        })}
+                    </div>
+                }
+            }/>
+            <span class="chips" role="group" aria-label=words::fresh::MOVED_TITLE>
+                {MOVES.iter().enumerate().map(|(i, m)| view! {
+                    <button class="chipb" type="button" style=format!("--i: {i}") aria-pressed=move || (at.get() == i).to_string()
+                        on:click=move |_| at.set(i)>{m.name}</button>
+                }).collect_view()}
+            </span>
+        </div>
+    }
+}
+
+/// A day of the sample week in each layout: left, top, width and height in percent.
+fn spot(view: usize, i: usize, worked: f64) -> [f64; 4] {
+    let n = i as f64;
+    match view {
+        // Cells, four and three, from the right.
+        0 => {
+            let (row, col) = ((i / 4) as f64, (i % 4) as f64);
+            [76.0 - col * 25.0, row * 52.0, 23.0, 46.0]
+        }
+        1 => [0.0, n * 14.6, 100.0, 12.0],
+        _ => [88.0 - n * 14.3, 100.0 - worked, 9.0, worked],
+    }
+}
+
+#[component]
+fn ViewsTry() -> impl IntoView {
+    const DAYS: [(&str, f64); 7] = [
+        ("", 88.0),
+        ("f-bad", 42.0),
+        ("", 96.0),
+        ("f-tele", 88.0),
+        ("f-leave", 88.0),
+        ("", 74.0),
+        ("f-off", 8.0),
+    ];
+    let names = [
+        (words::fresh::GRID, icons::GRID),
+        (words::fresh::TABLE, icons::ROWS),
+        (words::fresh::BARS, icons::BAL),
+    ];
+    let view = RwSignal::new(0usize);
+    // Goes round by itself until it is touched.
+    let touched = StoredValue::new(false);
+    let turn = set_interval_with_handle(
+        move || {
+            if !touched.try_get_value().unwrap_or(true) && !crate::motion::reduced() {
+                view.try_update(|v| *v = (*v + 1) % 3);
+            }
+        },
+        std::time::Duration::from_millis(1900),
+    )
+    .ok();
+    on_cleanup(move || {
+        if let Some(h) = turn {
+            h.clear();
+        }
+    });
+    view! {
+        <div class="tour-views">
+            <span class="seg" role="group" aria-label=words::fresh::VIEWS_TITLE>
+                {names.into_iter().enumerate().map(|(i, (name, icon))| view! {
+                    <button type="button" aria-pressed=move || (view.get() == i).to_string()
+                        on:click=move |_| { touched.set_value(true); view.set(i) }><Icon d=icon/>{name}</button>
+                }).collect_view()}
+            </span>
+            <div class="grp tour-stage" aria-hidden="true"><div>
+                {DAYS.into_iter().enumerate().map(|(i, (fill, worked))| view! {
+                    <i class=fill style=move || {
+                        let [l, t, w, h] = spot(view.get(), i, worked);
+                        format!("--i: {i}; left: {l:.1}%; top: {t:.1}%; width: {w:.1}%; height: {h:.1}%")
+                    }></i>
+                }).collect_view()}
+            </div></div>
+        </div>
+    }
+}
+
+/// The amount of glass and the corners' roundness, on the whole window as they move.
+#[component]
+fn CornersTry() -> impl IntoView {
+    use crate::pages::settings::look::Shape;
+    use text::settings::look as t;
+    let (glass, radius) = (
+        RwSignal::new(crate::app::saved_glass()),
+        RwSignal::new(crate::app::saved_radius()),
+    );
+    view! {
+        <div class="grp">
+            <div class="row try-row"><crate::glass::GlassTry amount=glass/></div>
+            <Shape id="tour-glass" key="glass" name=t::GLASS ends=(t::GLASS_FROSTED, t::GLASS_CLEAR) range=crate::app::GLASS value=glass/>
+            <Shape id="tour-radius" key="radius" name=t::RADIUS ends=(t::RADIUS_SQUARE, t::RADIUS_ROUND) range=crate::app::RADIUS value=radius/>
+        </div>
+        <p class="sub">{words::fresh::LOOK_NOTE}</p>
     }
 }
 
 #[component]
 fn RightClickTry() -> impl IntoView {
     let open = RwSignal::new(false);
+    // Shown once by itself, then it is the reader's.
+    let show = set_timeout_with_handle(
+        move || {
+            open.try_set(true);
+        },
+        std::time::Duration::from_millis(900),
+    )
+    .ok();
+    on_cleanup(move || {
+        if let Some(h) = show {
+            h.clear();
+        }
+    });
     let toggle = move || open.update(|o| *o = !*o);
     view! {
         <div class="tour-rc">
             // Its own right-click: the real menu stays out of the slides (it would offer only copy
             // behind a dialog). Not delegated, so stopping it here keeps it from the window.
-            <div class="tour-rc-day" tabindex="0" role="button" aria-haspopup="menu"
+            <div class="grp tour-rc-day" tabindex="0" role="button" aria-haspopup="menu"
                 aria-label=words::sample::MENU_DAY
                 on:contextmenu=move |e: web_sys::MouseEvent| {
                     e.prevent_default();
@@ -370,9 +549,9 @@ fn RightClickTry() -> impl IntoView {
                 <span class="sub">{words::sample::RIGHT_CLICK}</span>
             </div>
             <Show when=move || open.get()>
-                <div class="cm tour-cm" role="menu" aria-label=words::sample::MENU>
+                <div class="cm glass tour-cm" role="menu" aria-label=words::sample::MENU>
                     <div class="cm-head" role="presentation">{words::sample::DAY}</div>
-                    {[(ICON_CAL, text::day::TITLE), (ICON_TODAY, words::sample::MENU_PUNCHES), (ICON_LEAVE, words::sample::MENU_DAILY), (ICON_IN, words::sample::MENU_ENTRY)]
+                    {[(icons::CAL, text::day::TITLE), (icons::LEAVE, words::sample::MENU_DAILY), (icons::TODAY, words::sample::MENU_ENTRY), (icons::INFO, text::menu::ABOUT_SCREEN)]
                         .into_iter().enumerate().map(|(i, (icon, label))| view! {
                             <div class="cm-row" role="menuitem" style=format!("--i: {}", i + 1)
                                 on:click=move |_| open.set(false)>
@@ -385,89 +564,16 @@ fn RightClickTry() -> impl IntoView {
     }
 }
 
-#[component]
-fn NoteTry() -> impl IntoView {
-    let open = RwSignal::new(false);
-    view! {
-        <div class="tour-note">
-            <button class="tbb info-btn" type="button" aria-label=words::sample::NOTE
-                aria-expanded=move || open.get().to_string()
-                on:click=move |_| open.update(|o| *o = !*o)>
-                <Icon d=ICON_INFO/>
-                <Show when=move || !open.get()><span class="info-dot"></span></Show>
-            </button>
-            <Show when=move || open.get()>
-                <div class="tour-note-pop" role="note">
-                    <b>{text::calendar::TITLE}</b>
-                    <span>{words::sample::NOTE_TEXT}</span>
-                </div>
-            </Show>
-        </div>
-    }
-}
-
-#[component]
-fn LeaveTry() -> impl IntoView {
-    let c = ctx();
-    let status = c.status.get_untracked().and_then(Result::ok);
-    let options: Vec<Choice> = crate::pages::leaves::leave_menu(status.as_ref())
-        .into_iter()
-        .filter(|o| o.value != "hourly")
-        .collect();
-    let first = options.first().map(|o| o.value.clone()).unwrap_or_default();
-    let labels: Vec<(String, String)> = options
-        .iter()
-        .map(|o| (o.value.clone(), o.label.clone()))
-        .collect();
-    let value = RwSignal::new(first);
-    let chosen = RwSignal::new(false);
-    view! {
-        <div class="tour-leave">
-            <span class="tour-chipbtn" aria-pressed="true">{text::requests::kind::DAILY_LEAVE}</span>
-            <Select id="tour-leave" label=text::requests::form::LEAVE_TYPE width="200px" options=options
-                value=Signal::derive(move || value.get())
-                on_change=Callback::new(move |v: String| {
-                    value.set(v);
-                    chosen.set(true);
-                })/>
-        </div>
-        <p class="tour-hint" aria-live="polite">
-            {move || {
-                let v = value.get();
-                if !chosen.get() {
-                    return view! { <span>{words::sample::PICK_LEAVE}</span> }.into_any();
-                }
-                let name = labels.iter().find(|(k, _)| *k == v).map(|(_, l)| l.clone()).unwrap_or_default();
-                view! { <span class="tour-swap" data-k=v.clone()>{words::sample::PICKED_BEFORE}{name}{words::sample::PICKED_AFTER}</span> }.into_any()
-            }}
-        </p>
-    }
-}
-
-fn try_view(t: Try) -> AnyView {
+fn try_view(t: Try, go: Callback<&'static str>) -> AnyView {
     match t {
-        Try::None => ().into_any(),
         Try::Exit => view! { <ExitTry/> }.into_any(),
         Try::Cells => view! { <CellsTry/> }.into_any(),
         Try::Quick => view! { <QuickTry/> }.into_any(),
         Try::Skins => view! { <SkinChips/> }.into_any(),
+        Try::Moves => view! { <MovesTry go/> }.into_any(),
+        Try::Views => view! { <ViewsTry/> }.into_any(),
         Try::RightClick => view! { <RightClickTry/> }.into_any(),
-        Try::Note => view! { <NoteTry/> }.into_any(),
-        Try::Leave => view! { <LeaveTry/> }.into_any(),
-    }
-}
-
-/// The art: the slide's icon drawn stroke by stroke on a tinted stage, small chips floating.
-fn art(s: Slide) -> impl IntoView {
-    view! {
-        <div class="tour-art" aria-hidden="true">
-            <span class="tour-halo"></span>
-            <span class="tour-halo two"></span>
-            <svg class="tour-hero" viewBox="0 0 24 24"><path pathLength="1" d=s.icon></path></svg>
-            {s.chips.iter().enumerate().map(|(i, d)| view! {
-                <span class=format!("tour-chip c{i}")><Icon d=d/></span>
-            }).collect_view()}
-        </div>
+        Try::Corners => view! { <CornersTry/> }.into_any(),
     }
 }
 
@@ -480,10 +586,8 @@ pub fn Tour() -> impl IntoView {
     let at = RwSignal::new(0usize);
     // +1 forward, -1 back: which side the next slide comes in from.
     let dir = RwSignal::new(1i8);
-    let leaving = RwSignal::new(false);
     // Asked once per run: a closed tour isn't reopened by a later status.
     let decided = StoredValue::new(false);
-    let sheet = NodeRef::<leptos::html::Div>::new();
     let drag = StoredValue::new(None::<f64>);
 
     // Due? Never over another dialog (as the lotus): it waits for them to close.
@@ -517,31 +621,21 @@ pub fn Tour() -> impl IntoView {
         }
     });
 
-    let close = move || {
-        if leaving.get_untracked() {
-            return;
-        }
-        leaving.set(true);
+    let shut = Shut::new(move || {
         let (tour, status) = (c.tour, c.status);
         let version = status
             .get_untracked()
             .and_then(Result::ok)
             .map(|s| s.app_version)
             .unwrap_or_else(|| env!("CARGO_PKG_VERSION").to_string());
-        set_timeout(
-            move || {
-                tour.try_set(None);
-                leaving.try_set(false);
-            },
-            std::time::Duration::from_millis(200),
-        );
+        tour.try_set(None);
         spawn_local(async move {
             if let Ok(s) = api::set_tour_seen(&version).await {
                 status.try_set(Some(Ok(s)));
             }
         });
-    };
-    let count = move || c.tour.get().map_or(0, |k| slides(k).len());
+    });
+    let count = move || c.tour.get_untracked().map_or(0, |k| slides(k).len());
     let go = move |to: usize| {
         let n = count();
         if to >= n || to == at.get_untracked() {
@@ -553,7 +647,7 @@ pub fn Tour() -> impl IntoView {
     let next = move || {
         let i = at.get_untracked();
         if i + 1 >= count() {
-            close();
+            shut.close();
         } else {
             go(i + 1);
         }
@@ -564,21 +658,11 @@ pub fn Tour() -> impl IntoView {
             go(i - 1);
         }
     };
-    // Opened: from the first slide, focus on its main button.
+    // Opened: from the first slide.
     Effect::new(move |_| {
-        if c.tour.get().is_some() {
+        if c.tour.with(Option::is_some) {
             at.set(0);
             dir.set(1);
-            request_animation_frame(move || {
-                if let Some(el) = sheet.get_untracked() {
-                    let main = el
-                        .query_selector(".tour-next")
-                        .ok()
-                        .flatten()
-                        .and_then(|b| b.dyn_into::<web_sys::HtmlElement>().ok());
-                    let _ = main.map_or_else(|| el.focus(), |b| b.focus());
-                }
-            });
         }
     });
 
@@ -593,19 +677,13 @@ pub fn Tour() -> impl IntoView {
                     .is_some()
             });
         match e.key().as_str() {
-            "Escape" => close(),
+            // The dialog's own.
+            "Escape" | "Tab" => return,
             // A right-to-left window: the next slide is to the left.
             "ArrowLeft" if !in_field => next(),
             "ArrowRight" if !in_field => prev(),
             "Home" if !in_field => go(0),
             "End" if !in_field => go(count().saturating_sub(1)),
-            "Tab" => {
-                if let Some(el) = sheet.get_untracked() {
-                    crate::send::keep_focus_in(&el, &e);
-                }
-                e.stop_propagation();
-                return;
-            }
             _ => {
                 // The rest stay the sheet's (no F1, Ctrl+, or secret arrows behind it), except
                 // what a button or field does with them itself.
@@ -616,78 +694,68 @@ pub fn Tour() -> impl IntoView {
         e.prevent_default();
         e.stop_propagation();
     };
+    let goes = StoredValue::new_local(navigate);
+    let leave_to = Callback::new(move |to: &'static str| {
+        shut.then(move || goes.with_value(|n| n(to, Default::default())));
+    });
 
     move || {
         let kind = c.tour.get()?;
         let list = slides(kind);
-        let navigate = navigate.clone();
         let welcome = kind == Kind::Welcome;
+        let title = Signal::derive(move || list[at.get().min(list.len() - 1)].title.to_string());
+        let last = move || at.get() + 1 >= list.len();
         Some(view! {
-            <div class="modal-bg tour-bg" class:leaving=move || leaving.get()>
-                <div class="modal tour" role="dialog" aria-modal="true" tabindex="-1" node_ref=sheet
-                    aria-label=if welcome { text::help::TOUR } else { words::sheet::NEWS }
-                    aria-roledescription=words::sheet::SLIDE
-                    on:keydown=on_key>
-                    <div class="tour-top">
-                        <span class="tour-kicker">{if welcome { words::sheet::WELCOME } else { words::sheet::THIS_VERSION }}</span>
-                        <button class="tour-skip" type="button" on:click=move |_| close()>{words::sheet::SKIP}</button>
-                    </div>
+            <Dialog title=title shut=shut width=600 class="tour" on_key=on_key
+                foot=Box::new(move || view! {
+                    <button class="btn lg pri grow" type="button" data-focus="" on:click=move |_| next()>
+                        <Swap value=Signal::derive(move || if !last() { words::sheet::NEXT } else if welcome { words::sheet::START } else { words::sheet::DONE }.to_string())/>
+                    </button>
+                    <Show when=move || { at.get() > 0 }>
+                        <button class="btn lg arrive" type="button" on:click=move |_| prev()>{words::sheet::PREVIOUS}</button>
+                    </Show>
+                    <Show when=move || !last()>
+                        <button class="btn lg" type="button" on:click=move |_| shut.close()>{words::sheet::SKIP}</button>
+                    </Show>
+                }.into_any())>
+                <div class="tour-in">
                     {move || {
-                        let i = at.get();
-                        let s = list[i];
-                        let navigate = navigate.clone();
+                        let s = list[at.get().min(list.len() - 1)];
                         view! {
-                            <div class="tour-slide" class:back=move || dir.get_untracked() < 0
-                                aria-live="polite"
+                            <div class="tour-slide" class:back=move || dir.get_untracked() < 0 aria-live="polite"
                                 on:pointerdown=move |e: web_sys::PointerEvent| {
-                                    if e.target().and_then(|t| t.dyn_into::<web_sys::Element>().ok())
-                                        .is_some_and(|el| el.closest(".tour-art").ok().flatten().is_some()) {
-                                        drag.set_value(Some(f64::from(e.client_x())));
-                                    }
+                                    let on_control = e.target().and_then(|t| t.dyn_into::<web_sys::Element>().ok())
+                                        .is_some_and(|el| el.closest("input, button, [role=button], [role=combobox]").ok().flatten().is_some());
+                                    drag.set_value((!on_control).then(|| f64::from(e.client_x())));
                                 }
                                 on:pointerup=move |e: web_sys::PointerEvent| {
                                     if let Some(x0) = drag.get_value() {
                                         drag.set_value(None);
                                         let dx = f64::from(e.client_x()) - x0;
                                         // Dragged to the right: the next one (right to left).
-                                        if dx > 60.0 { next() } else if dx < -60.0 { prev() }
+                                        if dx > 60.0 && !last() { next() } else if dx < -60.0 { prev() }
                                     }
                                 }>
-                                {art(s)}
-                                <h2 class="tour-title">{s.title}</h2>
-                                <p class="tour-body">{s.body}</p>
-                                <div class="tour-try">{try_view(s.try_it)}</div>
-                                // Its row is there on every slide, so the sheet keeps its height
-                                // and the buttons under it stay put.
-                                <div class="tour-openrow">
+                                <p class="tour-body">
+                                    <span>{s.body}</span>
                                     {s.open.map(|(label, to)| view! {
-                                        <button class="tour-open" type="button" on:click=move |_| {
-                                            navigate(to, Default::default());
-                                            close();
-                                        }>{label}" ←"</button>
+                                        <button class="link" type="button" on:click=move |_| leave_to.run(to)>{label}</button>
                                     })}
-                                </div>
+                                </p>
+                                {try_view(s.try_it, leave_to)}
                             </div>
                         }
                     }}
-                    <div class="tour-foot">
-                        <button class="btn tour-prev" type="button"
-                            class:hidden=move || at.get() == 0
-                            on:click=move |_| prev()>{words::sheet::PREVIOUS}</button>
-                        <div class="tour-dots" role="tablist" aria-label=words::sheet::SLIDES>
-                            {(0..list.len()).map(|i| view! {
-                                <button class="tour-dot" type="button" role="tab"
-                                    aria-selected=move || (at.get() == i).to_string()
-                                    aria-label=words::sheet::SlideOf { n: num(i + 1), count: num(list.len()) }.to_string()
-                                    on:click=move |_| go(i)></button>
-                            }).collect_view()}
-                        </div>
-                        <button class="btn pri tour-next" type="button" on:click=move |_| next()>
-                            {move || if at.get() + 1 < list.len() { words::sheet::NEXT } else if welcome { words::sheet::START } else { words::sheet::DONE }}
-                        </button>
+                    <div class="tour-dots" role="tablist" aria-label=words::sheet::SLIDES>
+                        {(0..list.len()).map(|i| view! {
+                            <button class="tour-dot" type="button" role="tab"
+                                aria-selected=move || (at.get() == i).to_string()
+                                aria-label=words::sheet::SlideOf { n: num(i + 1), count: num(list.len()) }.to_string()
+                                on:click=move |_| go(i)></button>
+                        }).collect_view()}
                     </div>
                 </div>
-            </div>
+            </Dialog>
         })
     }
 }
@@ -741,6 +809,26 @@ mod tests {
                 if let Some((_, to)) = s.open {
                     assert!(to.starts_with('/'), "{to}");
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn what_moved_says_both_places() {
+        for m in MOVES {
+            assert!(m.from != m.to, "{m:?}");
+            assert!(m.path.is_none_or(|p| p.starts_with('/')), "{m:?}");
+            assert!(crate::shots::NAMES.contains(&m.pic), "{m:?}");
+        }
+    }
+
+    #[test]
+    fn a_day_stays_on_the_stage_in_every_layout() {
+        for view in 0..3 {
+            for i in 0..7 {
+                let [l, t, w, h] = spot(view, i, 96.0);
+                assert!(l >= 0.0 && l + w <= 100.5, "{view} {i}: {l} {w}");
+                assert!(t >= 0.0 && t + h <= 100.5, "{view} {i}: {t} {h}");
             }
         }
     }

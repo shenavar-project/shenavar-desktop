@@ -1,0 +1,108 @@
+/* What the calendar's days add up to, under them whatever their layout: a row of small boxes, Today's week (`.week`)
+   with seven, one under each of the calendar's columns; then the days as bars over and under a line. */
+.sums { container: sums / inline-size; display: flex; flex-direction: column; gap: 16px; margin-top: 22px; }
+.figs .fig { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 12px 6px; text-align: center; border-inline-start: 1px solid var(--sep); }
+.figs .fig:first-child { border-inline-start: 0; }
+.figs .d { white-space: nowrap; }
+.figs .w-v { font-size: 16px; font-weight: 700; }
+.figs .w-v.bad { color: var(--deficit-t); }
+.figs .w-v.good { color: var(--approved-t); }
+.figs .quiet .w-v { font-weight: 400; color: var(--label2); }
+/* Beside an open sheet: four over three. The lines between them are the boxes' own, the outer ones cut off. */
+@container sums (max-width: 680px) {
+  .figs { flex-wrap: wrap; }
+  .figs .fig { flex: 1 0 25%; margin-top: -1px; border-top: 1px solid var(--sep); }
+  .figs .fig:nth-child(5) { border-inline-start: 0; }
+}
+
+/* A name that comes up over what the pointer is on. */
+.vt-day > .tip {
+  position: absolute; z-index: 3; padding: 5px 10px; border-radius: calc(9px * var(--r)); white-space: nowrap; font-size: 12px; line-height: 1.6;
+  background: var(--win); color: var(--label); box-shadow: 0 0 0 .5px var(--sep), 0 6px 18px rgba(10, 20, 30, .2);
+  opacity: 0; transform: translate(-50%, calc(-100% - 6px)) scale(.94); transform-origin: 50% 100%;
+  transition: opacity var(--t1) ease, transform var(--t2) var(--sp); pointer-events: none;
+}
+.vt-day:hover > .tip, .vt-day:focus-visible > .tip { opacity: 1; transform: translate(-50%, calc(-100% - 12px)); }
+
+/* The days left out, and why the balance isn't final. */
+.row.out-card { flex-wrap: nowrap; gap: 12px; min-height: 57px; padding: 8px 16px; animation: page-in var(--t3) var(--ease-out) backwards; }
+.out-card > .ico { width: 20px; height: 20px; flex: none; color: var(--label2); }
+.out-card > .two { flex: 1; }
+.out-card > .two > b { font-weight: 600; }
+.out-card > .btn { flex: none; }
+.out-fold > .row { border: 0; }
+.out-fold:not(.shut) + .out-fold:not(.shut) { border-top: 1px solid var(--sep); }
+
+/* Each day over the line or under it (`balance/bars.rs`). Red and up-or-down say what a day cost; a usual day is only
+   a tick. */
+.cal-card.cal-bars { --card-pad: 16px; padding: 16px; }
+.vt-key { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; padding-bottom: 22px; font-size: 13px; color: var(--label2); }
+.vt-key > b { margin-inline-end: auto; font-size: 14px; font-weight: 700; color: var(--label); }
+.vt-key > span { display: inline-flex; align-items: center; gap: 6px; }
+.vt-key .ico { width: 15px; height: 15px; stroke-width: 1.8; }
+.vt-sw { width: 8px; height: 13px; border-radius: 2px; }
+:is(.cal-bars, .cal-leaf) { --up: color-mix(in srgb, var(--bar-ok) 72%, var(--win)); --down: var(--bar-bad); }
+.vt-sw.up { background: var(--up); }
+.vt-sw.down { background: var(--down); }
+/* An hour's height: what the window has room for, shared by the hours drawn (`Scale`). */
+.vts { --h: min(clamp(64px, 11vh, 96px), clamp(236px, 100vh - 520px, 430px) / (var(--up-h) + var(--down-h))); --plot: calc((var(--up-h) + var(--down-h)) * var(--h)); --zero: calc(var(--down-h) * var(--h));
+  position: relative; display: flex; padding-inline-end: 46px; }
+/* The hours, and the line the days stand on; its figures are at its end. */
+.vt-grid { position: absolute; inset-inline: 0; top: 0; height: var(--plot); pointer-events: none; }
+.vt-grid i { position: absolute; inset-inline: 0; bottom: calc(var(--zero) + var(--n) * var(--h)); border-top: 1px solid var(--sep); }
+.vt-grid i.zero { border-top-color: color-mix(in srgb, var(--label) 42%, transparent); }
+.vt-grid span { position: absolute; left: 0; bottom: 2px; font-size: 12px; line-height: 1.2; font-style: normal; color: var(--label2); }
+.vt-day { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; color: inherit; text-decoration: none; border-radius: calc(8px * var(--r)); transition: background-color var(--t2) ease; }
+.vt-day:hover { background: var(--fill2); }
+.vt-day.sel { background: var(--sel); }
+.vt-day.sel .n { color: var(--on); font-weight: 700; }
+.vt-day:focus-visible { outline-offset: -1px; }
+/* A week ends here: room, and a hairline in it. */
+.vt-day.wk { margin-inline-start: 13px; }
+.vt-day.wk::before { content: ""; position: absolute; right: -7px; top: 0; bottom: 4px; width: 1px; background: var(--sep); }
+.vt-day > .tip { left: 50%; top: 0; }
+.vt-day:first-of-type > .tip { left: auto; right: 0; transform: translate(0, calc(-100% - 6px)) scale(.94); }
+.vt-day:first-of-type:hover > .tip, .vt-day:first-of-type:focus-visible > .tip { transform: translate(0, calc(-100% - 12px)); }
+.vt-day:last-of-type > .tip { left: 0; transform: translate(0, calc(-100% - 6px)) scale(.94); }
+.vt-day:last-of-type:hover > .tip, .vt-day:last-of-type:focus-visible > .tip { transform: translate(0, calc(-100% - 12px)); }
+.vt-plot { position: relative; height: var(--plot); width: 100%; }
+/* A bar grows from the line, and its far end alone is round. */
+.vt-b { --k: calc(4px * var(--r)); position: absolute; height: max(3px, calc(var(--long) * var(--h))); left: 50%; width: min(22px, 58%); margin-left: calc(min(22px, 58%) / -2); animation: bar-in var(--t3) calc(var(--i, 0) * 7ms) var(--ease-out) backwards; }
+.vt-b.up { bottom: var(--zero); border-radius: var(--k) var(--k) 0 0; background-color: var(--up); transform-origin: 50% 100%; }
+.vt-b.down { top: calc(var(--plot) - var(--zero)); border-radius: 0 0 var(--k) var(--k); background-color: var(--down); transform-origin: 50% 0; }
+@keyframes bar-in { from { transform: scaleY(0); } }
+.vt-b:is(.h-note, .h-open) { background-image: repeating-linear-gradient(135deg, color-mix(in srgb, var(--win) 62%, transparent) 0 1.5px, transparent 1.5px 6px); }
+/* Longer than is drawn: a gap across it. */
+.vt-b.cut::after { content: ""; position: absolute; inset-inline: -3px; height: 5px; background: var(--win); transform: skewY(-14deg); }
+.vt-b.down.cut::after { bottom: 14px; }
+.vt-b.up.cut::after { top: 14px; }
+.vt-w { position: absolute; z-index: 1; left: 50%; transform: translateX(-50%); padding: 0 3px; font-size: 12px; font-weight: 700; line-height: 16px; white-space: nowrap; color: var(--deficit-t); animation: fade var(--t2) calc(var(--i, 0) * 7ms + .3s) ease backwards; }
+.vt-w.down { top: calc(var(--plot) - var(--zero) + max(3px, calc(var(--long) * var(--h))) + 2px); }
+.vt-w.up { bottom: calc(var(--zero) + max(3px, calc(var(--long) * var(--h))) + 2px); color: var(--approved-t); }
+/* On the line itself: a usual day, one with nothing counted, today, one to come. */
+.vt-at { box-sizing: border-box; }
+.vt-plot .vt-at { position: absolute; left: 50%; bottom: var(--zero); transform: translate(-50%, 50%); }
+.vt-at.even { width: min(14px, 46%); height: 3px; border-radius: 2px; background: color-mix(in srgb, var(--label) 46%, var(--win)); }
+.vt-at.even.h-note { background: var(--note); }
+.vt-at.ahead { width: 4px; height: 4px; border-radius: 50%; background: color-mix(in srgb, var(--label) 26%, var(--win)); }
+.vt-at.blank { width: 13px; height: 13px; border-radius: 50%; border: 1.5px dashed var(--missing); background: var(--win); }
+.vt-at.now { width: 13px; height: 13px; border-radius: 50%; border: 3px solid var(--label); background: var(--win); }
+.vt-key .vt-at { flex: none; }
+.vt-day .n { height: 20px; margin-top: 20px; font-size: 12px; line-height: 20px; color: var(--label2); }
+.vt-day .n.bad { font-weight: 700; color: var(--deficit-t); }
+.vt-day .n.now { font-weight: 800; color: var(--label); }
+/* What kind of day it is, under its number. */
+.vt-signs { height: 20px; display: flex; align-items: center; justify-content: center; gap: 3px; color: var(--label2); }
+.vt-signs span { display: grid; }
+.vt-signs .tele { color: color-mix(in srgb, var(--telework) 78%, var(--label)); }
+.vt-signs .leave { color: color-mix(in srgb, var(--day-leave) 52%, var(--label)); }
+.vt-signs .ico { width: 14px; height: 14px; stroke-width: 1.8; }
+.vt-core { width: 7px; height: 7px; border-radius: 50%; background: var(--deficit); }
+/* Too narrow for a figure at every bar: the one under the pointer and the chosen one keep theirs. */
+@container cal (max-width: 860px) { .vt-day:not(:hover, :focus-visible, .sel) .vt-w { display: none; } .vts { padding-inline-end: 40px; } }
+@container cal (max-width: 640px) { .vt-w:not(.cut) { display: none; } }
+
+/* The days under the chart. */
+.cal-bars .days-row { padding: 10px 0 0; margin-top: 10px; border-top: 1px solid var(--sep); font-size: 13px; color: var(--label2); }
+.cal-bars .days-row + .days-row { margin-top: 10px; }
+.cal-bars .days-row:last-child { padding-bottom: 0; }

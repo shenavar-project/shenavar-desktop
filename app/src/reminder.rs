@@ -12,8 +12,8 @@ use std::time::Duration;
 
 use app_core::AppCore;
 use domain::{Date, Minutes, Punch, PunchKind};
-use dto::{DayKind, ErrorCode, ExitState, TimeNote, TodayDto};
-use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
+use dto::{DayKind, ErrorCode, ExitState, NoticeKind, TimeNote, TodayDto};
+use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Listener, Manager, Wry};
 use tauri_plugin_notification::NotificationExt;
@@ -40,6 +40,37 @@ fn clock(m: Minutes) -> String {
 fn span(m: Minutes) -> String {
     let m = m.0.abs();
     fa(&format!("{}:{:02}", m / 60, m % 60))
+}
+
+/// «شنبه ۱۸ مهر».
+fn day_name(d: Date) -> String {
+    use domain::Weekday::*;
+    const MONTHS: [&str; 12] = [
+        "فروردین",
+        "اردیبهشت",
+        "خرداد",
+        "تیر",
+        "مرداد",
+        "شهریور",
+        "مهر",
+        "آبان",
+        "آذر",
+        "دی",
+        "بهمن",
+        "اسفند",
+    ];
+    let weekday = match d.weekday() {
+        Saturday => "شنبه",
+        Sunday => "یکشنبه",
+        Monday => "دوشنبه",
+        Tuesday => "سه‌شنبه",
+        Wednesday => "چهارشنبه",
+        Thursday => "پنجشنبه",
+        Friday => "جمعه",
+    };
+    let j = d.jalali();
+    let month = MONTHS[usize::from(j.month - 1).min(11)];
+    format!("{weekday} {} {month}", fa(&j.day.to_string()))
 }
 
 /// A remark on today's arrival or departure (as the Today screen words it).
@@ -333,6 +364,126 @@ pub fn sync_failure_notice(was_failing: bool, code: Option<ErrorCode>) -> Option
     })
 }
 
+/// One line of the bell's list (`AppCore::notices`): a notification as the window shows it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Kept {
+    pub kind: NoticeKind,
+    pub title: String,
+    pub text: String,
+    /// The day it is about; the list writes it after the text.
+    pub about: Option<Date>,
+}
+
+impl Kept {
+    pub fn new(kind: NoticeKind, title: impl Into<String>, text: impl Into<String>) -> Self {
+        Kept {
+            kind,
+            title: title.into(),
+            text: text.into(),
+            about: None,
+        }
+    }
+}
+
+/// Keeps notifications in the bell's list, before the OS is asked to show them: «مزاحم نشو»
+/// holds back the sound and the pop-up, not the list. The two about the time to go aren't kept:
+/// Today's own headline says it, and a day later it means nothing.
+pub async fn keep(app: &AppHandle, lines: Vec<Kept>) {
+    if lines.is_empty() {
+        return;
+    }
+    let core = app.state::<crate::commands::Shell>().app.clone();
+    for l in lines {
+        if let Err(e) = core.add_notice(l.kind, &l.title, &l.text, l.about).await {
+            tracing::warn!(error = %e, "notification not kept");
+        }
+    }
+    let _ = app.emit("noticed", ());
+}
+
+/// A day whose punches came with other times than the user's own note: its title and its line.
+pub fn differs_notice(d: &app_core::service::NoteDiffers) -> (String, String) {
+    use text::notice::differs as w;
+    let day = day_name(d.date);
+    let mut parts: Vec<String> = d
+        .sides
+        .iter()
+        .map(|&(kind, noted, system)| {
+            let (noted, system) = (clock(noted), clock(system));
+            if kind == PunchKind::In {
+                w::Entry { system, noted }.to_string()
+            } else {
+                w::Exit { system, noted }.to_string()
+            }
+        })
+        .collect();
+    if let Some(r) = d.result {
+        use text::common::result;
+        parts.push(if r > Minutes::ZERO {
+            result::deficit(span(r))
+        } else if r < Minutes::ZERO {
+            result::overtime(span(r))
+        } else {
+            result::EVEN.into()
+        });
+    }
+    (w::title(day), parts.join(" · "))
+}
+
+/// The requests the system decided on, a line for each day's: its punches together, every other
+/// request on its own.
+pub fn decisions_kept(d: &[app_core::service::Decision]) -> Vec<Kept> {
+    use app_core::service::Decided;
+    use text::notice::list;
+    let mut out: Vec<Kept> = Vec::new();
+    // The day and answer of the last line, while it is one of punches.
+    let mut punches: Option<(Date, bool)> = None;
+    for x in d {
+        let hours = |start, end| (clock(start), clock(end));
+        let what = match x.what {
+            Decided::Punch { at, kind } => {
+                let side = if kind == PunchKind::In {
+                    text::common::punch::ENTRY
+                } else {
+                    text::common::punch::EXIT
+                };
+                let one = format!("{side} {}", clock(at));
+                if punches == Some((x.date, x.approved))
+                    && let Some(last) = out.last_mut()
+                {
+                    last.text = format!("{}{}{one}", last.text, text::common::LIST_AND);
+                    continue;
+                }
+                one
+            }
+            Decided::Leave(domain::LeaveKind::Hourly { start, end }) => {
+                let (from, until) = hours(start, end);
+                list::HourlyLeave { from, until }.to_string()
+            }
+            Decided::Overtime { start, end } => {
+                let (from, until) = hours(start, end);
+                list::Overtime { from, until }.to_string()
+            }
+            Decided::Leave(domain::LeaveKind::Daily) => text::requests::kind::DAILY_LEAVE.into(),
+            Decided::Leave(domain::LeaveKind::Unpaid) => text::common::leave_name::UNPAID.into(),
+            Decided::Leave(domain::LeaveKind::Sick) => text::common::whole_day::SICK.into(),
+            Decided::Leave(domain::LeaveKind::Women) => text::common::whole_day::WOMEN.into(),
+            Decided::Mission { .. } => text::requests::kind::MISSION.into(),
+        };
+        punches = matches!(x.what, Decided::Punch { .. }).then_some((x.date, x.approved));
+        let (kind, title) = if x.approved {
+            (NoticeKind::Approved, text::notice::decided::APPROVED)
+        } else {
+            (NoticeKind::Rejected, text::issues::rejected::KIND)
+        };
+        out.push(Kept {
+            about: Some(x.date),
+            ..Kept::new(kind, title, what)
+        });
+    }
+    out
+}
+
 /// Shows a notification of Shenavar's own (a reminder, a decision, a failed sync): nothing at
 /// all while «مزاحم نشو» is on. The answer to something the user just did goes through [`tell`].
 pub fn notify(app: &AppHandle, title: &str, body: &str) {
@@ -420,6 +571,8 @@ pub struct Tray {
     balance: MenuItem<Wry>,
     arrive: MenuItem<Wry>,
     leave: MenuItem<Wry>,
+    /// «مزاحم نشو», ticked while it is on.
+    quiet: CheckMenuItem<Wry>,
 }
 
 /// Notes the time now as today's arrival or departure, and says what it means.
@@ -478,11 +631,23 @@ pub fn build(app: &AppHandle, core: Arc<AppCore>) -> tauri::Result<Tray> {
     )?;
     let quit = MenuItem::with_id(app, "quit", text::tray::menu::QUIT, true, None::<&str>)?;
     let sep = PredefinedMenuItem::separator(app)?;
+    let quiet = CheckMenuItem::with_id(
+        app,
+        "quiet",
+        text::settings::alerts::DO_NOT_DISTURB,
+        true,
+        app.state::<crate::commands::Shell>()
+            .quiet
+            .load(Ordering::Relaxed),
+        None::<&str>,
+    )?;
     let sep2 = PredefinedMenuItem::separator(app)?;
+    let sep3 = PredefinedMenuItem::separator(app)?;
     let menu = Menu::with_items(
         app,
         &[
-            &status, &balance, &sep, &arrive, &leave, &other, &sep2, &widget, &show, &sync, &quit,
+            &status, &balance, &sep, &arrive, &leave, &other, &sep2, &show, &widget, &sync, &quiet,
+            &sep3, &quit,
         ],
     )?;
     let mut tray = TrayIconBuilder::with_id("main")
@@ -524,6 +689,7 @@ pub fn build(app: &AppHandle, core: Arc<AppCore>) -> tauri::Result<Tray> {
         balance,
         arrive,
         leave,
+        quiet,
     })
 }
 
@@ -544,6 +710,21 @@ fn tray_action(core: &Arc<AppCore>, app: &AppHandle, id: &str) {
             tauri::async_runtime::spawn(async move {
                 let _ = core.sync().await;
                 let _ = app.emit("synced", ());
+            });
+        }
+        "quiet" => {
+            let (core, app) = (core.clone(), app.clone());
+            tauri::async_runtime::spawn(async move {
+                let on = !core.config().await.do_not_disturb;
+                match core.set_do_not_disturb(on).await {
+                    Ok(_) => {
+                        let shell = app.state::<crate::commands::Shell>();
+                        shell.quiet.store(on, Ordering::Relaxed);
+                    }
+                    Err(e) => tracing::warn!(error = %e, "do not disturb from the tray failed"),
+                }
+                // The window's switch and dot follow, and the tick says what was kept.
+                let _ = app.emit("changed", ());
             });
         }
         _ => {}
@@ -578,21 +759,22 @@ pub fn toggle_widget(app: &AppHandle) {
 /// Frameless, always on top and out of the taskbar: the same page as the app, in a small window
 /// (`ui::widget` mounts there instead of the full app).
 fn build_widget(app: &AppHandle) -> tauri::Result<tauri::WebviewWindow> {
-    tauri::WebviewWindowBuilder::new(
+    let window = tauri::WebviewWindowBuilder::new(
         app,
         WIDGET_LABEL,
         tauri::WebviewUrl::App("index.html".into()),
-    )
-    .title(text::tray::menu::WIDGET_TITLE)
-    .inner_size(320.0, 312.0)
-    .resizable(false)
-    .maximizable(false)
-    .minimizable(false)
-    .decorations(false)
-    .always_on_top(true)
-    .skip_taskbar(true)
-    .visible(false)
-    .build()
+    );
+    crate::commands::see_through(window, app.state::<crate::commands::Shell>().clear)
+        .title(text::tray::menu::WIDGET_TITLE)
+        .inner_size(320.0, 236.0)
+        .resizable(false)
+        .maximizable(false)
+        .minimizable(false)
+        .decorations(false)
+        .always_on_top(true)
+        .skip_taskbar(true)
+        .visible(false)
+        .build()
 }
 
 /// «الف، ب و ج».
@@ -701,7 +883,11 @@ pub async fn run(core: Arc<AppCore>, app: AppHandle, tray: Tray) {
         let changed2 = changed.clone();
         app.listen("changed", move |_| changed2.notify_one());
         let changed = changed.clone();
-        app.listen("disclaimer-accepted", move |_| changed.notify_one());
+        app.listen("disclaimer-accepted", {
+            let changed = changed.clone();
+            move |_| changed.notify_one()
+        });
+        app.listen("quiet-changed", move |_| changed.notify_one());
     }
     loop {
         // Nothing is shown or notified until the disclaimer is accepted (asked 1405/09/25).
@@ -714,6 +900,7 @@ pub async fn run(core: Arc<AppCore>, app: AppHandle, tray: Tray) {
             }
             continue;
         }
+        let _ = tray.quiet.set_checked(core.config().await.do_not_disturb);
         if let Ok(t) = core.today().await {
             let (line, title) = tray_text(&t);
             let _ = tray.status.set_text(&line);
@@ -747,6 +934,7 @@ pub async fn run(core: Arc<AppCore>, app: AppHandle, tray: Tray) {
         match core.birthdays_reminder().await {
             Ok(names) if !names.is_empty() => {
                 let (title, body) = birthdays_text(&names);
+                keep(&app, vec![Kept::new(NoticeKind::Birthday, &title, &body)]).await;
                 notify(&app, &title, &body);
             }
             Ok(_) => {}
@@ -755,6 +943,7 @@ pub async fn run(core: Arc<AppCore>, app: AppHandle, tray: Tray) {
         match core.birthdays_ahead_reminder().await {
             Ok(due) if !due.is_empty() => {
                 let (title, body) = birthdays_ahead_text(&due);
+                keep(&app, vec![Kept::new(NoticeKind::Birthday, &title, &body)]).await;
                 notify(&app, &title, &body);
             }
             Ok(_) => {}
@@ -763,6 +952,12 @@ pub async fn run(core: Arc<AppCore>, app: AppHandle, tray: Tray) {
         match core.women_day_reminder().await {
             Ok(Some((end, left))) => {
                 let (title, body) = women_day_text(end, left);
+                let kept = match left {
+                    0 => text::notice::list::WOMEN_TODAY.to_owned(),
+                    n => text::notice::list::women_left(fa(&n.to_string())),
+                };
+                let kept = Kept::new(NoticeKind::WomenDay, kept, text::notice::list::WOMEN);
+                keep(&app, vec![kept]).await;
                 notify(&app, &title, &body);
                 // The window shows the lotus popup (`ui::lotus`), now or when it next opens.
                 let _ = app.emit("women-day", ());
@@ -773,6 +968,7 @@ pub async fn run(core: Arc<AppCore>, app: AppHandle, tray: Tray) {
         match core.own_birthday_reminder().await {
             Ok(Some(turns)) => {
                 let (title, body) = own_birthday_text(turns);
+                keep(&app, vec![Kept::new(NoticeKind::Birthday, &title, &body)]).await;
                 notify(&app, &title, &body);
             }
             Ok(None) => {}
@@ -819,7 +1015,7 @@ mod tests {
     fn the_womens_day_reminder_says_when_the_period_ends() {
         let end = Date::from_jalali(1405, 8, 20).unwrap();
         let (title, body) = women_day_text(end, 3);
-        assert!(title.contains("استعلاجی خانم‌ها"));
+        assert!(title.contains("استعلاجی بانوان"));
         assert!(body.contains("۳ روز") && body.contains("۰۸/۲۰"), "{body}");
         assert!(women_day_text(end, 0).1.starts_with("امروز"));
     }
@@ -975,6 +1171,19 @@ mod tests {
     }
 
     #[test]
+    fn punches_that_differ_from_the_note_say_how() {
+        let d = app_core::service::NoteDiffers {
+            date: Date::from_jalali(1405, 7, 18).unwrap(),
+            sides: vec![(PunchKind::In, Minutes::hm(9, 30), Minutes::hm(9, 34))],
+            result: Some(Minutes(4)),
+        };
+        let (title, body) = differs_notice(&d);
+        assert!(title.contains("شنبه ۱۸ مهر"), "{title}");
+        assert!(body.contains("۰۹:۳۴") && body.contains("۰۹:۳۰"), "{body}");
+        assert!(body.ends_with("۰:۰۴ کسری"), "{body}");
+    }
+
+    #[test]
     fn decisions_become_one_notice() {
         use app_core::service::{Decided, Decision};
         assert_eq!(decisions_notice(&[]), None);
@@ -1001,6 +1210,55 @@ mod tests {
     }
 
     #[test]
+    fn the_list_keeps_a_line_a_request_and_a_day_of_punches() {
+        use app_core::service::{Decided, Decision};
+        let d = Date::from_jalali(1405, 7, 14).unwrap();
+        let of = |date, what, approved| Decision {
+            date,
+            what,
+            approved,
+        };
+        let punch = |h, kind| Decided::Punch {
+            at: Minutes::hm(h, 0),
+            kind,
+        };
+        let kept = decisions_kept(&[
+            of(d, punch(8, PunchKind::In), true),
+            of(d, punch(17, PunchKind::Out), true),
+            of(d.add_days(1), punch(8, PunchKind::In), true),
+            of(d, Decided::Leave(domain::LeaveKind::Daily), false),
+        ]);
+        let got: Vec<_> = kept
+            .iter()
+            .map(|k| (k.kind, k.title.as_str(), k.text.as_str(), k.about))
+            .collect();
+        assert_eq!(
+            got,
+            [
+                (
+                    NoticeKind::Approved,
+                    "درخواست تأیید شد",
+                    "ورود ۰۸:۰۰ و خروج ۱۷:۰۰",
+                    Some(d)
+                ),
+                (
+                    NoticeKind::Approved,
+                    "درخواست تأیید شد",
+                    "ورود ۰۸:۰۰",
+                    Some(d.add_days(1))
+                ),
+                (
+                    NoticeKind::Rejected,
+                    "درخواست رد شد",
+                    "مرخصی روزانه",
+                    Some(d)
+                ),
+            ]
+        );
+        assert!(decisions_kept(&[]).is_empty());
+    }
+
+    #[test]
     fn a_decided_mission_is_one_line() {
         use app_core::service::{Decided, Decision};
         let d = Date::from_jalali(1405, 7, 14).unwrap();
@@ -1014,7 +1272,7 @@ mod tests {
         }];
         let (title, body) = decisions_notice(&decided).unwrap();
         assert_eq!(title, "درخواست تأیید شد");
-        assert_eq!(body, "✓ ماموریت دورکاری ۰۷/۱۴ از ۰۸:۰۰ تا ۱۷:۰۰");
+        assert_eq!(body, "✓ مأموریت دورکاری ۰۷/۱۴ از ۰۸:۰۰ تا ۱۷:۰۰");
     }
 
     #[test]

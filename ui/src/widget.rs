@@ -12,7 +12,8 @@ use leptos::prelude::*;
 use leptos::task::spawn_local;
 use text::widget as words;
 
-use crate::{api, format};
+use crate::app::Icon;
+use crate::{api, format, icons};
 
 #[derive(Clone)]
 struct Data {
@@ -56,10 +57,6 @@ async fn week_of(today: &TodayDto) -> Vec<Option<dto::DaySummary>> {
         .collect()
 }
 
-const ICON_STAR: &str =
-    "M12 4.5l2.3 4.7 5.2.7-3.8 3.6.9 5.1L12 16.2l-4.6 2.4.9-5.1-3.8-3.6 5.2-.7z";
-const ICON_HOME: &str = "M4.5 11.5L12 5l7.5 6.5M7 10v9h10v-9";
-
 /// One day of the week: its status as the calendar colors it, a symbol inside, today ringed.
 fn week_day(i: usize, d: &Option<dto::DaySummary>) -> impl IntoView + use<> {
     let (cls, icon, title) = match d {
@@ -67,12 +64,12 @@ fn week_day(i: usize, d: &Option<dto::DaySummary>) -> impl IntoView + use<> {
         Some(d) => {
             let cls = crate::status::day_class(d);
             let icon = match cls {
-                "approved" => Some(crate::app::ICON_CHECK),
-                "deficit" => Some(crate::app::ICON_DOWN),
-                "core-deficit" => Some(crate::app::ICON_PROB),
-                "leave" => Some(crate::app::ICON_LEAVE),
-                "holiday" => Some(ICON_STAR),
-                "telework" => Some(ICON_HOME),
+                "approved" => Some(icons::CHECK),
+                "deficit" => Some(icons::DOWN),
+                "core-deficit" => Some(icons::PROB),
+                "leave" => Some(icons::LEAVE),
+                "holiday" => None,
+                "telework" => Some(icons::HOME),
                 _ => None,
             };
             let what = match cls {
@@ -99,9 +96,11 @@ fn week_day(i: usize, d: &Option<dto::DaySummary>) -> impl IntoView + use<> {
         }
     };
     let now = d.as_ref().is_some_and(|d| d.is_today);
+    // Red in full only for a day that waits for the user, as in the calendar.
+    let asks = d.as_ref().is_some_and(crate::pages::asks);
     view! {
-        <span class=format!("wd {cls}{}", if now { " is-today" } else { "" }) style=format!("--i: {i}") title=title>
-            {icon.map(|d| view! { <crate::app::Icon d=d/> })}
+        <span class=format!("wd {cls}{}{}", if now { " is-today" } else { "" }, if asks { " asks" } else { "" }) style=format!("--i: {i}") title=title>
+            {icon.map(|d| view! { <Icon d=d/> })}
         </span>
     }
 }
@@ -121,7 +120,13 @@ pub fn Widget() -> impl IntoView {
         move || epoch.update(|e| *e += 1),
         std::time::Duration::from_secs(30),
     );
-    view! { <div class="wg" dir="rtl">{crate::app::show(data, card)}</div> }
+    // Its parts come in once, as the window opens, not with every reading.
+    let fresh = RwSignal::new(true);
+    set_timeout(
+        move || fresh.set(false),
+        std::time::Duration::from_millis(1600),
+    );
+    view! { <div class="wg" class:fresh=move || fresh.get() dir="rtl">{crate::app::show(data, card)}</div> }
 }
 
 /// Today, in one line for the widget: what the day is, and the note under it.
@@ -252,34 +257,38 @@ fn card(d: Data) -> impl IntoView {
             let _ = api::sync().await;
         });
     };
+    let left = match t.exit {
+        ExitState::LeaveAt { in_minutes, .. } if in_minutes > Minutes::ZERO => {
+            words::headline::left(format::span(in_minutes))
+        }
+        _ => sub.clone(),
+    };
+    // The headline has the hour; the note goes under it only when it says something else.
+    let note = (left != sub && !sub.is_empty()).then_some(sub);
     view! {
         <div class="wg-bar" data-tauri-drag-region="true">
-            <span class="wg-brand" data-tauri-drag-region="true">{text::common::APP_NAME}</span>
-            <span class="wg-spacer" data-tauri-drag-region="true"></span>
+            <span class="wg-date" data-tauri-drag-region="true">{date}</span>
+            <button class="wg-btn" type="button" aria-label=text::settings::sync::BUTTON title=text::settings::sync::BUTTON on:click=sync>
+                <Icon d=icons::SYNC/>
+            </button>
             <button class="wg-btn" type="button" aria-label=words::bar::OPEN title=words::bar::OPEN on:click=open>
-                <svg class="ico" viewBox="0 0 24 24" aria-hidden="true">
-                    <path d="M14 4h6v6M20 4l-9 9M9 4H5v15h15v-4"></path>
-                </svg>
+                <Icon d=icons::WIDGET/>
             </button>
             <button class="wg-btn" type="button" aria-label=words::bar::CLOSE title=words::bar::CLOSE on:click=hide>
-                <svg class="ico" viewBox="0 0 24 24" aria-hidden="true">
-                    <path d="M6 6l12 12M18 6L6 18"></path>
-                </svg>
+                <Icon d=icons::X/>
             </button>
         </div>
         <div class="wg-body">
-            <span class="wg-date">{date}</span>
             <h2 class=format!("wg-title {tone}")>{title}</h2>
-            {(!sub.is_empty()).then(|| view! { <p class="wg-sub">{sub}</p> })}
-            <div class="wg-stats">
-                <div class="wg-stat">
-                    <span class="cap">{words::figure::WORKED}</span>
-                    <span class="wg-v">{format::span(worked)}</span>
-                </div>
-                <div class="wg-stat">
-                    <span class="cap">{text::simulator::period::TITLE}</span>
-                    <span class="wg-v ltr">{period_balance}</span>
-                </div>
+            {note.map(|n| view! { <p class="wg-sub">{n}</p> })}
+            <div class="wg-line">
+                <span>{words::figure::WorkedOf { worked: format::span(worked), required }.to_string()}</span>
+                <b>{left}</b>
+            </div>
+            <div class="tube wg-tube"><span style=format!("width: {percent}%")></span></div>
+            <div class="wg-line wg-foot">
+                <span class="sub">{text::simulator::period::TITLE}</span>
+                <b class="ltr">{period_balance}</b>
             </div>
             {(d.week.len() == 7).then(|| {
                 let label = week_label(&d.week);
@@ -289,13 +298,6 @@ fn card(d: Data) -> impl IntoView {
                     </div>
                 }
             })}
-            <div class="wg-track">
-                <span class="wg-fill" style=format!("width: {percent}%")></span>
-            </div>
-            <div class="wg-foot">
-                <span class="sub">{words::figure::of(required)}</span>
-                <button class="wg-link" type="button" on:click=sync>{text::settings::sync::BUTTON}</button>
-            </div>
         </div>
     }
 }

@@ -14,7 +14,7 @@
 use leptos::prelude::*;
 
 /// Flakes and leaves on screen at once. Few and slow: it is a backdrop, not a feature.
-const FLAKES: usize = 30;
+const FLAKES: usize = 22;
 const LEAVES: usize = 15;
 /// Leaf shapes and colors `ui/style.css` draws (`.lf-a`/`.lf-b`, `.c1`…`.c5`).
 const LEAF_SHAPES: u32 = 2;
@@ -279,7 +279,10 @@ fn layer(items: Vec<Piece>, leaf: bool) -> impl IntoView {
     items
         .into_iter()
         .map(|p| {
-            view! { <i class=p.class(leaf) style=p.style()><b></b></i> }
+            // A flake falls and sways as one thing (`transform` and `translate`): with a box for each, the snow was
+            // sixty layers, and half the frames a day's sheet lost as it opened (1405/10/08). A leaf turns too.
+            let sway = leaf.then(|| view! { <b></b> });
+            view! { <i class=p.class(leaf) style=p.style()>{sway}</i> }
         })
         .collect_view()
 }

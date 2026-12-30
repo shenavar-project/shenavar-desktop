@@ -1,11 +1,12 @@
-//! The «i» button in every screen's toolbar: a short note on what the screen is for and how its
-//! numbers and controls work in Shenavar. A popover (HIG › Popovers: small, one at a time, closes
-//! on an outside press or Esc), also opened by F1, the platform's help key.
+//! A short note on what each screen is for and how its numbers and controls work in Shenavar. It opens under
+//! the screen's title: by pressing it, by F1 (the platform's help key) and from the right-click menu
+//! («i» on the login screen, which has no title bar of its own). A popover (HIG › Popovers: small,
+//! one at a time, closes on an outside press or Esc).
 //!
 //! The text is written from the rules in `CLAUDE.md` and from what the screens really show, and
 //! stays short (HIG › Offering help: tied to the task at hand, no lessons on standard controls);
-//! the long version is Help. A dot on the button says "not read yet" for that screen, and goes
-//! once the note has been opened.
+//! the long version is Help. A dot on the login screen's button says "not read yet", and goes once
+//! the note has been opened.
 
 use leptos::prelude::*;
 use leptos_router::components::A;
@@ -135,6 +136,15 @@ static SETTINGS: Info = Info {
     help: false,
 };
 
+static SIMULATOR: Info = Info {
+    key: "simulator",
+    title: text::settings::more::SIMULATOR,
+    lead: words::help::SIMULATOR,
+    points: &[],
+    keys: &[],
+    help: true,
+};
+
 static HELP: Info = Info {
     key: "help",
     title: text::settings::more::HELP,
@@ -194,6 +204,7 @@ pub fn for_path(path: &str) -> Option<&'static Info> {
         "requests" | "leaves" => &REQUESTS,
         "settings" => &SETTINGS,
         "help" => &HELP,
+        "simulator" => &SIMULATOR,
         "about" => &ABOUT,
         "changes" => &CHANGES,
         "setup" => &SETUP,
@@ -226,12 +237,27 @@ fn mark_seen(key: &str) {
     }
 }
 
-/// The button and its popover. `fixed` shows one screen's note whatever the route (the login
-/// screen, which has no route-keyed toolbar); otherwise the route decides.
+/// The note's text now: the calendar drawn as bars has the balance's.
+fn on_screen(i: &'static Info) -> &'static Info {
+    let bars = i.key == CALENDAR.key
+        && document()
+            .query_selector(".cal-bars")
+            .ok()
+            .flatten()
+            .is_some();
+    if bars { &BALANCE } else { i }
+}
+
+/// The note, and what opens it: the screen's `title`, or an «i». `fixed` shows one screen's note
+/// whatever the route (the login screen); otherwise the route decides.
 #[component]
-pub fn InfoButton(#[prop(optional)] fixed: Option<&'static Info>) -> impl IntoView {
+pub fn InfoButton(
+    #[prop(optional)] fixed: Option<&'static Info>,
+    #[prop(optional)] title: Option<String>,
+) -> impl IntoView {
     let location = leptos_router::hooks::use_location();
     let info = Memo::new(move |_| fixed.or_else(|| for_path(&location.pathname.get())));
+    let title = StoredValue::new(title);
     let open = RwSignal::new(false);
     let leaving = RwSignal::new(false);
     let unread = RwSignal::new(false);
@@ -314,22 +340,35 @@ pub fn InfoButton(#[prop(optional)] fixed: Option<&'static Info>) -> impl IntoVi
     on_cleanup(move || keys.remove());
 
     move || {
-        info.get().map(|i| {
+        let Some(i) = info.get() else {
+            return title
+                .get_value()
+                .map(|t| view! { <span class="tbt">{t}</span> }.into_any());
+        };
+        Some({
             view! {
                 <span class="pginfo" node_ref=root class:open=move || open.get() && !leaving.get()>
-                    <button class="tbb info-btn" type="button" aria-haspopup="dialog"
-                        aria-expanded=move || open.get().to_string()
-                        aria-label=move || if unread.get() {
-                            words::note::label_unread(i.title)
-                        } else {
-                            words::note::label(i.title)
-                        }
-                        title=words::note::TIP
-                        on:click=move |_| toggle()>
-                        <Icon d=ICON_INFO/>
-                        <Show when=move || unread.get()><span class="info-dot" aria-hidden="true"></span></Show>
-                    </button>
-                    <Show when=move || open.get()>
+                    {match title.get_value() {
+                        Some(t) => view! {
+                            <button class="tbt info-t" type="button" aria-haspopup="dialog" title=words::note::TIP
+                                aria-expanded=move || open.get().to_string() on:click=move |_| toggle()>{t}<Icon d=crate::icons::DOWN/></button>
+                        }.into_any(),
+                        None => view! {
+                            <button class="tbb info-btn" type="button" aria-haspopup="dialog"
+                                aria-expanded=move || open.get().to_string()
+                                aria-label=move || if unread.get() {
+                                    words::note::label_unread(i.title)
+                                } else {
+                                    words::note::label(i.title)
+                                }
+                                title=words::note::TIP
+                                on:click=move |_| toggle()>
+                                <Icon d=ICON_INFO/>
+                                <Show when=move || unread.get()><span class="info-dot" aria-hidden="true"></span></Show>
+                            </button>
+                        }.into_any(),
+                    }}
+                    <Show when=move || open.get()>{move || { let i = on_screen(i); view! {
                         <div class="info-pop glass" class:leaving=move || leaving.get()
                             role="dialog" aria-label=words::note::label(i.title)>
                             <div class="info-head">
@@ -356,9 +395,9 @@ pub fn InfoButton(#[prop(optional)] fixed: Option<&'static Info>) -> impl IntoVi
                                 })}
                             </div>
                         </div>
-                    </Show>
+                    } }}</Show>
                 </span>
-            }
+            }.into_any()
         })
     }
 }
@@ -382,6 +421,7 @@ mod tests {
             "/leaves",
             "/settings",
             "/help",
+            "/simulator",
             "/about",
             "/changes",
             "/setup",
@@ -404,6 +444,7 @@ mod tests {
             "/requests",
             "/settings",
             "/help",
+            "/simulator",
             "/about",
             "/changes",
             "/setup",

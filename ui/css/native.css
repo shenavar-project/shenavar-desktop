@@ -1,0 +1,29 @@
+/* A window of the computer's, not a page (asked 1405/10/07; the keys are in `native.rs`). */
+
+/* The arrow stays an arrow over buttons and links: only pages turn it into a hand. */
+:is(a, button, summary, label, select, [role="button"], [role="option"], [role="menuitem"], input[type="checkbox"], input[type="radio"], .chk, .pick-row, .input[readonly]) { cursor: default !important; }
+
+/* Dragging over the window doesn't mark its words, but what is worth copying can still be marked: what went
+   wrong, an address, a value of the account's, a day's own note. */
+body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+:is(input, textarea, [contenteditable="true"], .copyable, .copyable *, .toast, .notice-b, .banner, .pf-ltr, .grp .row > b, .grp .row > bdi, .main h1, code, pre) { -webkit-user-select: text; user-select: text; }
+a, img, svg { -webkit-user-drag: none; }
+::selection { background: color-mix(in srgb, var(--accent) 30%, transparent); }
+
+/* A thin bar that floats over the page (Chromium's own is a gray track; WebKit's already floats). */
+@supports (-webkit-app-region: none) and (not (-moz-appearance: none)) and (not (font: -apple-system-body)) {
+  /* The window's edge is where scrolling ends: it doesn't bounce the whole page, or go back a screen. Chromium only: in
+     WebKitGTK any value here but `auto`, on `html` or `body`, stops the wheel from scrolling the page at all
+     (1405/10/08; `ui/tests/page_scrolls.rs`). */
+  html { overscroll-behavior: none; }
+  ::-webkit-scrollbar { width: 12px; height: 12px; }
+  ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+  ::-webkit-scrollbar-thumb { border: 4px solid transparent; border-radius: 6px; background: color-mix(in srgb, var(--label) 26%, transparent) padding-box; }
+  ::-webkit-scrollbar-thumb:hover { border-width: 3px; background-color: color-mix(in srgb, var(--label) 42%, transparent); }
+}
+
+/* Another window is in front: what is chosen here turns gray, as every window's does. */
+.nav, .nav-pill, .btn.pri, .tb-tabs .tbb, .side, .brand { transition-property: background-color, color, box-shadow, opacity, transform; }
+:root[data-away] { --sel: color-mix(in srgb, var(--label) 9%, transparent); --on: var(--label); --btn-sh: none; }
+:root[data-away] :is(.nav, .brand, .tbt, .tb .tbb) { opacity: .72; }
+:root[data-away] .btn.pri { opacity: .82; }

@@ -74,6 +74,16 @@ pub async fn set_title_bar(ours: bool) -> Result<StartupDto, ErrorDto> {
     invoke("set_title_bar", &json!({ "ours": ours })).await
 }
 
+/// The look «شفاف» was picked, or another one: the window is see-through from the next start on.
+pub async fn set_clear_window(on: bool) -> Result<StartupDto, ErrorDto> {
+    invoke("set_clear_window", &json!({ "on": on })).await
+}
+
+/// Closes Shenavar and opens it again.
+pub async fn reopen() -> Result<(), ErrorDto> {
+    invoke("reopen", &json!({})).await
+}
+
 fn local(code: ErrorCode, message: impl Into<String>) -> ErrorDto {
     ErrorDto {
         version: dto::DTO_VERSION,
@@ -151,6 +161,15 @@ pub async fn pair_stop() -> Result<(), ErrorDto> {
     invoke("pair_stop", &json!({})).await
 }
 
+/// The phones that keep the same notes.
+pub async fn links() -> Result<dto::LinksDto, ErrorDto> {
+    invoke("links", &json!({})).await
+}
+
+pub async fn unlink(id: &str) -> Result<dto::LinksDto, ErrorDto> {
+    invoke("unlink", &json!({"id": id})).await
+}
+
 /// What the updater knows (no network; `update` events say when it changed).
 pub async fn update_status() -> Result<dto::UpdateDto, ErrorDto> {
     invoke("update_status", &json!({})).await
@@ -213,6 +232,71 @@ pub async fn note(
     .await
 }
 
+/// One noted time of `date` alone, the arrival (`arrival`) or the departure, `None` to forget it; the other
+/// stays as it is. Without its arrival a departure can't stay. Local only.
+pub async fn note_side(
+    date: Date,
+    arrival: bool,
+    at: Option<i32>,
+) -> Result<DayDetailDto, ErrorDto> {
+    invoke(
+        "note_side",
+        &json!({ "date": date.to_string(), "arrival": arrival, "at": at }),
+    )
+    .await
+}
+
+/// Keeps the user's own note on `date`; a blank one is forgotten.
+pub async fn set_day_note(date: Date, text: &str) -> Result<DayDetailDto, ErrorDto> {
+    invoke(
+        "set_day_note",
+        &json!({ "date": date.to_string(), "text": text }),
+    )
+    .await
+}
+
+/// Leaves these days out of the balance, or puts them back.
+pub async fn set_skipped(dates: &[Date], skipped: bool) -> Result<(), ErrorDto> {
+    let dates: Vec<String> = dates.iter().map(|d| d.to_string()).collect();
+    invoke(
+        "set_skipped",
+        &json!({ "dates": dates, "skipped": skipped }),
+    )
+    .await
+}
+
+/// One work day remote, or at the office, whatever its weekday says.
+pub async fn set_remote_day(date: Date, remote: bool) -> Result<StatusDto, ErrorDto> {
+    invoke(
+        "set_remote_day",
+        &json!({ "date": date.to_string(), "remote": remote }),
+    )
+    .await
+}
+
+/// The notifications given, newest first.
+pub async fn notices() -> Result<dto::NoticesDto, ErrorDto> {
+    invoke("notices", &json!({})).await
+}
+
+/// Marks one notification read, or all of them; the list as it is then.
+pub async fn read_notices(id: Option<i64>) -> Result<dto::NoticesDto, ErrorDto> {
+    invoke("read_notices", &json!({ "id": id })).await
+}
+
+/// What `date` would say with these times noted, before they are; nothing is kept.
+pub async fn preview_note(
+    date: Date,
+    arrival: Option<i32>,
+    departure: Option<i32>,
+) -> Result<dto::NotePreviewDto, ErrorDto> {
+    invoke(
+        "preview_note",
+        &json!({ "date": date.to_string(), "arrival": arrival, "departure": departure }),
+    )
+    .await
+}
+
 /// Notes now as today's arrival (`arrival`) or departure, like the tray's «ورودم: الان»: the
 /// right-click menu. Local only, never sent; `noted` false says why it couldn't.
 pub async fn note_now(arrival: bool) -> Result<NotedNowDto, ErrorDto> {
@@ -250,16 +334,11 @@ pub async fn submit(req: &RequestDto) -> Result<SubmitDto, ErrorDto> {
     invoke("submit", &json!({ "req": req })).await
 }
 
-/// Remote days: the weekdays, the one-off dates, and the reminder to enter them in the system.
-pub async fn set_remote(
-    weekdays: &[Weekday],
-    dates: &[Date],
-    remind: bool,
-) -> Result<StatusDto, ErrorDto> {
-    let dates: Vec<String> = dates.iter().map(Date::to_string).collect();
+/// Remote days: the weekdays, and the reminder to enter them in the system. The one-off dates stay as they are.
+pub async fn set_remote(weekdays: &[Weekday], remind: bool) -> Result<StatusDto, ErrorDto> {
     invoke(
         "set_remote",
-        &json!({ "weekdays": weekdays, "dates": dates, "remind": remind }),
+        &json!({ "weekdays": weekdays, "remind": remind }),
     )
     .await
 }
@@ -300,7 +379,17 @@ pub async fn profile() -> Result<ProfileDto, ErrorDto> {
 
 /// The current period.
 pub async fn leaves() -> Result<LeavesDto, ErrorDto> {
-    invoke("leaves", &json!({ "from": null, "to": null })).await
+    leaves_in(None).await
+}
+
+/// The requests of `range`; the current period's without one.
+pub async fn leaves_in(range: Option<domain::DateRange>) -> Result<LeavesDto, ErrorDto> {
+    let day = |d: domain::Date| crate::format::jalali_path(d.jalali());
+    invoke(
+        "leaves",
+        &json!({ "from": range.map(|r| day(r.start)), "to": range.map(|r| day(r.end)) }),
+    )
+    .await
 }
 
 /// Turns the "time to leave" notification on or off.
@@ -579,6 +668,11 @@ pub async fn open_contact(via: ReportVia) -> Result<bool, ErrorDto> {
     invoke("open_contact", &json!({ "via": via })).await
 }
 
+/// Shows one of the app's own files in the file manager.
+pub async fn reveal_own(which: dto::OwnFile) -> Result<bool, ErrorDto> {
+    invoke("reveal_own", &json!({ "which": which })).await
+}
+
 /// Pictures the window as it is now; the app keeps it for `report`.
 pub async fn capture_window() -> Result<ScreenshotDto, ErrorDto> {
     invoke("capture_window", &json!({})).await
@@ -604,6 +698,11 @@ pub async fn report(
 
 /// Persian text for an error, for banners.
 pub fn error_text(e: &ErrorDto) -> String {
+    // Already a sentence for the user, from the catalog (a file that isn't Excel, one that can't be saved).
+    let persian = |c: char| ('\u{600}'..='\u{6ff}').contains(&c);
+    if e.code == ErrorCode::BadRequest && e.message.starts_with(persian) {
+        return e.message.clone();
+    }
     let (what, show_message) = match e.code {
         ErrorCode::NotLoggedIn => (text::errors::code::NOT_SIGNED_IN.to_string(), false),
         ErrorCode::BadCredentials => (text::errors::code::BAD_CREDENTIALS.to_string(), false),

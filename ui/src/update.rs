@@ -11,10 +11,10 @@ use text::update as words;
 use crate::api;
 use crate::app::{Icon, ctx};
 use crate::changelog::parse;
+use crate::dialog::{Dialog, Shut};
 use crate::format::fa;
 
 const ICON_DOWN: &str = "M12 4v11M7 10l5 5 5-5M5 20h14";
-const ICON_X: &str = "M6 6l12 12M18 6L6 18";
 
 /// What the window knows about updates, shared by the pill, the sheet, Settings and About.
 #[derive(Clone, Copy)]
@@ -86,11 +86,6 @@ impl Updates {
         self.info
             .with(|i| i.as_ref().and_then(|u| u.available.clone()))
     }
-
-    fn phase(self) -> UpdatePhase {
-        self.info
-            .with(|i| i.as_ref().map(|u| u.phase).unwrap_or_default())
-    }
 }
 
 impl Default for Updates {
@@ -109,10 +104,11 @@ fn said(e: &dto::ErrorDto) -> String {
     }
 }
 
-/// "۱۲٫۴ مگابایت": bytes as megabytes, one decimal, in Persian digits.
+/// Bytes as whole megabytes, in Persian digits (rounded; never "۰" of something).
 fn mb(bytes: u64) -> String {
-    let tenths = bytes * 10 / (1024 * 1024);
-    fa(&format!("{}.{}", tenths / 10, tenths % 10)).replace('.', words::DECIMAL_MARK)
+    const MB: u64 = 1024 * 1024;
+    let whole = (bytes + MB / 2) / MB;
+    fa(&(if bytes > 0 { whole.max(1) } else { 0 }).to_string())
 }
 
 /// The download's share done, 0–100, when the size is known.
@@ -183,7 +179,7 @@ pub fn UpdatePill() -> impl IntoView {
                 {(!busy).then(|| view! {
                     <button class="icon-btn upd-x" type="button" title=text::today::alerts::LATER aria-label=text::today::alerts::LATER
                         on:click=move |_| u.later.set(Some(version.clone()))>
-                        <Icon d=ICON_X/>
+                        <Icon d=crate::icons::X/>
                     </button>
                 })}
             </div>
@@ -191,117 +187,142 @@ pub fn UpdatePill() -> impl IntoView {
     }
 }
 
-/// The sheet: the version's changelog, then install (or why it can't here), its progress, its error.
+/// Where an update is, as its sheet shows it.
+#[derive(Clone, PartialEq)]
+enum Stage {
+    /// Found: what is new, and the button.
+    Ready,
+    Downloading,
+    Installing,
+    Failed(String),
+}
+
+fn stage(info: Option<&UpdateDto>, error: Option<String>) -> Stage {
+    match info.map(|i| i.phase).unwrap_or_default() {
+        UpdatePhase::Downloading => Stage::Downloading,
+        UpdatePhase::Installing => Stage::Installing,
+        _ => match error.or_else(|| info.and_then(|i| i.error.clone())) {
+            Some(e) => Stage::Failed(e),
+            None => Stage::Ready,
+        },
+    }
+}
+
+/// The sheet: what the version brings, then its download, its installation, or what went wrong,
+/// with the one thing to do next.
 #[component]
 pub fn UpdateSheet() -> impl IntoView {
     let c = ctx();
     let u = c.updates;
-    let close = move || u.open.set(false);
-    let _esc = window_event_listener(leptos::ev::keydown, move |e| {
-        if e.key() == "Escape" && u.open.get_untracked() {
-            close();
-        }
-    });
-    let card = NodeRef::<leptos::html::Div>::new();
-    Effect::new(move |_| {
-        if let Some(el) = card.get() {
-            let first = el
-                .query_selector(".btn.pri")
-                .ok()
-                .flatten()
-                .and_then(|b| wasm_bindgen::JsCast::dyn_into::<web_sys::HtmlElement>(b).ok());
-            let _ = first.map_or_else(|| el.focus(), |b| b.focus());
-        }
-    });
-    let trap = move |e: leptos::ev::KeyboardEvent| {
-        if e.key() == "Tab"
-            && let Some(el) = card.get_untracked()
-        {
-            crate::send::keep_focus_in(&el, &e);
-        }
-    };
+    // Its frame stays while the download reports: only what changed inside it is drawn anew.
+    let shown = Memo::new(move |_| u.open.get().then(|| u.found()).flatten());
     move || {
-        if !u.open.get() {
-            return None;
-        }
-        let info = u.info.get()?;
-        let found = u.found()?;
-        let notes = parse(&format!("## {}\n{}", found.version, found.notes))
-            .into_iter()
-            .next();
-        let phase = u.phase();
-        let busy = matches!(phase, UpdatePhase::Downloading | UpdatePhase::Installing);
-        let error = u.error.get().or_else(|| info.error.clone());
-        let lead = if info.can_install {
-            words::sheet::lead(fa(&info.current))
-        } else {
-            words::sheet::lead_manual(fa(&info.current))
+        let found = shown.get()?;
+        let shut = Shut::new(move || u.open.set(false));
+        let at = Memo::new(move |_| u.info.with(|i| stage(i.as_ref(), u.error.get())));
+        let info = move || u.info.get_untracked().unwrap_or_default();
+        let version = StoredValue::new(found.version.clone());
+        let title = text::settings::sync::version_n(fa(&found.version));
+        let notes = StoredValue::new(
+            parse(&format!("## {}\n{}", found.version, found.notes))
+                .into_iter()
+                .next(),
+        );
+        // «بعداً» puts the pill away until the next start, as the pill's ×.
+        let later = move || {
+            u.later.set(Some(version.get_value()));
+            u.error.set(None);
+            shut.close();
         };
-        let width = percent(&info);
-        Some(view! {
-            <div class="modal-bg upd-bg" on:click=move |_| close()>
-                <div class="modal upd-card" role="dialog" aria-modal="true" aria-labelledby="upd-title"
-                    aria-describedby="upd-lead" tabindex="-1" node_ref=card on:keydown=trap
-                    on:click=|e| e.stop_propagation()>
-                    <div class="upd-art" aria-hidden="true"><Icon d=ICON_DOWN/></div>
-                    <h2 id="upd-title" class="upd-title">{text::today::alerts::update(fa(&found.version))}</h2>
-                    <p id="upd-lead" class="sub upd-lead">{lead}</p>
-                    <div class="upd-notes">
-                        {notes.map(|r| view! {
-                            {r.note.map(|n| view! { <p class="sub">{fa(&n)}</p> })}
-                            {r.groups.into_iter().map(|g| view! {
-                                <div class="upd-group">
-                                    <span class="v">{g.title}</span>
-                                    <ul class="changes">
-                                        {g.items.into_iter().map(|i| view! { <li>{fa(&i)}</li> }).collect_view()}
-                                    </ul>
-                                </div>
-                            }).collect_view()}
-                        })}
-                    </div>
-                    {busy.then(|| view! {
-                        <div class="upd-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100"
-                            aria-valuenow=width.map(|w| w.to_string())>
-                            <span class="pill-bar" class:indeterminate=width.is_none()>
-                                <span style=format!("width: {}%", width.unwrap_or(30))></span>
-                            </span>
-                            <span class="sub">{progress_text(&info)}</span>
-                        </div>
+        let body = move || {
+            match at.get() {
+            Stage::Ready => {
+                let i = info();
+                view! {
+                    <p class="sub">{words::sheet::current(fa(&i.current))}</p>
+                    {notes.get_value().map(|r| view! {
+                        <div class="grp upd-notes">{crate::pages::changes::groups(r, true)}</div>
                     })}
-                    {(info.asks_password && info.can_install && !busy).then(|| view! {
-                        <p class="sub upd-hint">{words::sheet::PASSWORD}</p>
-                    })}
-                    {error.map(|e| view! { <p class="upd-error" role="alert">{e}</p> })}
-                    <div class="upd-acts">
-                        {if info.can_install {
-                            view! {
-                                <button class="btn" type="button" on:click={
-                                    let version = found.version.clone();
-                                    move |_| {
-                                        // «بعداً» puts the pill away until the next start, as the pill's ×.
-                                        if !busy {
-                                            u.later.set(Some(version.clone()));
-                                        }
-                                        close();
-                                    }
-                                }>
-                                    {if busy { text::send::button::BACKGROUND } else { text::today::alerts::LATER }}
-                                </button>
-                                <button class="btn pri" type="button" disabled=busy on:click=move |_| u.install()>
-                                    {match phase {
-                                        UpdatePhase::Downloading => words::progress::RECEIVING_SHORT,
-                                        UpdatePhase::Installing => words::progress::INSTALLING,
-                                        _ => words::sheet::RESTART,
-                                    }}
-                                </button>
-                            }.into_any()
-                        } else {
-                            view! { <button class="btn pri" type="button" on:click=move |_| close()>{text::changes::DONE}</button> }.into_any()
-                        }}
+                    {if !i.can_install {
+                        view! { <p class="sub">{words::sheet::MANUAL}</p> }.into_any()
+                    } else if i.asks_password {
+                        view! { <p class="sub">{words::sheet::NEEDS_PASSWORD}</p> }.into_any()
+                    } else {
+                        ().into_any()
+                    }}
+                }
+                .into_any()
+            }
+            Stage::Downloading => view! {
+                <div class="upd-down">
+                    <div class="upd-line">
+                        <span>{words::progress::receiving(fa(&version.get_value()))}</span>
+                        <span class="sub">{move || u.info.with(|i| i.as_ref().map(progress_text))}</span>
                     </div>
+                    <Bar u/>
+                    <p class="sub">{words::sheet::THEN}</p>
                 </div>
-            </div>
+            }
+            .into_any(),
+            Stage::Installing => view! {
+                <div class="grp"><div class="row said">
+                    <span class="said-m"><span class="spin" aria-hidden="true"></span></span>
+                    <span class="lbl" role="status">{words::progress::INSTALLING}</span>
+                </div></div>
+                <p class="sub">{if info().asks_password { words::sheet::THEN_PASSWORD } else { words::sheet::THEN_RESTART }}</p>
+            }
+            .into_any(),
+            Stage::Failed(e) => view! {
+                <div class="grp"><div class="row said" role="alert">
+                    <span class="said-m bad"><Icon d=crate::icons::PROB/></span>
+                    <span class="lbl">{e}</span>
+                </div></div>
+            }
+            .into_any(),
+        }
+        };
+        let foot = move || {
+            match at.get() {
+            Stage::Ready if info().can_install => view! {
+                <button class="btn lg pri grow" type="button" data-focus="" on:click=move |_| u.install()>{words::sheet::RESTART}</button>
+                <button class="btn lg" type="button" on:click=move |_| later()>{text::today::alerts::LATER}</button>
+            }
+            .into_any(),
+            // Its signature isn't Shenavar's: trying again brings the same file.
+            Stage::Failed(e) if e == words::failed::SIGNATURE => view! {
+                <button class="btn lg pri grow" type="button" on:click=move |_| shut.then(move || crate::report::open_in(c))>{text::settings::sync::REPORT}</button>
+                <button class="btn lg" type="button" on:click=move |_| later()>{text::day::CLOSE}</button>
+            }
+            .into_any(),
+            Stage::Failed(_) => view! {
+                <button class="btn lg pri grow" type="button" on:click=move |_| u.install()>{words::sheet::AGAIN}</button>
+                <button class="btn lg" type="button" on:click=move |_| later()>{text::today::alerts::LATER}</button>
+            }
+            .into_any(),
+            _ => view! {
+                <button class="btn lg" type="button" on:click=move |_| shut.close()>{text::day::CLOSE}</button>
+            }
+            .into_any(),
+        }
+        };
+        Some(view! {
+            <Dialog title=title shut=shut width=480 class="upd" foot=Box::new(move || foot.into_any())>
+                {body}
+            </Dialog>
         })
+    }
+}
+
+/// The download's bar; without a size it runs to and fro.
+#[component]
+fn Bar(u: Updates) -> impl IntoView {
+    let width = Memo::new(move |_| u.info.with(|i| i.as_ref().and_then(percent)));
+    view! {
+        <div class="tube going" class:indeterminate=move || width.get().is_none() role="progressbar"
+            aria-label=words::settings::DOWNLOAD aria-valuemin="0" aria-valuemax="100"
+            aria-valuenow=move || width.get().map(|w| w.to_string())>
+            <span style=move || format!("width: {}%", width.get().unwrap_or(30))></span>
+        </div>
     }
 }
 
@@ -337,7 +358,7 @@ pub fn UpdateRows() -> impl IntoView {
         // The row's title is the state (the version itself is in the row above, in Settings and About).
         let (title, class) = match &found {
             Some(f) => (text::today::alerts::update(fa(&f.version)), "upd-state new"),
-            None if info.up_to_date => (words::settings::UP_TO_DATE.to_string(), "upd-state ok"),
+            None if info.up_to_date => (words::settings::LATEST.to_string(), "upd-state ok"),
             None => (words::settings::have(current), ""),
         };
         let hint = match &found {
@@ -368,7 +389,6 @@ pub fn UpdateRows() -> impl IntoView {
             }
             .into_any(),
         };
-        let width = percent(&info);
         let error = u.error.get();
         view! {
             <div class="row upd-row">
@@ -379,14 +399,9 @@ pub fn UpdateRows() -> impl IntoView {
                 <span class="acts">{acts}</span>
             </div>
             {busy.then(|| view! {
-                <div class="row upd-row-progress">
-                    <div class="upd-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100"
-                        aria-valuenow=width.map(|w| w.to_string()) aria-label=words::settings::DOWNLOAD>
-                        <span class="pill-bar" class:indeterminate=width.is_none()>
-                            <span style=format!("width: {}%", width.unwrap_or(30))></span>
-                        </span>
-                        <span class="sub">{progress_text(&info)}</span>
-                    </div>
+                <div class="row block upd-down">
+                    <Bar u/>
+                    <span class="sub">{progress_text(&info)}</span>
                 </div>
             })}
             {error.map(|e| view! { <div class="row"><span class="upd-error" role="alert">{e}</span></div> })}
@@ -411,8 +426,21 @@ mod tests {
 
     #[test]
     fn sizes_read_in_megabytes() {
-        assert_eq!(mb(0), "۰٫۰");
-        assert_eq!(mb(13 * 1024 * 1024 / 2), "۶٫۵");
+        assert_eq!(mb(0), "۰");
+        assert_eq!(mb(200_000), "۱");
+        assert_eq!(mb(12 * 1024 * 1024 + 9), "۱۲");
+    }
+
+    #[test]
+    fn the_sheet_follows_the_phase() {
+        let mut u = UpdateDto::default();
+        assert!(stage(Some(&u), None) == Stage::Ready);
+        assert!(stage(Some(&u), Some("e".into())) == Stage::Failed("e".into()));
+        // An error of the last try is over once a new one runs.
+        u.phase = UpdatePhase::Downloading;
+        assert!(stage(Some(&u), Some("e".into())) == Stage::Downloading);
+        u.phase = UpdatePhase::Installing;
+        assert!(stage(Some(&u), None) == Stage::Installing);
     }
 
     #[test]

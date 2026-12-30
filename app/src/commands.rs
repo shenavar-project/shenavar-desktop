@@ -37,6 +37,8 @@ pub struct Shell {
     pub close_to_tray: AtomicBool,
     /// Bumped each time the window is shown, so a hide still fading out knows to stop.
     pub shown: AtomicU64,
+    /// This session's windows are see-through (config `clear_window` when it started: `see_through`).
+    pub clear: bool,
     /// The workbook picked for import (`pick_excel`), kept here under its token so the UI
     /// names it instead of sending its bytes with every preview. Only the last one is kept.
     pub picked: Mutex<Option<(u32, Arc<Vec<u8>>)>>,
@@ -180,6 +182,18 @@ pub fn pair_stop(s: State<'_, Shell>) {
     s.app.pair_stop();
 }
 
+/// The phones that keep the same notes over the LAN (`AppCore::links_open` listens for them).
+#[tauri::command(rename_all = "snake_case")]
+pub fn links(s: State<'_, Shell>) -> dto::LinksDto {
+    s.app.links()
+}
+
+/// Ends the link with one phone; what it already has stays there.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn unlink(s: State<'_, Shell>, id: String) -> Res<dto::LinksDto> {
+    s.app.unlink(&id).await.map_err(dto)
+}
+
 /// A failed sync is reported in `last_error`; the cache is unchanged.
 #[tauri::command(rename_all = "snake_case")]
 pub async fn sync(s: State<'_, Shell>) -> Res<StatusDto> {
@@ -242,6 +256,68 @@ pub fn apply_title_bar(app: &AppHandle, ours: bool) -> tauri::Result<()> {
     Ok(())
 }
 
+/// The main window, as tauri.conf.json describes it. With the look «شفاف» (`clear`) the desktop shows
+/// through it, blurred where the system can do that (acrylic on Windows, vibrancy on macOS; on Linux it is
+/// up to the compositor). A window is see-through from its start or never, so another choice waits for the
+/// next one (`reopen`).
+pub fn open_main(app: &AppHandle, clear: bool) -> tauri::Result<()> {
+    let config = app
+        .config()
+        .app
+        .windows
+        .first()
+        .cloned()
+        .unwrap_or_default();
+    see_through(
+        tauri::WebviewWindowBuilder::from_config(app, &config)?,
+        clear,
+    )
+    .build()?;
+    Ok(())
+}
+
+/// Makes a window of ours see-through, and tells its page (`ui::app::apply_clear`).
+pub fn see_through<'a, M: Manager<tauri::Wry>>(
+    window: tauri::WebviewWindowBuilder<'a, tauri::Wry, M>,
+    clear: bool,
+) -> tauri::WebviewWindowBuilder<'a, tauri::Wry, M> {
+    if !clear {
+        return window;
+    }
+    let window = window
+        .transparent(true)
+        .initialization_script("window.__SHENAVAR_CLEAR__ = true;");
+    #[cfg(any(windows, target_os = "macos"))]
+    let window = {
+        use tauri::window::{Effect, EffectsBuilder};
+        #[cfg(windows)]
+        let effect = Effect::Acrylic;
+        #[cfg(target_os = "macos")]
+        let effect = Effect::UnderWindowBackground;
+        window.effects(EffectsBuilder::new().effect(effect).build())
+    };
+    window
+}
+
+/// The look «شفاف» was picked (`on`), or another one: how the window opens from the next start on.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn set_clear_window(
+    app: AppHandle,
+    s: State<'_, Shell>,
+    on: bool,
+) -> Res<dto::StartupDto> {
+    s.app.set_clear_window(on).await.map_err(dto)?;
+    startup_dto(&app, &s).await
+}
+
+/// Closes Shenavar and opens it again, for what only a new window can have.
+#[tauri::command]
+pub fn reopen(app: AppHandle) {
+    tracing::info!("reopening");
+    // A whole exit first (`restart` on this thread would skip it): the window's size is written there.
+    app.request_restart();
+}
+
 /// Settings → «نوار عنوان»: Shenavar's bar (`ours`) or the system's, at once and from now on.
 #[tauri::command(rename_all = "snake_case")]
 pub async fn set_title_bar(
@@ -271,6 +347,8 @@ async fn startup_dto(app: &AppHandle, s: &Shell) -> Res<dto::StartupDto> {
         tray: s.tray.load(Ordering::Relaxed),
         close_to_tray: s.close_to_tray.load(Ordering::Relaxed),
         own_title_bar: s.app.config().await.title_bar == store::TitleBar::Shenavar,
+        clear_window: s.app.config().await.clear_window,
+        clear_now: s.clear,
     })
 }
 
@@ -645,9 +723,11 @@ pub async fn set_notifications(s: State<'_, Shell>, on: bool) -> Res<StatusDto> 
 /// «مزاحم نشو» (asked 1405/09/28): the core keeps it; `reminder::notify` holds every notification
 /// back while it is on, and the profile's dot is red.
 #[tauri::command(rename_all = "snake_case")]
-pub async fn set_do_not_disturb(s: State<'_, Shell>, on: bool) -> Res<StatusDto> {
+pub async fn set_do_not_disturb(app: AppHandle, s: State<'_, Shell>, on: bool) -> Res<StatusDto> {
     let status = s.app.set_do_not_disturb(on).await.map_err(dto)?;
     s.quiet.store(on, Ordering::Relaxed);
+    // The tray's tick follows.
+    let _ = app.emit("quiet-changed", ());
     Ok(status)
 }
 
@@ -786,20 +866,109 @@ pub async fn note(
     Ok(day)
 }
 
-/// Remote days: the weekdays, the one-off dates (Jalali `1405/07/19` or ISO), and the reminder.
+/// One noted time of `date` alone, `None` to forget it; the other stays as the core has it, which a linked phone
+/// may have changed since the window was opened. Local only, never sent.
 #[tauri::command(rename_all = "snake_case")]
-pub async fn set_remote(
+pub async fn note_side(
+    app: AppHandle,
     s: State<'_, Shell>,
-    weekdays: Vec<domain::Weekday>,
+    date: String,
+    arrival: bool,
+    at: Option<i32>,
+) -> Res<DayDetailDto> {
+    let date = parse_date(&date).map_err(dto)?;
+    let kind = if arrival {
+        domain::PunchKind::In
+    } else {
+        domain::PunchKind::Out
+    };
+    let day = s
+        .app
+        .note_side(date, kind, at.map(domain::Minutes))
+        .await
+        .map_err(dto)?;
+    let _ = app.emit("changed", ());
+    Ok(day)
+}
+
+/// What `date` would say with these times noted; nothing is kept.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn preview_note(
+    s: State<'_, Shell>,
+    date: String,
+    arrival: Option<i32>,
+    departure: Option<i32>,
+) -> Res<dto::NotePreviewDto> {
+    let date = parse_date(&date).map_err(dto)?;
+    s.app
+        .preview_note(
+            date,
+            arrival.map(domain::Minutes),
+            departure.map(domain::Minutes),
+        )
+        .await
+        .map_err(dto)
+}
+
+/// Keeps the user's own note on `date`, or forgets it when it is blank.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn set_day_note(s: State<'_, Shell>, date: String, text: String) -> Res<DayDetailDto> {
+    let date = parse_date(&date).map_err(dto)?;
+    s.app.set_day_note(date, &text).await.map_err(dto)
+}
+
+/// Leaves these days out of the balance, or puts them back. Every screen reads again.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn set_skipped(
+    app: AppHandle,
+    s: State<'_, Shell>,
     dates: Vec<String>,
-    remind: bool,
-) -> Res<StatusDto> {
+    skipped: bool,
+) -> Res<()> {
     let dates = dates
         .iter()
         .map(|d| parse_date(d))
         .collect::<Result<Vec<_>, _>>()
         .map_err(dto)?;
-    s.app.set_remote(weekdays, dates, remind).await.map_err(dto)
+    s.app.set_skipped(&dates, skipped).await.map_err(dto)?;
+    let _ = app.emit("changed", ());
+    Ok(())
+}
+
+/// The notifications given, newest first (the bell on Today).
+#[tauri::command(rename_all = "snake_case")]
+pub async fn notices(s: State<'_, Shell>) -> Res<dto::NoticesDto> {
+    s.app.notices().await.map_err(dto)
+}
+
+/// Marks one notification read, or all of them.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn read_notices(s: State<'_, Shell>, id: Option<i64>) -> Res<dto::NoticesDto> {
+    s.app.read_notices(id).await.map_err(dto)
+}
+
+/// Remote days: the weekdays and the reminder. The one-off dates stay as they are (`set_remote_day`).
+#[tauri::command(rename_all = "snake_case")]
+pub async fn set_remote(
+    s: State<'_, Shell>,
+    weekdays: Vec<domain::Weekday>,
+    remind: bool,
+) -> Res<StatusDto> {
+    s.app.set_remote(weekdays, None, remind).await.map_err(dto)
+}
+
+/// One work day remote, or at the office, whatever its weekday says.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn set_remote_day(
+    app: AppHandle,
+    s: State<'_, Shell>,
+    date: String,
+    remote: bool,
+) -> Res<StatusDto> {
+    let date = parse_date(&date).map_err(dto)?;
+    let status = s.app.set_remote_day(date, remote).await.map_err(dto)?;
+    let _ = app.emit("changed", ());
+    Ok(status)
 }
 
 /// Today imagined with `arrival` and `departure` (minutes since midnight): the simulator.
@@ -1117,10 +1286,7 @@ pub async fn pick_excel(app: AppHandle, s: State<'_, Shell>) -> Res<Option<dto::
     .map_err(|e| internal(format!("reading the file: {e}")))?
     .map_err(|()| bad(text::files::problem::EXCEL_TOO_BIG))?;
     // Only the sheet names now; rows are read once a sheet is chosen (`import_preview`).
-    let sheets = s
-        .app
-        .import_sheets(&bytes)
-        .map_err(|_| bad(text::files::problem::EXCEL_UNREAD))?;
+    let sheets = s.app.import_sheets(&bytes).map_err(dto)?;
     let mut picked = s.picked.lock().expect("not poisoned");
     let token = picked.as_ref().map_or(1, |(t, _)| t.wrapping_add(1));
     *picked = Some((token, Arc::new(bytes)));
@@ -1198,6 +1364,23 @@ pub async fn open_contact(s: State<'_, Shell>, via: dto::ReportVia) -> Res<bool>
     };
     Ok(
         tokio::task::spawn_blocking(move || app_core::diagnostics::open_url(&url))
+            .await
+            .unwrap_or(false),
+    )
+}
+
+/// Shows one of the app's own files in the file manager. Returns whether something opened.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn reveal_own(s: State<'_, Shell>, which: dto::OwnFile) -> Res<bool> {
+    let paths = s.app.paths();
+    let file = match which {
+        dto::OwnFile::Settings => paths.config.clone(),
+        dto::OwnFile::Data => paths.db.clone(),
+        // A name inside it: the folder opens, not the one it is in.
+        dto::OwnFile::Logs => s.log_dir.join("."),
+    };
+    Ok(
+        tokio::task::spawn_blocking(move || app_core::diagnostics::reveal(&file))
             .await
             .unwrap_or(false),
     )

@@ -16,45 +16,31 @@
 //! can go as one telework mission instead (1405/09/07): one switch above the rows, starting from
 //! Settings' choice (`StatusDto::remote_as_mission`), turns every such row into a mission.
 
+mod pill;
+mod sheet;
+
 use domain::{Date, Minutes};
-use dto::{DayState, ErrorCode, ImportCheck, PunchKind, RequestDto, RequestPreviewDto};
+use dto::{ErrorCode, ImportCheck, PunchKind, RequestDto};
 use leptos::prelude::*;
-use leptos::task::spawn_local;
 use text::send as words;
 
-use crate::api;
-use crate::app::{Icon, ctx};
-use crate::fields::{ClockInput, Switch};
-use crate::format::{self, balance, clock, day_month, period_title, result_text, weekday_name};
+use crate::app::ctx;
+use crate::format::clock;
 use crate::noted::parse_clock;
-use crate::status::{reason_text, request_text};
 
-const ICON_SERVER: &str = "M4 6h16v5H4zM4 13h16v5H4zM7.5 8.5h.01M7.5 15.5h.01";
-const ICON_CHECK: &str = "M5 12l5 5 9-10";
-const ICON_X: &str = "M6 6l12 12M18 6L6 18";
-const ICON_UNDO: &str = "M9 14L4 9l5-5M4 9h11a5 5 0 0 1 0 10h-3";
-const ICON_WARN: &str = "M12 3.5l9 16H3zM12 10v4M12 16.8v.2";
-pub(crate) const ICON_SEND: &str = "M4 12l16-8-6 16-2.5-6.5z";
-const ICON_ARROW: &str = "M19 12H5M11 6l-6 6 6 6";
-const ICON_UP: &str = "M12 19V5M5 12l7-7 7 7";
-/// A chevron down: the sheet folds away to the pill at the window's foot.
-const ICON_AWAY: &str = "M6 9l6 6 6-6";
-/// An eye: see the requests being sent.
-const ICON_EYE: &str = "M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z";
-/// A briefcase: a mission.
-const ICON_MISSION: &str = "M4 8h16v11H4zM9 8V5.5h6V8M4 13h16";
+pub use pill::{QueuePill, SendPill};
+pub use sheet::SendDialog;
 
 /// The dialog's content while it is open.
 #[derive(Clone, Default)]
 pub struct Batch {
+    /// Said instead of «ارسال n درخواست» («ثبت سریع ورود و خروج»); empty otherwise.
     pub title: String,
     pub requests: Vec<RequestDto>,
     /// `after[i] = Some(j)`: request `i` goes only once request `j` (listed before it) went;
     /// else it is skipped. Withdrawing what an edit replaces waits for its replacement, so a
     /// failed send never leaves neither.
     pub after: Vec<Option<usize>>,
-    /// A line under the intro: how the requests were made (e.g. by «ثبت سریع»).
-    pub lead: Option<String>,
     /// A word per day on where its times come from («ورود ۸:۱۰ در سامانه هست»).
     pub hints: Vec<(Date, String)>,
     /// Days left out, each with why (shown folded).
@@ -69,6 +55,19 @@ pub struct Batch {
     /// land on a day still to come, or put an exit before the day's entry. Otherwise (a request from the
     /// Requests page, which may be a day's second pair) the checks are only warnings.
     pub strict: bool,
+    /// Run once the dialog closes with every request in: the form that made it is done with.
+    pub done: Option<Callback<()>>,
+    /// The request a withdrawal takes back: its card says what it was, not only its number.
+    pub was: Option<RequestDto>,
+    /// The connected system can't take this batch: the dialog only says so.
+    pub refused: Option<Refused>,
+}
+
+/// What the connected system doesn't take from the app.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Refused {
+    Submit,
+    Withdraw,
 }
 
 /// A request put aside on the Requests page («افزودن به صف») instead of sent at once: it goes
@@ -84,34 +83,21 @@ pub fn queued(c: crate::app::Ctx) -> usize {
     c.queue.with(|q| q.iter().map(|x| x.requests.len()).sum())
 }
 
-impl Queued {
-    /// What the row says: the request in the words the send dialog uses.
-    pub fn label(&self) -> String {
-        self.requests
-            .iter()
-            .map(request_text)
-            .collect::<Vec<_>>()
-            .join(text::common::LIST_COMMA)
-    }
-}
-
-/// Opens the confirm dialog for `requests`; `false` when it didn't open (one is already up, or
-/// the system can't take them).
-pub fn confirm(title: impl Into<String>, requests: Vec<RequestDto>) -> bool {
-    let after = vec![None; requests.len()];
-    confirm_after(title, requests, after)
-}
-
-/// `confirm`, with `after` (`Batch::after`).
-pub fn confirm_after(
-    title: impl Into<String>,
-    requests: Vec<RequestDto>,
-    after: Vec<Option<usize>>,
-) -> bool {
+/// Opens the confirm dialog for `requests`; `false` when it didn't open (one is already up).
+pub fn confirm(requests: Vec<RequestDto>) -> bool {
     open(Batch {
-        title: title.into(),
+        after: vec![None; requests.len()],
         requests,
-        after,
+        ..Batch::default()
+    })
+}
+
+/// Opens the confirm dialog to take back `was`, a request still waiting, with `withdraw`.
+pub fn withdraw(was: RequestDto, withdraw: RequestDto) -> bool {
+    open(Batch {
+        requests: vec![withdraw],
+        after: vec![None],
+        was: Some(was),
         ..Batch::default()
     })
 }
@@ -123,22 +109,21 @@ pub fn open(batch: Batch) -> bool {
 
 /// `open`, with the context taken beforehand: for a `spawn_local` task, where `ctx()` panics.
 /// While another batch is still being sent in the background, says so instead.
-pub fn open_in(c: crate::app::Ctx, batch: Batch) -> bool {
+pub fn open_in(c: crate::app::Ctx, mut batch: Batch) -> bool {
     if batch.requests.is_empty() {
         return false;
     }
-    // Say what the system can't do here, not after the dialog failed.
-    if matches!(c.status.get_untracked(), Some(Ok(s)) if !s.can_submit) {
-        crate::app::toast_to(c.toast, words::refused::CANNOT_SUBMIT);
-        return false;
-    }
-    // A withdrawal, or an edit (a new request, then the old one withdrawn), needs a system that
-    // withdraws: without it the new request would go in and the old one stay, two on the account.
-    if batch.requests.iter().any(is_withdrawal)
-        && matches!(c.status.get_untracked(), Some(Ok(s)) if !s.can_withdraw)
-    {
-        crate::app::toast_to(c.toast, words::refused::CANNOT_WITHDRAW);
-        return false;
+    // What the system can't do is said before anything is tried. A withdrawal, or an edit (a new
+    // request, then the old one withdrawn), needs a system that withdraws: without it the new request
+    // would go in and the old one stay, two on the account.
+    if let Some(Ok(s)) = c.status.get_untracked() {
+        batch.refused = if !s.can_submit {
+            Some(Refused::Submit)
+        } else if !s.can_withdraw && batch.requests.iter().any(is_withdrawal) {
+            Some(Refused::Withdraw)
+        } else {
+            None
+        };
     }
     let open = c.send.get_untracked().is_some();
     let away = c.send_away.get_untracked();
@@ -165,20 +150,142 @@ pub fn can_open(c: crate::app::Ctx) -> bool {
     c.send.with(Option::is_none) || (c.send_away.get() && !c.send_busy.get())
 }
 
-#[derive(Clone, PartialEq)]
-enum State {
+#[derive(Clone, PartialEq, Debug)]
+pub enum State {
     Waiting,
     Sending,
     Sent(String),
     /// Not sent: the request it waits for (`Batch::after`) didn't go. Sent again with it.
     Skipped,
-    /// `again`: it never reached the system (no connection, or the server failed), so it can be
-    /// sent again from here. An `unconfirmed` one may exist: look in the system first.
-    Failed {
-        text: String,
-        unconfirmed: bool,
-        again: bool,
-    },
+    Failed(Why, String),
+}
+
+/// Why a request didn't go in.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Why {
+    /// It never reached the system: no connection. Can be sent again from here.
+    Offline,
+    /// The system failed over it. Can be sent again from here.
+    Server,
+    /// It went, but isn't in the archive: it may exist, so look in the system first.
+    Unclear,
+    Refused,
+}
+
+impl State {
+    fn failed(e: &dto::ErrorDto) -> State {
+        let why = match e.code {
+            ErrorCode::Unconfirmed => Why::Unclear,
+            ErrorCode::Network => Why::Offline,
+            ErrorCode::Server => Why::Server,
+            _ => Why::Refused,
+        };
+        State::Failed(why, crate::api::error_text(e))
+    }
+
+    /// «ارسال دوباره» sends it once more.
+    fn again(&self) -> bool {
+        matches!(
+            self,
+            State::Skipped | State::Failed(Why::Offline | Why::Server, _)
+        )
+    }
+}
+
+/// Where a batch stands.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Phase {
+    /// Being looked at; nothing has gone.
+    Ask,
+    /// The system can't take it.
+    Refused,
+    Sending,
+    AllIn,
+    Partly,
+    /// One may or may not be in.
+    Unclear,
+    /// None reached the system.
+    Offline,
+}
+
+fn phase(states: &[State], busy: bool) -> Phase {
+    let any = |f: fn(&State) -> bool| states.iter().any(f);
+    if states.is_empty() {
+        Phase::Ask
+    } else if busy {
+        Phase::Sending
+    } else if states.iter().all(|s| matches!(s, State::Sent(_))) {
+        Phase::AllIn
+    } else if any(|s| matches!(s, State::Failed(Why::Unclear, _))) {
+        Phase::Unclear
+    } else if any(|s| matches!(s, State::Failed(Why::Offline, _)))
+        && !any(|s| {
+            matches!(
+                s,
+                State::Sent(_) | State::Failed(Why::Server | Why::Refused, _)
+            )
+        })
+    {
+        Phase::Offline
+    } else {
+        Phase::Partly
+    }
+}
+
+/// What a batch does, for its words.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Does {
+    File,
+    Withdraw,
+    /// A new request in place of one that waits.
+    Edit,
+}
+
+fn does(reqs: &[RequestDto]) -> Does {
+    if !reqs.is_empty() && reqs.iter().all(is_withdrawal) {
+        Does::Withdraw
+    } else if reqs
+        .iter()
+        .any(|r| is_withdrawal(r) || matches!(r, RequestDto::Edit { .. }))
+    {
+        Does::Edit
+    } else {
+        Does::File
+    }
+}
+
+/// The title once a batch ended: «۲ درخواست ثبت‌شده», «۱ ثبت‌شده · ۱ ثبت‌نشده».
+fn ended(states: &[State], does: Does) -> String {
+    use crate::format::num;
+    use words::done as w;
+    let n = states.len();
+    let count = |f: fn(&State) -> bool| states.iter().filter(|s| f(s)).count();
+    let ok = count(|s| matches!(s, State::Sent(_)));
+    let unclear = count(|s| matches!(s, State::Failed(Why::Unclear, _)));
+    match (phase(states, false), does) {
+        (Phase::AllIn, Does::Edit) => w::EDITED.into(),
+        (Phase::AllIn, Does::Withdraw) => w::withdrawn(num(n)),
+        (Phase::AllIn, Does::File) => w::filed(num(n)),
+        (Phase::Offline, _) => w::OFFLINE.into(),
+        _ => {
+            let bad = n - ok - unclear;
+            type Says = fn(String) -> String;
+            let (good, wrong): (Says, Says) = if does == Does::Withdraw {
+                (|n| w::ok_withdrawn(n), |n| w::bad_withdrawn(n))
+            } else {
+                (|n| w::ok(n), |n| w::bad(n))
+            };
+            [
+                (ok > 0).then(|| good(num(ok))),
+                (bad > 0).then(|| wrong(num(bad))),
+                (unclear > 0).then(|| w::unclear(num(unclear))),
+            ]
+            .into_iter()
+            .flatten()
+            .collect::<Vec<_>>()
+            .join(" · ")
+        }
+    }
 }
 
 /// Whether `base_url` is a local test server (the mock) rather than the real system.
@@ -535,660 +642,6 @@ fn check_text(c: ImportCheck) -> &'static str {
     }
 }
 
-fn slot_word(s: Slot) -> &'static str {
-    match s {
-        Slot::Entry => text::calendar::table::column::ENTRY,
-        Slot::Exit => text::calendar::table::column::EXIT,
-        Slot::EntryOld => words::row::WITHDRAW_ENTRY,
-        Slot::ExitOld => words::row::WITHDRAW_EXIT,
-        Slot::Leave => text::calendar::cell::LEAVE,
-        Slot::Mission => words::row::MISSION,
-        Slot::Fixed(_) => "",
-    }
-}
-
-/// `یکشنبه ۱۹ مهر`.
-fn day_name(d: Date) -> (String, String) {
-    (weekday_name(d.weekday()).to_string(), day_month(d.jalali()))
-}
-
-/// One status, as a dot (or a spinner) and a word. Re-made when it changes, so it pops in.
-fn status_view(s: Option<State>, withdraws: bool) -> AnyView {
-    match s {
-        None | Some(State::Waiting) => {
-            view! { <span class="st sst"><span class="dot ready"></span>{words::result::READY}</span> }.into_any()
-        }
-        Some(State::Sending) => view! {
-            <span class="st sst"><span class="spin" aria-hidden="true"></span>{words::result::SENDING}</span>
-        }
-        .into_any(),
-        Some(State::Sent(_)) if withdraws => view! {
-            <span class="st sst ok"><span class="dot approved"></span>{words::result::WITHDRAWN}</span>
-        }
-        .into_any(),
-        Some(State::Sent(id)) => view! {
-            <span class="st sst ok"><span class="tick"><Icon d=ICON_CHECK/></span>{words::result::FILED}
-                <span class="sub">{words::result::sheet(format::fa(&id))}</span></span>
-        }
-        .into_any(),
-        Some(State::Skipped) => {
-            view! { <span class="st sst"><span class="dot none-ring"></span>{words::result::NOT_SENT}</span> }
-                .into_any()
-        }
-        Some(State::Failed {
-            unconfirmed: true, ..
-        }) => view! { <span class="st sst unk"><span class="dot pending"></span>{words::result::UNKNOWN}</span> }
-            .into_any(),
-        Some(State::Failed { .. }) if withdraws => {
-            view! { <span class="st sst bad"><span class="dot rejected"></span>{words::result::NOT_WITHDRAWN}</span> }
-                .into_any()
-        }
-        Some(State::Failed { .. }) => {
-            view! { <span class="st sst bad"><span class="dot rejected"></span>{words::result::NOT_FILED}</span> }
-                .into_any()
-        }
-    }
-}
-
-/// The row's class for its states: lit green once all went, red when one didn't.
-fn row_mood(states: &[State]) -> &'static str {
-    if states.is_empty() {
-        ""
-    } else if states.iter().all(|s| matches!(s, State::Sent(_))) {
-        " ok"
-    } else if states.iter().any(|s| matches!(s, State::Failed { .. })) {
-        " bad"
-    } else if states.contains(&State::Sending) {
-        " busy"
-    } else {
-        ""
-    }
-}
-
-/// Mounted once for the whole app; shows while `ctx().send` is set.
-#[component]
-pub fn SendDialog() -> impl IntoView {
-    let c = ctx();
-    let states = RwSignal::new(Vec::<State>::new());
-    // Shared, so `open_in` can tell a finished batch put away from one still sending.
-    let busy = c.send_busy;
-    // The plan last sent: what «ارسال دوباره» resends from, and what the rows show states of.
-    let sent = StoredValue::new(None::<Plan>);
-
-    let close = move || {
-        if busy.get_untracked() {
-            // Still sending: put it away instead; the sending goes on.
-            c.send_away.set(true);
-            return;
-        }
-        // A canceled batch from the queue leaves the queue as it was: it empties only when
-        // the batch starts sending (below), so nothing queued is lost to a cancel.
-        c.send.set(None);
-        c.send_away.set(false);
-        states.set(Vec::new());
-        sent.set_value(None);
-    };
-    let away = move || c.send_away.set(true);
-    // A new batch over a finished one put away (`open_in`): its rows start unsent.
-    Effect::new(move |first: Option<()>| {
-        c.send_gen.track();
-        if first.is_some() {
-            states.set(Vec::new());
-            sent.set_value(None);
-        }
-    });
-    let back = move || c.send_away.set(false);
-    let _esc = window_event_listener(leptos::ev::keydown, move |e| {
-        if e.key() == "Escape" && c.send.get_untracked().is_some() && !c.send_away.get_untracked() {
-            close();
-        }
-    });
-
-    // Sends `p`, or (`again`) only the requests of the last plan that failed before reaching
-    // the system.
-    let send = move |p: Option<Plan>, again: bool| {
-        if busy.get_untracked() {
-            return;
-        }
-        let p = if again { sent.get_value() } else { p };
-        let Some(p) = p else {
-            return;
-        };
-        // A queue sent from here is done with: it lives in the dialog from now on.
-        if c.send.with(|b| b.as_ref().is_some_and(|b| b.from_queue)) {
-            c.queue.set(Vec::new());
-        }
-        let which: Vec<usize> = if again {
-            let s = states.get_untracked();
-            (0..p.requests.len())
-                .filter(|&i| {
-                    matches!(
-                        s.get(i),
-                        Some(State::Failed { again: true, .. } | State::Skipped)
-                    )
-                })
-                .collect()
-        } else {
-            (0..p.requests.len()).collect()
-        };
-        busy.set(true);
-        if again {
-            states.update(|s| which.iter().for_each(|&i| s[i] = State::Waiting));
-        } else {
-            sent.set_value(Some(p.clone()));
-            states.set(vec![State::Waiting; p.requests.len()]);
-        }
-        spawn_local(async move {
-            for i in which {
-                let req = &p.requests[i];
-                let waits = p.after.get(i).copied().flatten();
-                if waits.is_some_and(|j| {
-                    !matches!(
-                        states.try_get_untracked().and_then(|s| s.get(j).cloned()),
-                        Some(State::Sent(_))
-                    )
-                }) {
-                    states.try_update(|s| s[i] = State::Skipped);
-                    continue;
-                }
-                states.try_update(|s| s[i] = State::Sending);
-                let state = match api::submit(req).await {
-                    Ok(r) => State::Sent(r.id),
-                    Err(e) => State::Failed {
-                        unconfirmed: e.code == ErrorCode::Unconfirmed,
-                        again: matches!(e.code, ErrorCode::Network | ErrorCode::Server),
-                        text: api::error_text(&e),
-                    },
-                };
-                states.try_update(|s| s[i] = state);
-            }
-            busy.try_set(false);
-            c.refresh();
-            // Finished while put away: a native notification too, if the window isn't in view.
-            if c.send_away.try_get_untracked() == Some(true)
-                && let Some(s) = states.try_get_untracked()
-            {
-                let (title, body) = done_text(&s);
-                let _ = api::notify_send_done(&title, &body).await;
-            }
-        });
-    };
-
-    let dialog = move || {
-        c.send.get().map(|b| {
-            let base_url = match c.status.get_untracked() {
-                Some(Ok(s)) => s.base_url,
-                _ => String::new(),
-            };
-            let local = is_local(&base_url);
-            // Which days may go as a mission, and where the switch starts (Settings).
-            let (can_mission, remote_days, remote_dates, mission_first) = match c.status.get_untracked() {
-                Some(Ok(s)) => (s.can_mission, s.remote_weekdays, s.remote_dates, s.remote_as_mission),
-                _ => (false, Vec::new(), Vec::new(), false),
-            };
-            let mission = RwSignal::new(mission_first);
-            let remote = move |d: Date| {
-                can_mission && (remote_days.contains(&d.weekday()) || remote_dates.contains(&d))
-            };
-            let rows = StoredValue::new(rows_of(&b, remote, mission));
-            let missions = rows.with_value(|r| {
-                r.iter()
-                    .filter(|x| matches!(x, Row::Day(d) if d.can_be_mission()))
-                    .count()
-            });
-            let editable = rows.with_value(|r| r.iter().any(|x| matches!(x, Row::Day(_))));
-            let planned = Memo::new(move |_| rows.with_value(|r| plan(r)));
-            let strict = b.strict;
-            let started = move || !states.get().is_empty();
-            let done = move || started() && !busy.get();
-
-            // The preview of what the rows would do, with the plan it was made for.
-            let preview = RwSignal::new(None::<(Plan, Result<RequestPreviewDto, dto::ErrorDto>)>);
-            let generation = StoredValue::new(0u32);
-            Effect::new(move |_| {
-                // Again after a sync too: what the system has may have changed meanwhile.
-                c.epoch.track();
-                let Ok(p) = planned.get() else {
-                    return;
-                };
-                if !states.get_untracked().is_empty() {
-                    return;
-                }
-                generation.update_value(|g| *g += 1);
-                let mine = generation.get_value();
-                spawn_local(async move {
-                    let r = api::preview_requests(&p.requests, strict).await;
-                    if generation.try_get_value() == Some(mine) {
-                        preview.try_set(Some((p, r)));
-                    }
-                });
-            });
-
-            let shown_plan = move || {
-                if started() {
-                    sent.get_value()
-                } else {
-                    planned.get().ok()
-                }
-            };
-            let counts = move || {
-                let s = states.get();
-                let sent_n = s.iter().filter(|x| matches!(x, State::Sent(_))).count();
-                let failed = s
-                    .iter()
-                    .filter(|x| matches!(x, State::Failed { unconfirmed: false, .. }))
-                    .count();
-                let unknown = s
-                    .iter()
-                    .filter(|x| matches!(x, State::Failed { unconfirmed: true, .. }))
-                    .count();
-                let finished = s
-                    .iter()
-                    .filter(|x| !matches!(x, State::Waiting | State::Sending))
-                    .count();
-                (s.len(), finished, sent_n, failed, unknown)
-            };
-            let resend = move || {
-                states
-                    .get()
-                    .iter()
-                    .filter(|s| matches!(s, State::Failed { again: true, .. } | State::Skipped))
-                    .count()
-            };
-            let total = move || shown_plan().map_or(0, |p| p.requests.len());
-            let days = move || {
-                rows.with_value(|r| {
-                    r.iter()
-                        .filter(|x| matches!(x, Row::Day(_)) && !x.removed().get())
-                        .count()
-                })
-            };
-            let title = {
-                let t = b.title.clone();
-                move || {
-                    let (n, _, ok, bad, unk) = counts();
-                    if busy.get() {
-                        words::result::SENDING.to_string()
-                    } else if n > 0 && ok == n {
-                        if n == 1 {
-                            words::done::ONE_FILED.into()
-                        } else {
-                            words::done::filed(format::num(n))
-                        }
-                    } else if n > 0 {
-                        let mut parts = Vec::new();
-                        if ok > 0 {
-                            parts.push(words::done::ok(format::num(ok)));
-                        }
-                        if bad > 0 {
-                            parts.push(words::done::bad(format::num(bad)));
-                        }
-                        if unk > 0 {
-                            parts.push(words::done::unclear(format::num(unk)));
-                        }
-                        parts.join(text::common::LIST_COMMA)
-                    } else {
-                        t.clone()
-                    }
-                }
-            };
-            let intro = move || {
-                if started() {
-                    words::done::WHERE_TO_LOOK.to_string()
-                } else {
-                    let n = total();
-                    let what = if n == 1 {
-                        words::intro::ONE.to_string()
-                    } else {
-                        words::intro::requests(format::num(n))
-                    };
-                    let edit = if editable {
-                        words::intro::EDIT_HINT
-                    } else {
-                        ""
-                    };
-                    words::intro::Text { what, edit }.to_string()
-                }
-            };
-
-            let row_views = rows.with_value(|all| {
-                all.iter()
-                    .cloned()
-                    .enumerate()
-                    .map(|(r, row)| row_view(r, row, RowCtx { started: Signal::derive(started), states, sent, preview, planned, strict }))
-                    .collect_view()
-            });
-
-            let unknown_note = move || {
-                let p = sent.get_value()?;
-                let s = states.get();
-                let k = s.iter().position(|x| matches!(x, State::Failed { unconfirmed: true, .. }))?;
-                Some(view! {
-                    <div class="snote warn" role="status">
-                        <Icon d=ICON_WARN/>
-                        <span>{words::warning::unclear(request_text(&p.requests[k]))}</span>
-                    </div>
-                })
-            };
-            // Why «ارسال» waits: a time that doesn't read, or (strict) a request that can't go,
-            // or a preview not yet made for these rows.
-            let invalid = move || -> Option<String> {
-                let p = match planned.get() {
-                    Err((_, why)) => return Some(why.to_string()),
-                    Ok(p) => p,
-                };
-                if !strict {
-                    return None;
-                }
-                match preview.get() {
-                    Some((q, Ok(v))) if q == p => v
-                        .checks
-                        .iter()
-                        .any(|c| *c != ImportCheck::Ok)
-                        .then(|| words::warning::FIX_RED.to_string()),
-                    Some((q, Err(e))) if q == p => Some(api::error_text(&e)),
-                    _ => Some(String::new()),
-                }
-            };
-            let progress = move || {
-                let (n, finished, ..) = counts();
-                if n == 0 { 0.0 } else { finished as f64 / n as f64 * 100.0 }
-            };
-            // The checks of the rows as they are now haven't come back yet.
-            let checking = move || {
-                !started()
-                    && planned.get().is_ok_and(|p| !matches!(preview.get(), Some((q, _)) if q == p))
-            };
-
-            // Focus goes into the dialog when it opens, and Tab stays in it.
-            let sheet = NodeRef::<leptos::html::Div>::new();
-            Effect::new(move |_| {
-                if let Some(el) = sheet.get() {
-                    let _ = el.focus();
-                }
-            });
-            let trap = move |e: leptos::ev::KeyboardEvent| {
-                if e.key() == "Tab"
-                    && let Some(el) = sheet.get_untracked()
-                {
-                    keep_focus_in(&el, &e);
-                }
-            };
-            let lead = b.lead.clone();
-            let warning = b.warning.clone();
-            let left_out = b.left_out.clone();
-
-            view! {
-                <div class="modal-bg" class:away=move || c.send_away.get()
-                    prop:inert=move || c.send_away.get() on:click=move |_| close()>
-                    <div class="modal sheet" role="dialog" aria-modal="true" aria-labelledby="send-title"
-                        tabindex="-1" node_ref=sheet on:keydown=trap
-                        class:sending=move || busy.get()
-                        on:click=|e| e.stop_propagation()>
-                        <div class="pbar" class:on=move || started() aria-hidden="true">
-                            <span style=move || format!("width: {:.1}%", progress())></span>
-                        </div>
-                        <header class="stack" style="gap: 8px">
-                            <h2 id="send-title" class="mt sheet-title">
-                                {move || done().then(|| {
-                                    let (n, _, ok, ..) = counts();
-                                    let all = n > 0 && ok == n;
-                                    view! { <span class=if all { "badge-ok" } else { "badge-part" } aria-hidden="true"><Icon d=if all { ICON_CHECK } else { ICON_WARN }/>{all.then(crate::art::burst)}</span> }
-                                })}
-                                {title}
-                            </h2>
-                            <p class="sub">{intro}</p>
-                            {lead.map(|l| view! { <p class="sub slead">{l}</p> })}
-                        </header>
-
-                        <div class=if local { "srv test" } else { "srv real" }>
-                            <Icon d=ICON_SERVER/>
-                            <span class="srv-t">
-                                <span class="srv-n"><span class="dot"></span>{if local { words::server::TEST } else { words::server::SYSTEM }}</span>
-                                <span class="ltr srv-a">{base_url.clone()}</span>
-                            </span>
-                            {local.then(|| view! { <span class="srv-note">{words::server::TEST_NOTE}</span> })}
-                        </div>
-
-                        {warning.map(|w| view! { <div class="snote warn" role="status"><Icon d=ICON_WARN/><span>{w}</span></div> })}
-
-                        <div>
-                            <div class="cap">
-                                <span>{move || if started() { text::calendar::table::column::RESULT.to_string() } else if editable { text::common::duration::days(format::num(days())) } else { text::issues::group::REQUESTS.to_string() }}</span>
-                                <span class="sub" style="font-size: 12px">{move || words::intro::requests(format::num(total()))}</span>
-                            </div>
-                            {(missions > 0).then(|| view! {
-                                <div class="smission" class:on=move || mission.get() class:hidden=started>
-                                    <span class="smission-ico" aria-hidden="true"><Icon d=ICON_MISSION/></span>
-                                    <span class="stack grow" style="gap: 2px">
-                                        <span class="v">{words::remote::AS_MISSION}</span>
-                                        <span class="sub">{move || if mission.get() {
-                                            if missions == 1 { words::remote::ONE_DAY.to_string() } else { words::remote::days(format::num(missions)) }
-                                        } else {
-                                            words::remote::OFF.to_string()
-                                        }}</span>
-                                    </span>
-                                    <Switch on=Signal::derive(move || mission.get()) label=words::remote::AS_MISSION
-                                        set=Callback::new(move |on| mission.set(on)) disabled=Signal::derive(started)/>
-                                </div>
-                            })}
-                            <div class="grp srows" class:checking=checking aria-busy=move || checking().to_string()>{row_views}</div>
-                        </div>
-
-                        {move || balance_view(preview.get(), started())}
-
-                        {(!left_out.is_empty()).then(|| view! {
-                            <details class="more sleft">
-                                <summary>{words::section::left_out(format::num(left_out.len()))}</summary>
-                                <div class="grp">
-                                    {left_out.iter().map(|l| view! { <div class="row"><span class="sub">{l.clone()}</span></div> }).collect_view()}
-                                </div>
-                            </details>
-                        })}
-
-                        {unknown_note}
-
-                        <div class="acts" style="justify-content: flex-end; align-items: center">
-                            {move || invalid().filter(|why| !started() && !why.is_empty()).map(|why| view! { <span class="diff sinv" style="margin-inline-end: auto">{why}</span> })}
-                            {move || (checking() && invalid().is_none_or(|w| w.is_empty())).then(|| view! {
-                                <span class="st scheck" style="margin-inline-end: auto"><span class="spin" aria-hidden="true"></span>{words::button::CHECKING_SYSTEM}</span>
-                            })}
-                            {move || if done() {
-                                view! {
-                                    <Show when=move || resend() != 0>
-                                        <button class="btn" type="button" style="margin-inline-end: auto"
-                                            title=words::button::RESEND_NOTE
-                                            on:click=move |_| send(None, true)>
-                                            {move || if resend() == 1 { words::button::RESEND.to_string() } else { words::button::resend_n(format::num(resend())) }}
-                                        </button>
-                                    </Show>
-                                    <button class="btn pri" type="button" on:click=move |_| close()>{text::day::CLOSE}</button>
-                                }.into_any()
-                            } else {
-                                view! {
-                                    {move || if busy.get() {
-                                        // The sending goes on; the window is free meanwhile.
-                                        view! {
-                                            <button class="btn away-btn" type="button" title=words::button::BACKGROUND_NOTE
-                                                on:click=move |_| away()>
-                                                <Icon d=ICON_AWAY/>{words::button::BACKGROUND}
-                                            </button>
-                                        }.into_any()
-                                    } else {
-                                        view! { <button class="btn" type="button" on:click=move |_| close()>{text::calendar::menu::CANCEL}</button> }.into_any()
-                                    }}
-                                    <button class="btn pri send-btn" type="button"
-                                        disabled=move || busy.get() || invalid().is_some() || planned.get().map_or(true, |p| p.requests.is_empty())
-                                        on:click=move |_| send(planned.get_untracked().ok(), false)>
-                                        {move || if busy.get() {
-                                            view! { <span class="spin light" aria-hidden="true"></span>{words::result::SENDING} }.into_any()
-                                        } else if strict && checking() {
-                                            view! { <span class="spin light" aria-hidden="true"></span>{words::button::CHECKING} }.into_any()
-                                        } else {
-                                            view! { <Icon d=ICON_SEND/>{if total() == 1 { text::requests::form::TITLE.to_string() } else { words::button::send_n(format::num(total())) }} }.into_any()
-                                        }}
-                                    </button>
-                                }.into_any()
-                            }}
-                        </div>
-                    </div>
-                </div>
-            }
-        })
-    };
-
-    // While the sheet is put away: a pill at the foot of the window, with the progress, then the
-    // result; pressing it brings the sheet back.
-    let pill = move || {
-        (c.send.with(Option::is_some) && c.send_away.get()).then(|| {
-            let progress = move || {
-                let s = states.get();
-                let done = s.iter().filter(|x| !matches!(x, State::Waiting | State::Sending)).count();
-                (done, s.len())
-            };
-            let label = move || {
-                let (done, n) = progress();
-                if busy.get() {
-                    words::button::Sending { n: format::num((done + 1).min(n)), total: format::num(n) }.to_string()
-                } else {
-                    done_text(&states.get()).0
-                }
-            };
-            let all_ok = move || {
-                let s = states.get();
-                !s.is_empty() && s.iter().all(|x| matches!(x, State::Sent(_)))
-            };
-            view! {
-                <div class="send-pill" class:done=move || !busy.get() class:ok=all_ok role="status" aria-live="polite">
-                    <button class="send-pill-main" type="button" on:click=move |_| back() title=words::button::SEE_REQUESTS>
-                        {move || if busy.get() {
-                            view! { <span class="spin" aria-hidden="true"></span> }.into_any()
-                        } else {
-                            view! { <span class=if all_ok() { "badge-ok" } else { "badge-part" } aria-hidden="true"><Icon d=if all_ok() { ICON_CHECK } else { ICON_WARN }/>{all_ok().then(crate::art::burst)}</span> }.into_any()
-                        }}
-                        <span class="send-pill-t">
-                            <span>{label}</span>
-                            <span class="pill-bar" aria-hidden="true">
-                                <span style=move || { let (d, n) = progress(); format!("width: {:.1}%", if n == 0 { 0.0 } else { d as f64 / n as f64 * 100.0 }) }></span>
-                            </span>
-                        </span>
-                        {move || if busy.get() {
-                            view! { <span class="pill-eye" aria-hidden="true"><Icon d=ICON_EYE/></span> }.into_any()
-                        } else {
-                            view! { <span class="sub">{text::calendar::table::column::RESULT}</span> }.into_any()
-                        }}
-                    </button>
-                    <Show when=move || !busy.get()>
-                        <button class="ibtn" type="button" aria-label=text::day::CLOSE on:click=move |_| close()><Icon d=ICON_X/></button>
-                    </Show>
-                </div>
-            }
-        })
-    };
-    view! { {dialog} {pill} }
-}
-
-/// A floating box at the foot of the window while requests are queued («افزودن به صف») from
-/// a form away from Requests (the calendar's day panel): how many are waiting, and a press opens
-/// the confirm dialog for all of them. On `/requests` the queue's own list says the same, so the
-/// pill makes way there; it also hides while the confirm dialog is open.
-#[component]
-pub fn QueuePill() -> impl IntoView {
-    let c = ctx();
-    let path = leptos_router::hooks::use_location().pathname;
-    view! {
-        {move || {
-            let items = c.queue.get();
-            if items.is_empty() || c.send.with(Option::is_some) || path.get() == "/requests" {
-                return ().into_any();
-            }
-            let n_items = items.len();
-            let n_reqs: usize = items.iter().map(|q| q.requests.len()).sum();
-            let send_all = move |_| {
-                let all: Vec<RequestDto> = c
-                    .queue
-                    .get_untracked()
-                    .iter()
-                    .flat_map(|q| q.requests.iter().cloned())
-                    .collect();
-                if all.is_empty() {
-                    return;
-                }
-                let title = if all.len() == 1 {
-                    text::requests::form::TITLE.to_string()
-                } else {
-                    text::requests::form::send_queue(format::num(all.len()))
-                };
-                open(Batch {
-                    title,
-                    after: vec![None; all.len()],
-                    requests: all,
-                    from_queue: true,
-                    ..Batch::default()
-                });
-            };
-            view! {
-                <div class="send-pill queue-pill" role="status" aria-live="polite">
-                    <button class="send-pill-main" type="button" on:click=send_all
-                        title=words::queue_pill::OPEN disabled=move || !can_open(c)>
-                        <span class="badge-queue" aria-hidden="true"><Icon d=ICON_UP/></span>
-                        <span class="send-pill-t">
-                            <span>{words::queue_pill::Title { items: format::num(n_items), requests: format::num(n_reqs) }.to_string()}</span>
-                            <span class="sub" style="font-size: 12px">{words::queue_pill::TEXT}</span>
-                        </span>
-                    </button>
-                </div>
-            }
-            .into_any()
-        }}
-    }
-}
-
-/// The title and body for a batch that finished (`states`): all in, or how many weren't.
-fn done_text(states: &[State]) -> (String, String) {
-    let n = states.len();
-    let ok = states
-        .iter()
-        .filter(|x| matches!(x, State::Sent(_)))
-        .count();
-    let unknown = states
-        .iter()
-        .filter(|x| {
-            matches!(
-                x,
-                State::Failed {
-                    unconfirmed: true,
-                    ..
-                }
-            )
-        })
-        .count();
-    let bad = n - ok - unknown;
-    if ok == n {
-        let title = if n == 1 {
-            words::done::ONE_FILED.to_string()
-        } else {
-            words::done::filed(format::num(n))
-        };
-        (title, words::done::ALL_WAITING.into())
-    } else {
-        let mut parts = Vec::new();
-        if ok > 0 {
-            parts.push(words::done::ok(format::num(ok)));
-        }
-        if bad > 0 {
-            parts.push(words::done::bad(format::num(bad)));
-        }
-        if unknown > 0 {
-            parts.push(words::done::unclear(format::num(unknown)));
-        }
-        (
-            parts.join(text::common::LIST_COMMA),
-            words::done::OPEN_APP.into(),
-        )
-    }
-}
-
 /// Tab from the dialog's last control goes to its first, Shift+Tab from the first to the last.
 pub(crate) fn keep_focus_in(sheet: &web_sys::HtmlElement, e: &leptos::ev::KeyboardEvent) {
     use wasm_bindgen::JsCast;
@@ -1220,326 +673,40 @@ pub(crate) fn keep_focus_in(sheet: &web_sys::HtmlElement, e: &leptos::ev::Keyboa
     }
 }
 
-/// What every row reads.
-#[derive(Clone, Copy)]
-struct RowCtx {
-    started: Signal<bool>,
-    states: RwSignal<Vec<State>>,
-    sent: StoredValue<Option<Plan>>,
-    preview: RwSignal<Option<(Plan, Result<RequestPreviewDto, dto::ErrorDto>)>>,
-    planned: Memo<Result<Plan, (usize, &'static str)>>,
-    /// The checks stop «ارسال» (`Batch::strict`): shown red, not yellow.
-    strict: bool,
-}
-
-impl RowCtx {
-    /// The row's requests in the plan sent, with their states.
-    fn sent_states(self, r: usize) -> Vec<(Slot, State, RequestDto)> {
-        let s = self.states.get();
-        self.sent
-            .get_value()
-            .map(|p| {
-                p.of_row(r)
-                    .filter_map(|(k, slot)| Some((slot, s.get(k)?.clone(), p.requests[k].clone())))
-                    .collect()
-            })
-            .unwrap_or_default()
-    }
-
-    /// What the preview says is wrong with the row's requests: «ورود: …».
-    fn warnings(self, r: usize) -> Vec<String> {
-        let Some((p, Ok(v))) = self.preview.get() else {
-            return Vec::new();
-        };
-        p.of_row(r)
-            .filter_map(|(k, slot)| {
-                let c = *v.checks.get(k)?;
-                let why = check_text(c);
-                (c != ImportCheck::Ok && !why.is_empty()).then(|| {
-                    if slot_word(slot).is_empty() {
-                        why.to_string()
-                    } else {
-                        format!("{}: {why}", slot_word(slot))
-                    }
-                })
-            })
-            .collect()
-    }
-
-    /// The day's result once the requests are in.
-    fn result(self, date: Date) -> Option<DayState> {
-        let Some((_, Ok(v))) = self.preview.get() else {
-            return None;
-        };
-        v.days.iter().find(|d| d.date == date).map(|d| d.state)
-    }
-}
-
-fn result_view(state: Option<DayState>) -> AnyView {
-    match state {
-        Some(DayState::Complete { breakdown: b, .. }) => {
-            let cls = if b.result > Minutes::ZERO {
-                if b.late > Minutes::ZERO || b.early > Minutes::ZERO { "core-deficit" } else { "deficit" }
-            } else {
-                "approved"
-            };
-            let core = (b.late > Minutes::ZERO || b.early > Minutes::ZERO).then(|| words::after::CORE_DOUBLE.to_string());
-            view! {
-                <span class="st sres"><span class=format!("dot {cls}")></span>{words::after::result(result_text(b.result))}{core}</span>
-            }
-            .into_any()
-        }
-        Some(DayState::DailyLeave) => view! {
-            <span class="st sres"><span class="dot leave"></span>{words::after::DAILY_LEAVE}</span>
-        }
-        .into_any(),
-        Some(DayState::Incomplete { reason, .. }) => view! {
-            <span class="st sres"><span class="dot missing"></span>{words::after::incomplete(reason_text(reason))}</span>
-        }
-        .into_any(),
-        _ => ().into_any(),
-    }
-}
-
-fn row_view(r: usize, row: Row, x: RowCtx) -> impl IntoView {
-    let removed = row.removed();
-    let style = format!("--i: {}", r.min(12));
-    let mine = move || x.sent_states(r);
-    let mood = move || row_mood(&mine().into_iter().map(|(_, s, _)| s).collect::<Vec<_>>());
-    let invalid = move || matches!(x.planned.get(), Err((bad, _)) if bad == r);
-    let warn = move || x.warnings(r);
-    match row {
-        Row::Day(d) => {
-            let (wd, dm) = day_name(d.date);
-            let date = d.date;
-            let can_leave = d.can_be_leave();
-            let leave = d.leave;
-            let can_mission = d.can_be_mission();
-            let mission = d.mission;
-            let as_mission = move || can_mission && mission.get() && !leave.get();
-            let field = move |part: Option<Part>, what: &'static str, kind: &'static str| {
-                part.map(|p| {
-                    let id = format!("send-{r}-{kind}");
-                    let for_id = id.clone();
-                    // A mission's ends, when the day goes as one.
-                    let word = move || match (as_mission(), kind) {
-                        (true, "in") => text::requests::form::MISSION_START,
-                        (true, _) => text::requests::form::MISSION_END,
-                        _ => what,
-                    };
-                    view! {
-                        <label class="sfield" for=for_id>
-                            <span class="sub sword">{word}</span>
-                            <ClockInput id=id value=p.text placeholder=text::requests::form::ENTRY_EXAMPLE disabled=x.started label=format!("{what} {dm}", dm = day_month(date.jalali()))/>
-                            {p.replaces.map(|was| view! { <span class="sub sold">{words::row::replaces(clock(was))}</span> })}
-                        </label>
-                    }
-                })
-            };
-            let (entry_part, exit_part) = (d.entry, d.exit);
-            let fixed_text = move || {
-                // Once sent: each part with its status.
-                mine()
-                    .into_iter()
-                    .map(|(slot, s, req)| {
-                        let withdraws = is_withdrawal(&req);
-                        let what = match (&req, slot) {
-                            (RequestDto::ManualPunch { at, .. }, _) => {
-                                format!("{} {}", slot_word(slot), clock(*at))
-                            }
-                            (RequestDto::WithdrawPunch { at, .. }, _) => {
-                                format!("{} {}", slot_word(slot), clock(*at))
-                            }
-                            (RequestDto::DailyLeave { .. }, _) => {
-                                text::requests::kind::DAILY_LEAVE.to_string()
-                            }
-                            (RequestDto::Mission { start, end, .. }, _) => {
-                                words::row::MissionHours {
-                                    start: clock(*start),
-                                    end: clock(*end),
-                                }
-                                .to_string()
-                            }
-                            _ => request_text(&req),
-                        };
-                        let fail = match &s {
-                            State::Failed { text, .. } => Some(text.clone()),
-                            _ => None,
-                        };
-                        view! {
-                            <span class="spart">
-                                <span>{what}</span>
-                                {status_view(Some(s), withdraws)}
-                                {fail.map(|t| view! { <span class="diff sfail">{t}</span> })}
-                            </span>
-                        }
-                    })
-                    .collect_view()
-            };
-            view! {
-                <div class=move || format!("srow day{}{}{}", mood(), if removed.get() { " out" } else { "" }, if invalid() { " inv" } else { "" })
-                    style=style>
-                    <div class="srow-head">
-                        <span class="when"><span class="wd">{wd}</span><span class="dm">{dm}</span></span>
-                        <span class="srow-mid">
-                            {d.hint.clone().map(|h| view! { <span class="sub shint">{h}</span> })}
-                            {(!d.note.is_empty()).then(|| view! { <span class="sub shint">{words::row::note(d.note)}</span> })}
-                        </span>
-                        {move || if x.started.get() {
-                            ().into_any()
-                        } else if removed.get() {
-                            view! {
-                                <button class="btn sm" type="button" on:click=move |_| removed.set(false)>
-                                    <Icon d=ICON_UNDO/>{words::row::PUT_BACK}
-                                </button>
-                            }.into_any()
-                        } else {
-                            view! {
-                                <button class="ibtn" type="button" title=words::row::LEAVE_OUT aria-label=words::row::leave_out_date(day_month(date.jalali()))
-                                    on:click=move |_| removed.set(true)>
-                                    <Icon d=ICON_X/>
-                                </button>
-                            }.into_any()
-                        }}
-                    </div>
-                    {move || if removed.get() {
-                        view! { <div class="srow-body"><span class="sub">{words::row::LEFT_OUT}</span></div> }.into_any()
-                    } else if x.started.get() {
-                        view! { <div class="srow-body sparts">{fixed_text}</div> }.into_any()
-                    } else {
-                        let entry = field(entry_part, text::calendar::table::column::ENTRY, "in");
-                        let exit = field(exit_part, text::calendar::table::column::EXIT, "out");
-                        view! {
-                            <div class="srow-body">
-                                {can_leave.then(|| view! {
-                                    <span class="seg sseg" role="group" aria-label=text::requests::form::KIND>
-                                        // A remote day going as a mission (the dialog's switch) says so here.
-                                        <button type="button" class:mis=as_mission aria-pressed=move || (!leave.get()).to_string() on:click=move |_| leave.set(false)>
-                                            {move || if as_mission() {
-                                                view! { <span class="mis-in"><Icon d=ICON_MISSION/>{words::row::MISSION}</span> }.into_any()
-                                            } else {
-                                                view! { <span>{words::row::PUNCHES}</span> }.into_any()
-                                            }}
-                                        </button>
-                                        <button type="button" aria-pressed=move || leave.get().to_string() on:click=move |_| leave.set(true)>{text::requests::kind::DAILY_LEAVE}</button>
-                                    </span>
-                                })}
-                                <span class="sfields" class:hidden=move || leave.get() && can_leave>{entry}{exit}</span>
-                                <span class="sub sleave" class:hidden=move || !(leave.get() && can_leave)>{words::row::COSTS_A_DAY}</span>
-                            </div>
-                        }.into_any()
-                    }}
-                    {move || (!removed.get() && !x.started.get()).then(|| view! {
-                        <div class="srow-foot">
-                            {result_view(x.result(date))}
-                            {warn().into_iter().map(|w| view! { <span class="st swarn"><span class=if x.strict { "dot rejected" } else { "dot pending" }></span>{w}</span> }).collect_view()}
-                        </div>
-                    })}
-                </div>
-            }
-            .into_any()
-        }
-        Row::Fixed { reqs, after, .. } => {
-            let lines = reqs
-                .iter()
-                .enumerate()
-                .map(|(k, req)| {
-                    let text = request_text(req);
-                    let note = match req {
-                        RequestDto::ManualPunch { note, .. }
-                        | RequestDto::HourlyLeave { note, .. }
-                        | RequestDto::DailyLeave { note, .. }
-                        | RequestDto::SickLeave { note, .. }
-                        | RequestDto::OvertimePermit { note, .. } => note.clone(),
-                        _ => String::new(),
-                    };
-                    let withdraws = is_withdrawal(req);
-                    let waits = after.get(k).copied().flatten().is_some();
-                    let state = move || {
-                        mine()
-                            .into_iter()
-                            .find(|(slot, ..)| *slot == Slot::Fixed(k))
-                            .map(|(_, s, _)| s)
-                    };
-                    view! {
-                        <div class="sline">
-                            <span class="stack" style="gap: 2px">
-                                <span class="v">{text}</span>
-                                {(!note.is_empty()).then(|| view! { <span class="sub" style="font-size: 12px">{words::row::note(note)}</span> })}
-                                {waits.then(|| view! { <span class="sub" style="font-size: 12px">{words::row::AFTER_NEW}</span> })}
-                                {move || match state() {
-                                    Some(State::Failed { text, .. }) => view! { <span class="diff" style="font-size: 12px">{text}</span> }.into_any(),
-                                    _ => ().into_any(),
-                                }}
-                            </span>
-                            {move || status_view(state(), withdraws)}
-                        </div>
-                    }
-                })
-                .collect_view();
-            view! {
-                <div class=move || format!("srow{}", mood()) style=style>
-                    {lines}
-                    {move || (!x.started.get()).then(|| {
-                        let w = warn();
-                        (!w.is_empty()).then(|| view! {
-                            <div class="srow-foot">
-                                {w.into_iter().map(|w| view! { <span class="st swarn"><span class=if x.strict { "dot rejected" } else { "dot pending" }></span>{w}</span> }).collect_view()}
-                            </div>
-                        })
-                    })}
-                </div>
-            }
-            .into_any()
-        }
-    }
-}
-
-/// The balance of each period the requests touch, now and after them.
-fn balance_view(
-    preview: Option<(Plan, Result<RequestPreviewDto, dto::ErrorDto>)>,
-    started: bool,
-) -> AnyView {
-    let Some((_, Ok(v))) = preview else {
-        return ().into_any();
-    };
-    let lines = v
-        .periods
-        .into_iter()
-        .filter(|p| p.before != p.after)
-        .map(|p| {
-            let cls = if p.after > Minutes::ZERO {
-                "deficit"
-            } else {
-                "approved"
-            };
-            view! {
-                <div class="sbal-row">
-                    <span class="k">{words::balance::title(period_title(p.month, p.range))}</span>
-                    <span class="sbal-v">
-                        <span class="ltr was">{balance(p.before)}</span>
-                        <Icon d=ICON_ARROW/>
-                        <span class=format!("ltr now {cls}")>{balance(p.after)}</span>
-                    </span>
-                </div>
-            }
-        })
-        .collect::<Vec<_>>();
-    if lines.is_empty() {
-        return ().into_any();
-    }
-    view! {
-        <div class="grp sbal" class:dim=started>
-            <span class="cap" style="padding: 0">{if started { words::balance::IF_ALL } else { words::balance::LABEL }}</span>
-            {lines}
-        </div>
-    }
-    .into_any()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn how_a_batch_ended() {
+        let sent = || State::Sent("1".into());
+        let failed = |w| State::Failed(w, String::new());
+        let at = |s: &[State]| (phase(s, false), ended(s, Does::File));
+        assert_eq!(phase(&[], false), Phase::Ask);
+        assert_eq!(phase(&[sent(), State::Sending], true), Phase::Sending);
+        assert_eq!(
+            at(&[sent(), sent()]),
+            (Phase::AllIn, "۲ درخواست ثبت‌شده".into())
+        );
+        assert_eq!(
+            at(&[sent(), failed(Why::Server)]),
+            (Phase::Partly, "۱ ثبت‌شده · ۱ ثبت‌نشده".into())
+        );
+        assert_eq!(
+            at(&[sent(), failed(Why::Unclear)]),
+            (Phase::Unclear, "۱ ثبت‌شده · ۱ نامعلوم".into())
+        );
+        // Nothing got out: said as the connection's, not as each request's failure.
+        assert_eq!(
+            at(&[failed(Why::Offline), State::Skipped]),
+            (Phase::Offline, "سامانه در دسترس نیست".into())
+        );
+        // One got in before the connection went.
+        assert_eq!(at(&[sent(), failed(Why::Offline)]).0, Phase::Partly);
+        assert_eq!(at(&[failed(Why::Refused)]).0, Phase::Partly);
+        assert_eq!(ended(&[sent()], Does::Withdraw), "۱ درخواست حذف‌شده");
+        assert!(failed(Why::Server).again() && !failed(Why::Unclear).again());
+    }
 
     #[test]
     fn local_servers_are_told_apart() {
@@ -1723,7 +890,7 @@ mod tests {
         d12.exit.unwrap().text.set("۰۷:۰۰".into());
         assert_eq!(
             plan(&rows).unwrap_err().1,
-            "پایان ماموریت باید بعد از شروعش باشد"
+            "پایان مأموریت باید بعد از شروعش باشد"
         );
         d12.exit.unwrap().text.set("۱۷:۰۰".into());
         // A daily leave wins over the mission; off, the day is its entry and exit again.

@@ -4,14 +4,14 @@
 //! - a text field: cut, copy, paste, select all (the clipboard is read and written by the app,
 //!   `api::read_clipboard`, since the webview won't let a page paste);
 //! - selected text: copy, then the rest;
-//! - a calendar day (`data-day` on its cell): the day's details and its requests' forms, prefilled
-//!   (on the Requests screen, or in the day's own panel with Settings → «آزمایشی» on);
+//! - a calendar day (`data-day` on its cell or row): its details, its requests' forms, prefilled (in
+//!   the day's own sheet, or on the Requests screen where requests have one), its note, and its two
+//!   switches, remote and left out of the balance;
 //! - anywhere: noting now as today's arrival or departure (like the tray), sync, the main screens,
-//!   back, this screen's note, a problem report, Settings.
+//!   back, Help, a problem report, Settings.
 //!
 //! While a dialog is open only the edit items show. Nothing here sends anything: a day's request
-//! items open a form (`/requests?…`, or the calendar's own panel with Settings → «آزمایشی» on),
-//! and the confirm dialog still sends. Shift + right-click shows
+//! items open a form, and the confirm dialog still sends. Shift + right-click shows
 //! the webview's own menu (input methods, Inspect Element in a dev build). The ContextMenu key and
 //! Shift+F10 open it at the focused element.
 
@@ -21,9 +21,7 @@ use text::menu as words;
 use wasm_bindgen::JsCast;
 
 use crate::api;
-use crate::app::{
-    ICON_BACK, ICON_CAL, ICON_INFO, ICON_LEAVE, ICON_SET, ICON_SYNC, ICON_TODAY, Icon, ctx,
-};
+use crate::app::{ICON_BACK, ICON_CAL, ICON_INFO, ICON_SET, ICON_SYNC, ICON_TODAY, Icon, ctx};
 
 /// A text field, as it was when the menu opened.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -46,6 +44,10 @@ pub struct DayRef {
     pub label: String,
     /// A work day (office or remote): requests can be made for it.
     pub work: bool,
+    /// It is a remote day.
+    pub remote: bool,
+    /// It is left out of the balance.
+    pub out: bool,
 }
 
 /// What was right-clicked, and the window's state then.
@@ -68,6 +70,8 @@ pub struct Target {
     pub calendar: String,
     /// The system takes no overtime permit from Shenavar (the new one): a day offers none.
     pub no_overtime: bool,
+    /// The system files a remote day as a mission (the new one): a day offers its form.
+    pub mission: bool,
     /// The system offers no leave type to this account: a day offers no leave form.
     pub no_leave: bool,
     /// Settings → «آزمایشی»: the requests' forms live in the calendar's day panel, so a day's
@@ -90,7 +94,11 @@ pub enum Act {
     Sync,
     /// Notes now as today's arrival (`true`) or departure. Local only.
     Note(bool),
-    /// This screen's «i» note.
+    /// Makes a day (`1405/08/12`) remote (`true`), or an office day. Local only.
+    Remote(String, bool),
+    /// Leaves a day out of the balance (`true`), or puts it back. Local only.
+    LeaveOut(String, bool),
+    /// The login screen's «i» note.
     Info,
     Report,
 }
@@ -105,8 +113,10 @@ pub enum Keys {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Row {
-    /// A line naming what the rows under it are for (the day).
-    Head(String),
+    /// The day itself, in bold: what the rows under it are for.
+    Lead(Act, String),
+    /// A switch of the day's own, ticked while it is on.
+    Check(Act, String, bool),
     Item {
         act: Act,
         label: String,
@@ -118,6 +128,20 @@ pub enum Row {
     Sep,
 }
 
+impl Row {
+    /// What choosing it does; none for a line, or a row that can't be chosen now.
+    fn act(&self) -> Option<&Act> {
+        match self {
+            Row::Lead(act, _)
+            | Row::Check(act, ..)
+            | Row::Item {
+                act, off: false, ..
+            } => Some(act),
+            _ => None,
+        }
+    }
+}
+
 const ICON_CUT: &str = "M6.5 9a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM6.5 20a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM8.6 7.9L20 17M8.6 16.1L20 7";
 const ICON_COPY: &str = "M9 9h11v11H9zM5 15H4V4h11v1";
 const ICON_PASTE: &str = "M9 4h6v3H9zM9 5.5H5.5V21h13V5.5H15";
@@ -125,9 +149,6 @@ const ICON_ALL: &str = "M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M9 9h6v6H9z";
 /// A door with an arrow going in / coming out.
 const ICON_IN: &str = "M14 4h5v16h-5M3 12h11M10 8l4 4-4 4";
 const ICON_OUT: &str = "M10 4H5v16h5M9 12h12M17 8l4 4-4 4";
-const ICON_DAY: &str = "M4 5h16v15H4zM4 9.5h16M8.5 3v4M15.5 3v4M9 14h2v2H9z";
-const ICON_PUNCH: &str = ICON_TODAY;
-const ICON_OVERTIME: &str = "M12 7v5l3 2M20.5 13A8.5 8.5 0 1 1 12 3.5M18 2.5v6M15 5.5h6";
 const ICON_FLAG: &str = crate::report::ICON_REPORT;
 
 fn item(act: Act, label: &str, icon: &'static str, keys: Keys, off: bool) -> Row {
@@ -149,6 +170,7 @@ fn screen(path: &str) -> &'static str {
         "balance" => "balance",
         "reports" => "reports",
         "settings" => "settings",
+        "help" => "help",
         _ => "",
     }
 }
@@ -215,57 +237,55 @@ pub fn rows(t: &Target) -> Vec<Row> {
             out.push(Row::Sep);
         }
     };
+    let sync = if t.syncing {
+        words::SYNCING
+    } else {
+        text::settings::sync::BUTTON
+    };
     if let Some(d) = &t.day {
+        // A day's own menu, words alone: what is on it, what can be asked for it, what only
+        // Shenavar keeps of it.
+        let row = |act: Act, label: &str| item(act, label, "", Keys::None, false);
+        let day = |q: &str| Act::Go(format!("/day/{}{q}", d.path));
         sep(&mut out);
-        out.push(Row::Head(d.label.clone()));
-        out.push(item(
-            Act::Go(format!("/day/{}", d.path)),
-            text::day::TITLE,
-            ICON_DAY,
-            Keys::None,
-            false,
-        ));
+        out.push(Row::Lead(day(""), words::details(&d.label)));
         if d.work {
             let form = |q: &str| {
-                Act::Go(if t.exp_requests {
-                    format!("/day/{}?kind={q}", d.path)
+                if t.exp_requests {
+                    day(&format!("?kind={q}"))
                 } else {
-                    format!("/requests?kind={q}&date={}", d.path)
-                })
+                    Act::Go(format!("/requests?kind={q}&date={}", d.path))
+                }
             };
-            out.push(item(
-                form("punch"),
-                words::PUNCHES,
-                ICON_PUNCH,
-                Keys::None,
-                false,
-            ));
+            out.push(row(form("punch"), words::PUNCHES));
             if !t.no_leave {
-                out.push(item(
-                    form("daily"),
-                    words::DAILY_LEAVE,
-                    ICON_LEAVE,
-                    Keys::None,
-                    false,
-                ));
-                out.push(item(
-                    form("hourly"),
-                    words::HOURLY_LEAVE,
-                    ICON_LEAVE,
-                    Keys::None,
-                    false,
-                ));
+                out.push(row(form("hourly"), words::HOURLY_LEAVE));
+                out.push(row(form("daily"), words::DAILY_LEAVE));
+            }
+            if t.mission {
+                out.push(row(form("mission"), words::MISSION));
             }
             if !t.no_overtime {
-                out.push(item(
-                    form("overtime"),
-                    words::OVERTIME,
-                    ICON_OVERTIME,
-                    Keys::None,
-                    false,
-                ));
+                out.push(row(form("overtime"), words::OVERTIME));
             }
         }
+        out.push(Row::Sep);
+        out.push(row(day("?note=1"), words::NOTE));
+        if d.work {
+            use text::day::switches as w;
+            let to = |on: bool| (d.path.clone(), !on);
+            let (path, on) = to(d.remote);
+            out.push(Row::Check(
+                Act::Remote(path, on),
+                w::REMOTE.into(),
+                d.remote,
+            ));
+            let (path, on) = to(d.out);
+            out.push(Row::Check(Act::LeaveOut(path, on), w::SKIP.into(), d.out));
+        }
+        out.push(Row::Sep);
+        out.push(item(Act::Sync, sync, "", Keys::None, t.syncing));
+        return out;
     }
     sep(&mut out);
     out.push(item(
@@ -282,16 +302,18 @@ pub fn rows(t: &Target) -> Vec<Row> {
         Keys::None,
         false,
     ));
-    let sync = if t.syncing {
-        words::SYNCING
-    } else {
-        text::settings::sync::BUTTON
-    };
-    out.push(item(Act::Sync, sync, ICON_SYNC, Keys::None, t.syncing));
+    out.push(item(Act::Sync, sync, ICON_SYNC, Keys::Key("F5"), t.syncing));
     out.push(Row::Sep);
     let here = screen(&t.path);
     let go = |to: &str, label: &str, icon, id: &str| {
-        item(Act::Go(to.into()), label, icon, Keys::None, here == id)
+        // As `native::WindowKeys` opens them.
+        let keys = match id {
+            "today" => Keys::Ctrl("1"),
+            "month" => Keys::Ctrl("2"),
+            "settings" => Keys::Ctrl(","),
+            _ => Keys::None,
+        };
+        item(Act::Go(to.into()), label, icon, keys, here == id)
     };
     out.push(item(
         Act::Back,
@@ -308,12 +330,6 @@ pub fn rows(t: &Target) -> Vec<Row> {
     };
     out.push(go(calendar, text::calendar::TITLE, ICON_CAL, "month"));
     out.push(go(
-        "/balance",
-        text::balance::TITLE,
-        crate::app::ICON_BAL,
-        "balance",
-    ));
-    out.push(go(
         "/reports",
         text::calendar::toolbar::REPORTS_LABEL,
         crate::app::ICON_XLS,
@@ -321,11 +337,11 @@ pub fn rows(t: &Target) -> Vec<Row> {
     ));
     out.push(Row::Sep);
     out.push(item(
-        Act::Info,
-        words::ABOUT_SCREEN,
-        ICON_INFO,
+        Act::Go("/help".into()),
+        text::settings::more::HELP,
+        crate::icons::HELP,
         Keys::Key("F1"),
-        false,
+        here == "help",
     ));
     out.push(item(
         Act::Report,
@@ -374,7 +390,7 @@ fn next_on(rows: &[Row], from: Option<usize>, by: i32) -> Option<usize> {
     let on: Vec<usize> = rows
         .iter()
         .enumerate()
-        .filter(|(_, r)| matches!(r, Row::Item { off: false, .. }))
+        .filter(|(_, r)| r.act().is_some())
         .map(|(i, _)| i)
         .collect();
     if on.is_empty() {
@@ -529,6 +545,8 @@ fn day_of(el: &web_sys::Element) -> Option<DayRef> {
         path: cell.get_attribute("data-day")?,
         label: cell.get_attribute("data-day-label").unwrap_or_default(),
         work: cell.get_attribute("data-day-work").as_deref() == Some("1"),
+        remote: cell.get_attribute("data-day-remote").as_deref() == Some("1"),
+        out: cell.get_attribute("data-day-out").as_deref() == Some("1"),
     })
 }
 
@@ -633,6 +651,7 @@ pub fn ContextMenu() -> impl IntoView {
             calendar,
             path,
             no_overtime: status.as_ref().is_some_and(|s| !s.can_overtime),
+            mission: status.as_ref().is_some_and(|s| s.can_mission),
             no_leave: status
                 .as_ref()
                 .is_some_and(|s| crate::pages::leaves::leave_menu(Some(s)).is_empty()),
@@ -837,6 +856,22 @@ pub fn ContextMenu() -> impl IntoView {
                 };
                 crate::app::toast_to(toast, text);
             }),
+            Act::Remote(path, on) => {
+                let Some(date) = crate::format::parse_jalali(&path) else {
+                    return;
+                };
+                spawn_local(async move {
+                    if let Err(e) = api::set_remote_day(date, on).await {
+                        failed(&api::error_text(&e));
+                    }
+                    c.refresh();
+                });
+            }
+            Act::LeaveOut(path, on) => {
+                if let Some(date) = crate::format::parse_jalali(&path) {
+                    crate::pages::day::leave_out(c, date, on);
+                }
+            }
             Act::Info => c.info_ask.update(|n| *n += 1),
             // After the menu has gone, so the window's picture doesn't show it. In the owner,
             // since `report::open` reads the context.
@@ -854,12 +889,7 @@ pub fn ContextMenu() -> impl IntoView {
         }
     });
     let choose = move |i: usize| {
-        let act = list.with_untracked(|l| match l.get(i) {
-            Some(Row::Item {
-                act, off: false, ..
-            }) => Some(act.clone()),
-            _ => None,
-        });
+        let act = list.with_untracked(|l| l.get(i).and_then(Row::act).cloned());
         let Some(act) = act else { return };
         // Edits put focus back themselves; the rest leave it where the action takes it.
         shut(false);
@@ -900,7 +930,7 @@ pub fn ContextMenu() -> impl IntoView {
     let label = move || {
         list.with(|l| {
             l.iter().find_map(|r| match r {
-                Row::Head(h) => Some(h.clone()),
+                Row::Lead(_, h) => Some(h.clone()),
                 _ => None,
             })
         })
@@ -911,34 +941,31 @@ pub fn ContextMenu() -> impl IntoView {
         list.get()
             .into_iter()
             .enumerate()
-            .map(|(i, r)| match r {
-                Row::Sep => view! { <div class="cm-sep" role="separator"></div> }.into_any(),
-                Row::Head(h) => {
-                    view! { <div class="cm-head" role="presentation">{h}</div> }.into_any()
+            .map(|(i, r)| {
+                let off = r.act().is_none();
+                let (label, icon, keys, class, on) = match r {
+                    Row::Sep => return view! { <div class="cm-sep" role="separator"></div> }.into_any(),
+                    Row::Lead(_, label) => (label, "", None, "cm-row lead", None),
+                    Row::Check(_, label, on) => (label, "", None, "cm-row", Some(on)),
+                    Row::Item { label, icon, keys, .. } => (label, icon, keys_text(keys, mac), "cm-row", None),
+                };
+                n += 1;
+                view! {
+                    <div id=format!("cm-{i}") class=class style=format!("--i: {n}")
+                        role=if on.is_some() { "menuitemcheckbox" } else { "menuitem" }
+                        aria-checked=on.map(|o| o.to_string())
+                        class:act=move || active.get() == Some(i) class:off=off
+                        aria-disabled=off.then_some("true")
+                        on:mousemove=move |_| if !off && active.get_untracked() != Some(i) { active.set(Some(i)) }
+                        on:mouseleave=move |_| if active.get_untracked() == Some(i) { active.set(None) }
+                        on:click=move |_| choose(i)>
+                        {(!icon.is_empty()).then(|| view! { <Icon d=icon/> })}
+                        <span class="cm-l">{label}</span>
+                        {(on == Some(true)).then(|| view! { <span class="cm-tick"><Icon d=crate::icons::CHECK/></span> })}
+                        {keys.map(|k| view! { <span class="cm-keys ltr">{k}</span> })}
+                    </div>
                 }
-                Row::Item {
-                    label,
-                    icon,
-                    keys,
-                    off,
-                    ..
-                } => {
-                    n += 1;
-                    let keys = keys_text(keys, mac);
-                    view! {
-                        <div id=format!("cm-{i}") class="cm-row" role="menuitem" style=format!("--i: {n}")
-                            class:act=move || active.get() == Some(i) class:off=off
-                            aria-disabled=off.then_some("true")
-                            on:mousemove=move |_| if !off && active.get_untracked() != Some(i) { active.set(Some(i)) }
-                            on:mouseleave=move |_| if active.get_untracked() == Some(i) { active.set(None) }
-                            on:click=move |_| choose(i)>
-                            <Icon d=icon/>
-                            <span class="cm-l">{label}</span>
-                            {keys.map(|k| view! { <span class="cm-keys ltr">{k}</span> })}
-                        </div>
-                    }
-                    .into_any()
-                }
+                .into_any()
             })
             .collect_view()
     };
@@ -971,7 +998,8 @@ mod tests {
         rows.iter()
             .filter_map(|r| match r {
                 Row::Item { act, off, .. } => Some((act.clone(), *off)),
-                _ => None,
+                Row::Lead(act, _) | Row::Check(act, ..) => Some((act.clone(), false)),
+                Row::Sep => None,
             })
             .collect()
     }
@@ -1041,9 +1069,23 @@ mod tests {
             path: "1405/08/12".into(),
             label: "دوشنبه ۱۲ آبان".into(),
             work: true,
+            remote: true,
+            out: false,
         });
         let r = rows(&t);
-        assert_eq!(r[0], Row::Head("دوشنبه ۱۲ آبان".into()));
+        assert_eq!(
+            r[0],
+            Row::Lead(
+                Act::Go("/day/1405/08/12".into()),
+                words::details("دوشنبه ۱۲ آبان")
+            )
+        );
+        // Its own switches: remote now, so choosing it makes it an office day.
+        let path = || "1405/08/12".to_string();
+        let remote = text::day::switches::REMOTE.to_string();
+        assert!(r.contains(&Row::Check(Act::Remote(path(), false), remote, true)));
+        let out = text::day::switches::SKIP.to_string();
+        assert!(r.contains(&Row::Check(Act::LeaveOut(path(), true), out, false)));
         let a = acts(&r);
         for q in ["punch", "daily", "hourly", "overtime"] {
             let to = Act::Go(format!("/requests?kind={q}&date=1405/08/12"));
@@ -1074,8 +1116,15 @@ mod tests {
             !a.iter()
                 .any(|(act, _)| matches!(act, Act::Go(to) if to.starts_with("/requests")))
         );
-        // The calendar is the screen shown: its own row is dimmed.
-        assert!(a.contains(&(Act::Go("/month".into()), true)));
+        // A day off keeps its note, and has no switches.
+        assert!(a.contains(&(Act::Go("/day/1405/08/12?note=1".into()), false)));
+        assert!(!rows(&t).iter().any(|r| matches!(r, Row::Check(..))));
+    }
+
+    #[test]
+    fn the_calendars_own_row_is_dimmed_there() {
+        let mut t = signed_in("/month/1405/8");
+        assert!(acts(&rows(&t)).contains(&(Act::Go("/month".into()), true)));
         // The sidebar's own link when the period is known.
         t.calendar = "/month/1405/8".into();
         assert!(acts(&rows(&t)).contains(&(Act::Go("/month/1405/8".into()), true)));
@@ -1095,8 +1144,8 @@ mod tests {
             (Act::Sync, true),
             (Act::Back, true),
             (Act::Go("/".into()), true),
-            (Act::Go("/balance".into()), false),
-            (Act::Info, false),
+            (Act::Go("/reports".into()), false),
+            (Act::Go("/help".into()), false),
             (Act::Report, false),
             (Act::Go("/settings".into()), false),
         ] {
@@ -1118,6 +1167,8 @@ mod tests {
             path: "1405/08/12".into(),
             label: String::new(),
             work: true,
+            remote: false,
+            out: false,
         });
         for (act, _) in acts(&rows(&t)) {
             if let Act::Go(to) = act {
@@ -1175,7 +1226,7 @@ mod tests {
     #[test]
     fn keys_skip_dimmed_rows_and_wrap() {
         let r = vec![
-            Row::Head("x".into()),
+            Row::Sep,
             item(Act::Sync, "a", "", Keys::None, false),
             Row::Sep,
             item(Act::Back, "b", "", Keys::None, true),
